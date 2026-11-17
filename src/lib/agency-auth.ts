@@ -1,0 +1,42 @@
+import { cookies, headers } from 'next/headers'
+import type { AgencyUser } from './agency'
+import { agencyBase } from './agency-path'
+import { createAdminSupabase, createServerSupabase, isSupabaseConfigured } from './supabase'
+
+export type AgencySession =
+  /** Personne connectée. */
+  | { status: 'anonymous' }
+  /** Compte Google connecté mais adresse absente de l'équipe. */
+  | { status: 'unknown'; email: string }
+  | { status: 'ok'; email: string; user: AgencyUser }
+
+/**
+ * Qui ouvre la section agence ? L'accès dépend de l'adresse e-mail du compte
+ * Google, rapprochée de `agency_users`. Lecture avec la clé de service : le
+ * rôle décide de ce qui s'affiche, il doit être fiable.
+ */
+export async function getAgencySession(): Promise<AgencySession> {
+  if (!isSupabaseConfigured) return { status: 'anonymous' }
+
+  const supabase = createServerSupabase(await cookies())
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  const email = user?.email?.trim().toLowerCase()
+  if (!user || !email) return { status: 'anonymous' }
+
+  const { data } = await createAdminSupabase()
+    .from('agency_users')
+    .select('*')
+    .eq('email', email)
+    .eq('active', true)
+    .maybeSingle()
+
+  if (!data) return { status: 'unknown', email }
+  return { status: 'ok', email, user: data as AgencyUser }
+}
+
+/** Base des liens pour la requête en cours — composants serveur uniquement. */
+export async function currentAgencyBase(): Promise<string> {
+  return agencyBase((await headers()).get('host'))
+}

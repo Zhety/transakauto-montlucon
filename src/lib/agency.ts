@@ -1,0 +1,235 @@
+/**
+ * Section « Agence » : types des tables `agency_*` et règles de calcul d'une
+ * vente. Les formules sont celles de l'agence, centralisées ici pour que le
+ * formulaire, les récapitulatifs et le tableau de bord donnent le même chiffre.
+ */
+
+export const AGENCY_ROLES = [
+  { key: 'admin', label: 'Administrateur', help: 'Voit toutes les ventes, les charges et la rentabilité' },
+  { key: 'commercial', label: 'Commercial', help: 'Saisit ses ventes et suit son chiffre' },
+] as const
+
+export type AgencyRole = (typeof AGENCY_ROLES)[number]['key']
+
+export interface AgencyUser {
+  id: string
+  email: string
+  first_name: string
+  last_name: string | null
+  role: AgencyRole
+  active: boolean
+  created_at: string
+}
+
+export function agencyUserName(user: Pick<AgencyUser, 'first_name' | 'last_name'>): string {
+  return [user.first_name, user.last_name].filter(Boolean).join(' ')
+}
+
+/** Ligne de `agency_sales`. PostgREST renvoie les `numeric` en nombres. */
+export interface AgencySale {
+  id: string
+  seller_id: string
+  /** Date ISO `AAAA-MM-JJ`. */
+  sold_at: string
+  vehicle: string
+  plate: string | null
+  road_fees_ttc: number
+  intermediation_ttc: number
+  warranty_extension: number
+  warranty_cost: number
+  cleaning_cost: number
+  cash_sentinel_cost: number
+  comment: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Ligne de `agency_costs`. `month` et `end_month` sont des premiers du mois. */
+export interface AgencyCost {
+  id: string
+  label: string
+  amount_ht: number
+  recurring: boolean
+  month: string
+  end_month: string | null
+  created_at: string
+}
+
+/** Taux et constantes de l'agence. */
+export const VAT = 1.2
+export const AGENT_SHARE = 0.4
+export const TCA_RATE = 0.18
+export const DEFAULT_CASH_SENTINEL = 36
+
+/** Montants d'une vente, avant calcul. */
+export type SaleAmounts = Pick<
+  AgencySale,
+  'road_fees_ttc' | 'intermediation_ttc' | 'warranty_extension' | 'warranty_cost' | 'cleaning_cost' | 'cash_sentinel_cost'
+>
+
+export interface SaleFigures {
+  /** Frais de mise à la route TTC + intermédiation TTC. */
+  totalTtc: number
+  intermediationHt: number
+  roadFeesHt: number
+  /** Extension de garantie − coût garantie ; 0 si aucune extension vendue. */
+  warrantyMargin: number
+  /** Taxe sur la marge garantie (18 %). */
+  tca: number
+  cashSentinel: number
+  cleaning: number
+  /** Chiffre d'affaires HT : intermédiation HT + mise à la route HT + marge garantie. */
+  revenueHt: number
+  /** TCA + achat garantie + cash sentinel. */
+  deductions: number
+  agentCommission: number
+  agencyCommission: number
+  /** Commission agence − nettoyage : ce qui reste à l'agence sur la vente. */
+  agencyNet: number
+}
+
+const n = (value: unknown) => {
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+/**
+ * Règles de l'agence :
+ *   inter HT = intermédiation TTC / 1,2
+ *   mise à la route HT = frais TTC / 1,2
+ *   marge garantie = extension − coût garantie (0 si pas d'extension)
+ *   TCA = marge garantie × 18 % (si marge)
+ *   commission agent = (inter HT + MAR HT + marge garantie) × 40 % − (TCA + achat garantie + cash sentinel) × 40 %
+ *   commission agence = (inter HT + MAR HT + marge garantie − commission agent) − (TCA + achat garantie + cash sentinel) × 60 %
+ */
+export function computeSale(sale: SaleAmounts): SaleFigures {
+  const roadFeesTtc = n(sale.road_fees_ttc)
+  const intermediationTtc = n(sale.intermediation_ttc)
+  const warrantyExtension = n(sale.warranty_extension)
+  const warrantyCost = n(sale.warranty_cost)
+  const cleaning = n(sale.cleaning_cost)
+  const cashSentinel = n(sale.cash_sentinel_cost)
+
+  const intermediationHt = intermediationTtc / VAT
+  const roadFeesHt = roadFeesTtc / VAT
+  const warrantyMargin = warrantyExtension > 0 ? warrantyExtension - warrantyCost : 0
+  const tca = warrantyMargin > 0 ? warrantyMargin * TCA_RATE : 0
+
+  const revenueHt = intermediationHt + roadFeesHt + warrantyMargin
+  const deductions = tca + warrantyCost + cashSentinel
+
+  const agentCommission = revenueHt * AGENT_SHARE - deductions * AGENT_SHARE
+  const agencyCommission = revenueHt - agentCommission - deductions * (1 - AGENT_SHARE)
+
+  return {
+    totalTtc: roadFeesTtc + intermediationTtc,
+    intermediationHt,
+    roadFeesHt,
+    warrantyMargin,
+    tca,
+    cashSentinel,
+    cleaning,
+    revenueHt,
+    deductions,
+    agentCommission,
+    agencyCommission,
+    agencyNet: agencyCommission - cleaning,
+  }
+}
+
+/** Somme des chiffres d'un lot de ventes. */
+export function sumSales(sales: SaleAmounts[]): SaleFigures & { count: number } {
+  const total: SaleFigures & { count: number } = {
+    count: sales.length,
+    totalTtc: 0,
+    intermediationHt: 0,
+    roadFeesHt: 0,
+    warrantyMargin: 0,
+    tca: 0,
+    cashSentinel: 0,
+    cleaning: 0,
+    revenueHt: 0,
+    deductions: 0,
+    agentCommission: 0,
+    agencyCommission: 0,
+    agencyNet: 0,
+  }
+  for (const sale of sales) {
+    const figures = computeSale(sale)
+    for (const key of Object.keys(figures) as (keyof SaleFigures)[]) total[key] += figures[key]
+  }
+  return total
+}
+
+// --- Mois ------------------------------------------------------------------
+
+/** `AAAA-MM` d'une date ISO ou d'un objet Date (heure locale). */
+export function monthKey(date: string | Date): string {
+  if (typeof date === 'string') return date.slice(0, 7)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+
+export function currentMonthKey(): string {
+  return monthKey(new Date())
+}
+
+/** Premier jour du mois, au format attendu par `agency_costs.month`. */
+export function monthStart(key: string): string {
+  return `${key}-01`
+}
+
+export function addMonths(key: string, delta: number): string {
+  const [year, month] = key.split('-').map(Number)
+  const date = new Date(year, month - 1 + delta, 1)
+  return monthKey(date)
+}
+
+/** Tous les mois de `from` à `to` inclus, du plus récent au plus ancien. */
+export function monthRange(from: string, to: string): string[] {
+  const list: string[] = []
+  let cursor = to
+  while (cursor >= from) {
+    list.push(cursor)
+    cursor = addMonths(cursor, -1)
+  }
+  return list
+}
+
+export function monthLabel(key: string): string {
+  const [year, month] = key.split('-').map(Number)
+  const label = new Date(year, month - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+/** Une charge compte-t-elle pour ce mois ? */
+export function costAppliesTo(cost: AgencyCost, key: string): boolean {
+  const start = monthKey(cost.month)
+  if (!cost.recurring) return start === key
+  if (key < start) return false
+  if (cost.end_month && key > monthKey(cost.end_month)) return false
+  return true
+}
+
+export function monthCosts(costs: AgencyCost[], key: string): AgencyCost[] {
+  return costs.filter((cost) => costAppliesTo(cost, key))
+}
+
+// --- Formats ---------------------------------------------------------------
+
+const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+const eurosCents = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 })
+
+export function formatEuros(value: number, cents = false): string {
+  return (cents ? eurosCents : euros).format(value)
+}
+
+export function formatDay(iso: string): string {
+  const [year, month, day] = iso.slice(0, 10).split('-')
+  return `${day}/${month}/${year}`
+}
+
+/** Date du jour en `AAAA-MM-JJ`, heure locale. */
+export function todayIso(): string {
+  const now = new Date()
+  return `${monthKey(now)}-${String(now.getDate()).padStart(2, '0')}`
+}

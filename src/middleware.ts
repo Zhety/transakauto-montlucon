@@ -5,33 +5,42 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
 /**
+ * Sous-domaines servis par le même déploiement que le site public :
+ * `leads.` → /board (tableau des leads), `agence.` → /agence (ventes et pilotage).
+ */
+const SUBDOMAINS: { prefix: string; path: string }[] = [
+  { prefix: 'leads.', path: '/board' },
+  { prefix: 'agence.', path: '/agence' },
+]
+
+/**
  * Deux rôles :
- *  - servir le tableau des leads sur le sous-domaine `leads.` (le site public
- *    et l'outil interne vivent dans le même déploiement) ;
+ *  - servir les outils internes sur leurs sous-domaines (le site public et les
+ *    outils vivent dans le même déploiement) ;
  *  - rafraîchir la session Supabase, sans quoi elle expirerait au bout d'une
  *    heure et l'agence serait déconnectée en pleine journée.
  */
 export async function middleware(request: NextRequest) {
   const host = request.headers.get('host') ?? ''
-  const isLeadsHost = host.startsWith('leads.')
+  const tool = SUBDOMAINS.find((entry) => host.startsWith(entry.prefix))
 
   let response = NextResponse.next({ request })
 
   const { pathname } = request.nextUrl
 
-  if (isLeadsHost && pathname.startsWith('/board')) {
-    // Le préfixe /board n'apparaît jamais sur le sous-domaine : un ancien lien
-    // ou une redirection interne est ramené au chemin propre (/, /login, /users).
+  if (tool && (pathname === tool.path || pathname.startsWith(`${tool.path}/`))) {
+    // Le préfixe interne n'apparaît jamais sur le sous-domaine : un ancien lien
+    // ou une redirection interne est ramené au chemin propre (/, /login, …).
     const clean = request.nextUrl.clone()
-    clean.pathname = pathname.replace(/^\/board/, '') || '/'
+    clean.pathname = pathname.slice(tool.path.length) || '/'
     return NextResponse.redirect(clean, 308)
   }
 
-  // Les routes API gardent leur chemin : le tableau appelle /api/board/* depuis
+  // Les routes API gardent leur chemin : les outils appellent /api/* depuis
   // le sous-domaine, une réécriture les enverrait vers /board/api/... (404).
-  if (isLeadsHost && !pathname.startsWith('/api')) {
+  if (tool && !pathname.startsWith('/api')) {
     const rewritten = request.nextUrl.clone()
-    rewritten.pathname = `/board${pathname === '/' ? '' : pathname}`
+    rewritten.pathname = `${tool.path}${pathname === '/' ? '' : pathname}`
     response = NextResponse.rewrite(rewritten)
   }
 

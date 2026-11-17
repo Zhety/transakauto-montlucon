@@ -157,3 +157,9 @@ values ('Gabriel', 'HADDAD', 'commercial'), ('Jordan', 'PAUCHARD', 'commercial')
 -- Authentication → Users :
 -- insert into public.members (id, first_name, last_name, role)
 -- values ('<uuid du compte>', 'François', 'Gayon', 'admin');
+
+-- ---------------------------------------------------------------------------
+-- Section « Agence » (agence.<domaine>) : voir supabase/migrations/010_agence.sql,
+-- qui contient le schéma complet (tables agency_users, agency_sales,
+-- agency_costs, fonctions agency_role() et règles RLS). Sur une base neuve,
+-- exécuter ce fichier puis la migration 010.

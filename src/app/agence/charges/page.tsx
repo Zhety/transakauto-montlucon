@@ -1,0 +1,27 @@
+import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { CostsManager } from '@/components/agence/costs-manager'
+import { AccessDenied, AgencyShell } from '@/components/agence/shell'
+import type { AgencyCost } from '@/lib/agency'
+import { currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
+import { agencyHref } from '@/lib/agency-path'
+import { createServerSupabase } from '@/lib/supabase'
+
+export const dynamic = 'force-dynamic'
+
+export default async function AgencyCostsPage() {
+  const base = await currentAgencyBase()
+  const session = await getAgencySession()
+  if (session.status === 'anonymous') redirect(agencyHref(base, 'login'))
+  if (session.status === 'unknown') return <AccessDenied email={session.email} base={base} />
+  if (session.user.role !== 'admin') redirect(agencyHref(base, ''))
+
+  const supabase = createServerSupabase(await cookies())
+  const { data: costs } = await supabase.from('agency_costs').select('*').order('month')
+
+  return (
+    <AgencyShell user={session.user} base={base}>
+      <CostsManager initialCosts={(costs ?? []) as AgencyCost[]} />
+    </AgencyShell>
+  )
+}

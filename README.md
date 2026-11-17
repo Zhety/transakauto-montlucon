@@ -322,6 +322,48 @@ Ne pas le repasser en privé sans transférer d'abord le projet Vercel sur un co
 Le dépôt ne contient aucun secret : les variables vivent dans Vercel et dans `.env.local`
 (ignoré par Git). Garder cette règle.
 
+## Espace agence (ventes, commissions, rentabilité)
+
+Second outil interne, servi sur `agence.transakautomontlucon.com` (réécrit vers `/agence` par le
+même middleware que le tableau des leads ; `/agence` sur le domaine principal fonctionne aussi).
+Même projet Supabase, mais des tables à part (`agency_users`, `agency_sales`, `agency_costs`,
+migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
+
+- **Connexion par compte Google.** Pas de mot de passe : l'accès dépend de l'adresse e-mail
+  du compte Google, rapprochée de `agency_users`. Les deux administrateurs sont créés par la
+  migration ; les commerciaux sont ajoutés depuis la page **Équipe** avec leur adresse Gmail.
+  Une adresse inconnue voit « Accès non autorisé ».
+- **Commercial** : saisit ses ventes (véhicule, immatriculation, mise à la route TTC,
+  intermédiation TTC, extension de garantie, coûts garantie / prépa esthétique / Cash Sentinel à
+  36 € HT par défaut). Il voit son chiffre du mois en direct (ventes, total TTC, CA HT, commission)
+  et un récapitulatif par mois. Il ne voit que ses propres ventes (RLS).
+- **Administrateur** : tableau de bord du mois pour toute l'équipe (par commercial et vente par
+  vente), **Charges** (fixes mensuelles reportées automatiquement, ou ponctuelles), seuil de
+  rentabilité HT et résultat du mois, historique mois par mois.
+- **Calculs** ([`src/lib/agency.ts`](src/lib/agency.ts), `computeSale()`), règles de l'agence :
+  inter HT = inter TTC / 1,2 ; MAR HT = MAR TTC / 1,2 ; marge garantie = extension − coût
+  garantie (0 sans extension) ; TCA = 18 % de la marge garantie ; commission agent =
+  (inter HT + MAR HT + marge garantie) × 40 % − (TCA + coût garantie + Cash Sentinel) × 40 % ;
+  commission agence = le reste − 60 % de ces mêmes coûts. **Net agence** = commission agence −
+  prépa esthétique. Résultat du mois = Σ net agence − charges HT du mois.
+
+### Mise en route
+
+1. Exécuter [`010_agence.sql`](supabase/migrations/010_agence.sql) dans Supabase → SQL Editor.
+2. Activer Google dans Supabase → Authentication → Sign In / Providers → Google. Il faut un
+   identifiant OAuth créé dans la [console Google Cloud](https://console.cloud.google.com/apis/credentials)
+   (type « Application Web »), avec comme URI de redirection autorisée l'adresse de rappel que
+   Supabase affiche (`https://<projet>.supabase.co/auth/v1/callback`). Coller l'ID client et le
+   secret dans Supabase.
+3. Supabase → Authentication → URL Configuration → **Redirect URLs** : ajouter
+   `https://agence.transakautomontlucon.com/api/agence/callback` et
+   `https://transakautomontlucon.com/api/agence/callback` (plus `http://localhost:3200/api/agence/callback`
+   pour le développement).
+4. Chez OVH, zone DNS : un `CNAME` `agence` vers `cname.vercel-dns.com.`, puis ajouter le domaine
+   `agence.transakautomontlucon.com` au projet Vercel (Settings → Domains).
+
+Aucune variable d'environnement nouvelle : l'outil réutilise celles du tableau des leads.
+
 ## Plaquette PDF
 
 Onglet **Plaquette PDF** du tableau (`leads.<domaine>/plaquette`) : on colle le lien d'une fiche
