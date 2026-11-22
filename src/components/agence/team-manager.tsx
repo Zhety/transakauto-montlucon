@@ -10,8 +10,10 @@ const EMPTY: Draft = { firstName: '', lastName: '', email: '', role: 'commercial
 
 /**
  * L'équipe de la section agence. Pas de mot de passe : la personne se connecte
- * avec le compte Google de l'adresse saisie ici.
+ * avec le compte Google de l'adresse saisie ici. L'adresse est facultative :
+ * sans adresse, le commercial ne se connecte pas et un admin saisit ses ventes.
  */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function TeamManager({ initialUsers, currentId }: { initialUsers: AgencyUser[]; currentId: string }) {
   const [users, setUsers] = useState(initialUsers)
   const [draft, setDraft] = useState<Draft>(EMPTY)
@@ -20,9 +22,9 @@ export function TeamManager({ initialUsers, currentId }: { initialUsers: AgencyU
 
   async function add(event: React.FormEvent) {
     event.preventDefault()
-    const email = draft.email.trim().toLowerCase()
+    const email = draft.email.trim().toLowerCase() || null
     if (!draft.firstName.trim()) return setError('Indiquez le prénom.')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('Adresse e-mail invalide.')
+    if (email && !EMAIL_RE.test(email)) return setError('Adresse e-mail invalide.')
     setSaving(true)
     setError(null)
     const { data, error: dbError } = await createBrowserSupabase()
@@ -36,7 +38,7 @@ export function TeamManager({ initialUsers, currentId }: { initialUsers: AgencyU
     setDraft(EMPTY)
   }
 
-  async function patch(user: AgencyUser, values: Partial<Pick<AgencyUser, 'role' | 'active'>>) {
+  async function patch(user: AgencyUser, values: Partial<Pick<AgencyUser, 'role' | 'active' | 'email'>>) {
     setError(null)
     const previous = users
     setUsers((list) => list.map((item) => (item.id === user.id ? { ...item, ...values } : item)))
@@ -45,6 +47,14 @@ export function TeamManager({ initialUsers, currentId }: { initialUsers: AgencyU
       setUsers(previous)
       setError(describeError(dbError ?? 'la base n\'a rien modifié'))
     }
+  }
+
+  function askEmail(user: AgencyUser) {
+    const input = window.prompt(`Adresse Gmail de ${agencyUserName(user)} (vide pour retirer l'accès) :`, user.email ?? '')
+    if (input === null) return
+    const email = input.trim().toLowerCase() || null
+    if (email && !EMAIL_RE.test(email)) return setError('Adresse e-mail invalide.')
+    void patch(user, { email })
   }
 
   async function remove(user: AgencyUser) {
@@ -66,7 +76,8 @@ export function TeamManager({ initialUsers, currentId }: { initialUsers: AgencyU
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Équipe</h1>
         <p className="text-sm text-muted">
-          Chaque personne se connecte avec le compte Google de l&apos;adresse indiquée. Aucun mot de passe à transmettre.
+          Chaque personne se connecte avec le compte Google de l&apos;adresse indiquée. Aucun mot de passe à transmettre. Sans
+          adresse, le commercial ne se connecte pas : vous saisissez ses ventes à sa place.
         </p>
       </div>
 
@@ -87,9 +98,9 @@ export function TeamManager({ initialUsers, currentId }: { initialUsers: AgencyU
           </div>
           <div>
             <label className={labelCls} htmlFor="email">
-              Adresse Gmail
+              Adresse Gmail <span className="font-normal text-muted">(facultatif)</span>
             </label>
-            <input id="email" type="email" required className={fieldCls} placeholder="prenom@gmail.com" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
+            <input id="email" type="email" className={fieldCls} placeholder="prenom@gmail.com" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
           </div>
           <div>
             <label className={labelCls} htmlFor="role">
@@ -133,7 +144,14 @@ export function TeamManager({ initialUsers, currentId }: { initialUsers: AgencyU
                       {agencyUserName(user)}
                       {self && <span className="ml-2 text-xs text-muted">(vous)</span>}
                     </td>
-                    <td className={`${tdCls} text-muted`}>{user.email}</td>
+                    <td className={`${tdCls} text-muted`}>
+                      {user.email ?? <span className="italic">Aucune</span>}
+                      {!self && (
+                        <button type="button" onClick={() => askEmail(user)} className="ml-2 text-xs text-graphite underline-offset-2 hover:underline">
+                          {user.email ? 'Modifier' : 'Ajouter'}
+                        </button>
+                      )}
+                    </td>
                     <td className={tdCls}>
                       <select
                         value={user.role}
@@ -151,7 +169,7 @@ export function TeamManager({ initialUsers, currentId }: { initialUsers: AgencyU
                     </td>
                     <td className={tdCls}>
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${user.active ? 'bg-emerald-50 text-emerald-700' : 'bg-paper text-muted'}`}>
-                        {user.active ? 'Actif' : 'Désactivé'}
+                        {!user.active ? 'Désactivé' : user.email ? 'Actif' : 'Sans connexion'}
                       </span>
                     </td>
                     <td className={`${tdRight} whitespace-nowrap`}>

@@ -13,7 +13,8 @@ export type AgencyRole = (typeof AGENCY_ROLES)[number]['key']
 
 export interface AgencyUser {
   id: string
-  email: string
+  /** Adresse du compte Google ; `null` = pas de connexion, un admin saisit ses ventes. */
+  email: string | null
   first_name: string
   last_name: string | null
   role: AgencyRole

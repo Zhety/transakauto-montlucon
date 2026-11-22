@@ -331,8 +331,11 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
 
 - **Connexion par compte Google.** Pas de mot de passe : l'accès dépend de l'adresse e-mail
   du compte Google, rapprochée de `agency_users`. Les deux administrateurs sont créés par la
-  migration ; les commerciaux sont ajoutés depuis la page **Équipe** avec leur adresse Gmail.
-  Une adresse inconnue voit « Accès non autorisé ».
+  migration ; les commerciaux sont ajoutés depuis la page **Équipe**, avec ou sans adresse Gmail
+  (migration [`011_commercial_sans_email.sql`](supabase/migrations/011_commercial_sans_email.sql)).
+  Sans adresse, le commercial ne se connecte pas et un admin saisit ses ventes à sa place ;
+  l'adresse peut être ajoutée plus tard depuis la même page. Une adresse inconnue voit
+  « Accès non autorisé ».
 - **Commercial** : saisit ses ventes (véhicule, immatriculation, mise à la route TTC,
   intermédiation TTC, extension de garantie, coûts garantie / prépa esthétique / Cash Sentinel à
   36 € HT par défaut). Il voit son chiffre du mois en direct (ventes, total TTC, CA HT, commission)
