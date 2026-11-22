@@ -375,6 +375,14 @@ npm run plaquette -- "https://mytransak.transakauto.com/shop-montlucon-201/manda
 npm run plaquette -- <lien> plaquette.pdf --sans-agent   # sans appel à l'agent
 ```
 
+**Contrôle technique et entretiens.** Les pièces déposées sur le mandat dans mytransak (onglet
+Documents → « Documents déposés », rubriques « Contrôle technique » et « Entretiens / Frais récents »)
+sont lues par l'agent, qui en fait un résumé sur une page « Contrôle technique & entretien » ajoutée
+avant la page Garantie : résultat et validité du contrôle, interventions avec date, kilométrage,
+travaux et montant. Les coordonnées (noms, adresses, e-mails, téléphones, immatriculation, VIN) ne
+doivent jamais y figurer : l'agent reçoit la consigne et `sanitizeHistory()` (`src/lib/plaquette/content.ts`)
+retire ensuite tout ce qui y ressemble. Les documents originaux ne sont pas joints au PDF.
+
 ### Agent sans frais : Claude Code sur le Mac de l'agence
 
 L'agence ne veut pas payer d'API. L'agent rédacteur est donc Claude Code sur le Mac de l'agence,

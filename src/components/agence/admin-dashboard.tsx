@@ -14,6 +14,7 @@ import {
   monthCosts,
   monthKey,
   monthLabel,
+  royaltyHt,
   sumSales,
 } from '@/lib/agency'
 import { agencyHref } from '@/lib/agency-path'
@@ -56,8 +57,11 @@ export function AdminDashboard({
   const totals = useMemo(() => sumSales(monthSales), [monthSales])
   const charges = useMemo(() => monthCosts(costs, month), [costs, month])
   const chargesTotal = charges.reduce((sum, cost) => sum + Number(cost.amount_ht), 0)
-  const result = totals.agencyNet - chargesTotal
-  const coverage = chargesTotal > 0 ? Math.min(100, Math.max(0, (totals.agencyNet / chargesTotal) * 100)) : 100
+  const royalty = royaltyHt(totals.totalTtc)
+  // Seuil du mois : charges fixes et ponctuelles + redevance (7 % du CA TTC, en HT).
+  const threshold = chargesTotal + royalty
+  const result = totals.agencyNet - threshold
+  const coverage = threshold > 0 ? Math.min(100, Math.max(0, (totals.agencyNet / threshold) * 100)) : 100
 
   const perSeller = useMemo(() => {
     const groups = new Map<string, AgencySale[]>()
@@ -78,7 +82,8 @@ export function AdminDashboard({
           const list = sales.filter((sale) => monthKey(sale.sold_at) === key)
           const sums = sumSales(list)
           const chargesHt = monthCosts(costs, key).reduce((sum, cost) => sum + Number(cost.amount_ht), 0)
-          return { key, ...sums, chargesHt, result: sums.agencyNet - chargesHt }
+          const royaltyMonth = royaltyHt(sums.totalTtc)
+          return { key, ...sums, chargesHt, royaltyHt: royaltyMonth, result: sums.agencyNet - chargesHt - royaltyMonth }
         })
         .filter((row) => row.count > 0 || row.chargesHt > 0),
     [sales, costs, options],
@@ -129,12 +134,13 @@ export function AdminDashboard({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         <Kpi label="Ventes" value={String(totals.count)} hint={monthLabel(month)} />
-        <Kpi label="CA HT" value={formatEuros(totals.revenueHt)} hint={`${formatEuros(totals.totalTtc)} TTC encaissés`} />
+        <Kpi label="Total TTC" value={formatEuros(totals.totalTtc)} hint="mise à la route + intermédiation" />
+        <Kpi label="CA HT" value={formatEuros(totals.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
         <Kpi label="Commissions agents" value={formatEuros(totals.agentCommission)} />
         <Kpi label="Net agence" value={formatEuros(totals.agencyNet)} hint="commission agence − nettoyage" tone="accent" />
-        <Kpi label="Charges HT" value={formatEuros(chargesTotal)} hint={`${charges.length} ligne${charges.length > 1 ? 's' : ''}`} />
+        <Kpi label="Charges + redevance" value={formatEuros(threshold)} hint={`${formatEuros(chargesTotal)} de charges + ${formatEuros(royalty)} de redevance`} />
         <Kpi label="Résultat HT" value={formatEuros(result)} tone={profitable ? 'good' : 'bad'} hint={profitable ? 'Rentable' : 'Sous le seuil'} />
       </div>
 
@@ -143,7 +149,8 @@ export function AdminDashboard({
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold tracking-tight">Seuil de rentabilité HT</h2>
           <p className="text-sm text-muted">
-            Seuil : <strong className="text-ink">{formatEuros(chargesTotal)}</strong> de net agence à dégager ce mois.
+            Seuil : <strong className="text-ink">{formatEuros(threshold)}</strong> de net agence à dégager ce mois ({formatEuros(chargesTotal)} de
+            charges + {formatEuros(royalty)} de redevance, 7 % du CA TTC en HT).
           </p>
         </div>
         <div className="mt-4 h-3 overflow-hidden rounded-full bg-paper">
@@ -328,15 +335,17 @@ export function AdminDashboard({
         <section className={cardCls}>
           <h2 className="text-lg font-semibold tracking-tight">Mois par mois</h2>
           <div className="-mx-5 mt-3 overflow-x-auto px-5">
-            <table className="w-full min-w-[720px] text-sm">
+            <table className="w-full min-w-[900px] text-sm">
               <thead>
                 <tr className="border-b border-line">
                   <th className={thCls}>Mois</th>
                   <th className={thRight}>Ventes</th>
+                  <th className={thRight}>Total TTC</th>
                   <th className={thRight}>CA HT</th>
                   <th className={thRight}>Commissions agents</th>
                   <th className={thRight}>Net agence</th>
                   <th className={thRight}>Charges HT</th>
+                  <th className={thRight}>Redevance HT</th>
                   <th className={thRight}>Résultat HT</th>
                 </tr>
               </thead>
@@ -350,6 +359,9 @@ export function AdminDashboard({
                     </td>
                     <td className={tdRight}>{row.count}</td>
                     <td className={tdRight}>
+                      <Money value={row.totalTtc} />
+                    </td>
+                    <td className={tdRight}>
                       <Money value={row.revenueHt} />
                     </td>
                     <td className={tdRight}>
@@ -360,6 +372,9 @@ export function AdminDashboard({
                     </td>
                     <td className={tdRight}>
                       <Money value={row.chargesHt} />
+                    </td>
+                    <td className={tdRight}>
+                      <Money value={row.royaltyHt} />
                     </td>
                     <td className={`${tdRight} ${row.result >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
                       <Money value={row.result} strong />

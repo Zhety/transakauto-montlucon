@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio'
 import type { Cheerio, CheerioAPI } from 'cheerio'
 import type { AnyNode } from 'domhandler'
 import { MYTRANSAK_BASE } from './mytransak-auth'
-import { PlaquetteError, type EquipmentGroup, type MandatePhoto, type VehicleDossier } from './types'
+import { PlaquetteError, type EquipmentGroup, type MandateDocument, type MandatePhoto, type VehicleDossier } from './types'
 
 /** Accepte l'URL complète ou le chemin de n'importe quel onglet du mandat. */
 export function parseMandateUrl(input: string): { shop: string; id: string } {
@@ -143,8 +143,45 @@ function parseEquipment(html: string): Pick<VehicleDossier, 'savedOptions' | 'se
 }
 
 /**
- * Assemble la fiche mandat à partir des onglets Informations, Photos et
- * Équipements. `fetchPage` reçoit un chemin relatif à mytransak.
+ * « Documents déposés » de l'onglet Documents : une rubrique par type de pièce
+ * (contrôle technique, entretiens / frais récents…), chaque fichier avec son
+ * lien de téléchargement.
+ */
+function parseDocuments(html: string): MandateDocument[] {
+  const $ = cheerio.load(html)
+  const documents: MandateDocument[] = []
+  $('#mandate-deposited-documents .js-filterable-item').each((_, element) => {
+    const section = $(element)
+    const label = clean(section.find('.doc-row-title .fw-bold').first().text())
+    const uploadUrl = section.find('[data-xhr*="/vehicledocuments/upload/"]').first().attr('data-xhr') ?? ''
+    const key = `${uploadUrl.split('/').pop() ?? ''} ${label}`
+    const kind: MandateDocument['kind'] = /contr[oô]le|technique/i.test(key)
+      ? 'controle_technique'
+      : /entretien|frais|facture/i.test(key)
+        ? 'entretien'
+        : 'autre'
+    section.find('a[href^="/download/"]').each((_, anchor) => {
+      const href = $(anchor).attr('href')
+      if (!href) return
+      const row = $(anchor).closest('.py-2')
+      const filename = clean(row.find('.fw-semibold').first().text()) || href.split('/').pop()!
+      const sent = /Envoy[ée] le (\d{2}\/\d{2}\/\d{4})/.exec(clean(row.text()))
+      documents.push({
+        id: row.find('[data-doc-id]').attr('data-doc-id') ?? href.split('/').pop()!,
+        kind,
+        label,
+        filename,
+        downloadUrl: new URL(href, MYTRANSAK_BASE).toString(),
+        sentOn: sent?.[1] ?? null,
+      })
+    })
+  })
+  return documents
+}
+
+/**
+ * Assemble la fiche mandat à partir des onglets Informations, Photos,
+ * Équipements et Documents. `fetchPage` reçoit un chemin relatif à mytransak.
  */
 export async function scrapeMandate(
   shop: string,
@@ -153,15 +190,17 @@ export async function scrapeMandate(
   sourceUrl = `${MYTRANSAK_BASE}/${shop}/mandat/${id}/details`,
 ): Promise<VehicleDossier> {
   const base = `/${shop}/mandat/${id}`
-  const [detailsHtml, photosHtml, equipmentHtml] = await Promise.all([
+  const [detailsHtml, photosHtml, equipmentHtml, documentsHtml] = await Promise.all([
     fetchPage(`${base}/details`),
     fetchPage(`${base}/photos/`),
     fetchPage(`${base}/equipements/`),
+    // L'onglet Documents peut manquer sur un mandat ancien : la plaquette se fait sans.
+    fetchPage(`${base}/documents/details`).catch(() => ''),
   ])
 
   const details = parseDetails(detailsHtml, shop, id, sourceUrl)
   const photos = parsePhotos(photosHtml)
   if (!photos.length) throw new PlaquetteError("Ce mandat n'a aucune photo : ajoutez-en avant de générer la plaquette", 'input')
 
-  return { ...details, photos, ...parseEquipment(equipmentHtml) }
+  return { ...details, photos, ...parseEquipment(equipmentHtml), documents: documentsHtml ? parseDocuments(documentsHtml) : [] }
 }

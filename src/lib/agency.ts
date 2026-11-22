@@ -60,6 +60,13 @@ export const VAT = 1.2
 export const AGENT_SHARE = 0.4
 export const TCA_RATE = 0.18
 export const DEFAULT_CASH_SENTINEL = 36
+/** Redevance du réseau : 7 % du chiffre d'affaires TTC, ramenée en HT. */
+export const ROYALTY_RATE = 0.07
+
+/** Redevance HT d'un mois : total TTC encaissé × 7 % / 1,2. */
+export function royaltyHt(totalTtc: number): number {
+  return (n(totalTtc) * ROYALTY_RATE) / VAT
+}
 
 /** Montants d'une vente, avant calcul. */
 export type SaleAmounts = Pick<

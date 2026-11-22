@@ -44,6 +44,9 @@ try {
     console.log(`  dossier.json          fiche mandat (${dossier.photos.length} photos, prix ${dossier.priceEur ?? '?'} €)`)
     console.log(`  planche-1..${work.sheetPaths.length}.jpg       planches-contact numérotées (5 photos par ligne)`)
     console.log(`  photos/NN.jpg         photos en grand, NN = numéro de la photo`)
+    if (work.documentPaths.length) {
+      console.log(`  documents/            ${work.documentPaths.length} pièce${work.documentPaths.length > 1 ? 's' : ''} du mandat : ${work.documentPaths.map((file) => path.basename(file)).join(', ')}`)
+    } else console.log(`  (aucune pièce déposée sur le mandat : contrôle technique et factures absents)`)
     console.log(`  contenu-modele.json   gabarit à remplir, puis : npm run plaquette -- "${input}" --contenu ${path.join(workDir, 'contenu.json')}`)
     process.exit(0)
   }

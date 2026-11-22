@@ -618,6 +618,99 @@ function warrantyPage(frame: Frame, dossier: VehicleDossier, content: BrochureCo
   )
 }
 
+function historyPage(frame: Frame, content: BrochureContent) {
+  const history = content.history
+  if (!history) return null
+  const { inspection, maintenance } = history
+
+  const row = (label: string, value: string | null, key: string) =>
+    value
+      ? h(
+          View,
+          { key, style: { flexDirection: 'row', paddingVertical: mm(1.4), borderBottomWidth: 1, borderBottomColor: C.line } },
+          h(Text, { style: { width: '42%', fontSize: 8, color: C.muted } }, label),
+          h(Text, { style: { flex: 1, fontSize: 8, fontWeight: 600 } }, value),
+        )
+      : null
+
+  const favorable = inspection ? /favorable/i.test(inspection.result) && !/d[ée]favorable/i.test(inspection.result) : false
+
+  const inspectionBlock = inspection
+    ? h(
+        View,
+        { style: { flex: 1, backgroundColor: C.soft, borderRadius: mm(2.5), paddingVertical: mm(5), paddingHorizontal: mm(5.5) } },
+        h(Text, { style: { color: C.pink, fontSize: 7.5, fontWeight: 700, letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: mm(1.5) } }, 'Contrôle technique'),
+        h(Text, { style: { fontSize: 18, fontWeight: 800, color: favorable ? C.ink : C.pink, marginBottom: mm(2.5) } }, inspection.result || 'Réalisé'),
+        row('Date du contrôle', inspection.date, 'date'),
+        row('Valable jusqu’au', inspection.validUntil, 'valid'),
+        row('Kilométrage relevé', inspection.mileage, 'km'),
+        inspection.remarks.length
+          ? h(
+              View,
+              { style: { marginTop: mm(3) } },
+              h(Text, { style: { fontSize: 7.8, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: mm(1) } }, 'Points relevés'),
+              ...inspection.remarks.map((remark, index) =>
+                h(
+                  View,
+                  { key: String(index), style: { flexDirection: 'row', marginBottom: mm(0.6) } },
+                  h(Text, { style: { width: mm(2.6), fontSize: 7.6, color: C.pink } }, '•'),
+                  h(Text, { style: { flex: 1, fontSize: 7.6, lineHeight: 1.3 } }, remark),
+                ),
+              ),
+            )
+          : h(Text, { style: { fontSize: 7.8, color: C.muted, marginTop: mm(3) } }, 'Aucune défaillance relevée sur le procès-verbal.'),
+      )
+    : null
+
+  const maintenanceBlock = maintenance
+    ? h(
+        View,
+        { style: { flex: 1.35 } },
+        h(Text, { style: { color: C.pink, fontSize: 7.5, fontWeight: 700, letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: mm(1.5) } }, 'Entretiens & frais récents'),
+        maintenance.note ? h(Text, { style: { fontSize: 8.4, lineHeight: 1.35, marginBottom: mm(2.5) } }, maintenance.note) : null,
+        maintenance.items.length
+          ? h(
+              View,
+              null,
+              h(
+                View,
+                { style: { flexDirection: 'row', borderBottomWidth: 1.5, borderBottomColor: C.pink, paddingBottom: mm(1.2), marginBottom: mm(0.5) } },
+                h(Text, { style: { width: mm(21), fontSize: 7.2, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: C.pink } }, 'Date'),
+                h(Text, { style: { width: mm(19), fontSize: 7.2, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: C.pink } }, 'Km'),
+                h(Text, { style: { flex: 1, fontSize: 7.2, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: C.pink } }, 'Intervention'),
+                h(Text, { style: { width: mm(18), fontSize: 7.2, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: C.pink, textAlign: 'right' } }, 'Montant'),
+              ),
+              ...maintenance.items.map((item, index) =>
+                h(
+                  View,
+                  { key: String(index), style: { flexDirection: 'row', paddingVertical: mm(1.5), borderBottomWidth: 1, borderBottomColor: C.line } },
+                  h(Text, { style: { width: mm(21), fontSize: 7.8, fontWeight: 600 } }, item.date || '—'),
+                  h(Text, { style: { width: mm(19), fontSize: 7.8, color: C.muted } }, item.mileage ?? ''),
+                  h(Text, { style: { flex: 1, fontSize: 7.8, lineHeight: 1.3, paddingRight: mm(2) } }, item.work),
+                  h(Text, { style: { width: mm(18), fontSize: 7.8, fontWeight: 600, textAlign: 'right' } }, item.amountEur !== null ? formatEuro(item.amountEur) : ''),
+                ),
+              ),
+            )
+          : null,
+      )
+    : null
+
+  return innerPage(
+    frame,
+    sectionHead(
+      'Historique',
+      'Contrôle technique & entretien',
+      'Synthèse des pièces remises par le vendeur. Les originaux sont consultables en agence ; les coordonnées personnelles n’y figurent pas.',
+    ),
+    h(View, { style: { flexDirection: 'row', gap: mm(6), alignItems: 'flex-start' } }, inspectionBlock, maintenanceBlock),
+    h(
+      Text,
+      { style: { fontSize: 7, color: C.muted, marginTop: mm(6), lineHeight: 1.35 } },
+      'Résumé établi à partir des documents fournis par le vendeur, sans vérification technique par l’agence. Les montants sont ceux des factures présentées, TTC.',
+    ),
+  )
+}
+
 /* --------------------------------------------------------------- document */
 
 /** « Agence de Montluçon », « Agence d'Aubière » : élision devant une voyelle. */
@@ -650,6 +743,7 @@ export async function renderBrochurePdf(dossier: VehicleDossier, content: Brochu
     galleryPage(frame, 'Galerie', 'Intérieur & habitabilité', content.interiorLead, content.interior, assets),
     specsPage(frame, dossier),
     allPhotosPage(frame, assets),
+    historyPage(frame, content),
     warrantyPage(frame, dossier, content),
   )
 

@@ -14,7 +14,30 @@ export interface EquipmentGroup {
   items: string[]
 }
 
-/** Tout ce que la plaquette tire de la fiche mandat (onglets Informations, Photos, Équipements). */
+/** Rubriques des pièces déposées sur le mandat qui intéressent la plaquette. */
+export type MandateDocumentKind = 'controle_technique' | 'entretien' | 'autre'
+
+/** Une pièce déposée dans l'onglet Documents (« Documents déposés ») du mandat. */
+export interface MandateDocument {
+  id: string
+  kind: MandateDocumentKind
+  /** Libellé de la rubrique mytransak : « Contrôle technique », « Entretiens / Frais récents ». */
+  label: string
+  filename: string
+  downloadUrl: string
+  /** Date d'envoi affichée, « 22/11/2026 ». */
+  sentOn: string | null
+}
+
+/** Pièce téléchargée, prête à être lue par l'agent (PDF tel quel, photo redressée et réduite). */
+export interface DocumentAsset extends MandateDocument {
+  data: Buffer
+  mime: 'application/pdf' | 'image/jpeg' | 'image/png'
+  /** Nom dans le dossier de travail : `controle-technique-1.jpg`, `entretien-1.pdf`… */
+  file: string
+}
+
+/** Tout ce que la plaquette tire de la fiche mandat (onglets Informations, Photos, Équipements, Documents). */
 export interface VehicleDossier {
   shop: string
   mandateId: string
@@ -42,6 +65,8 @@ export interface VehicleDossier {
   /** Options d'après Autorigin, par groupe. */
   options: EquipmentGroup[]
   listingUrl: string | null
+  /** Pièces déposées sur le mandat (contrôle technique, entretiens et frais récents). */
+  documents: MandateDocument[]
 }
 
 /** Photo téléchargée et redimensionnée, prête à être embarquée dans le PDF. */

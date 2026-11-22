@@ -1,17 +1,20 @@
 import { requireAgency } from './agencies'
 import { agentSchema, isClaudeConfigured, runBrochureAgentClaude, type AgentOutput } from './agent'
 import { fallbackContent, mergeAgentContent, type BrochureContent } from './content'
+import { loadDocumentAssets } from './documents'
 import { fetchMytransakBinary, fetchMytransakPage } from './mytransak-auth'
 import { parseMandateUrl, scrapeMandate } from './mytransak-scrape'
 import { renderBrochurePdf } from './pdf'
 import { loadPhotoAssets } from './photos'
-import { PlaquetteError, type PhotoAsset, type VehicleDossier } from './types'
+import { PlaquetteError, type DocumentAsset, type PhotoAsset, type VehicleDossier } from './types'
 
 export type AgentKind = 'claude' | 'local'
 
 export interface LoadedDossier {
   dossier: VehicleDossier
   assets: PhotoAsset[]
+  /** Contrôle technique, factures d'entretien… déposés sur le mandat. */
+  documents: DocumentAsset[]
 }
 
 export interface BuildResult {
@@ -61,12 +64,18 @@ export async function loadDossier(input: string, log: (step: string) => void = (
   log(`Téléchargement de ${dossier.photos.length} photos`)
   const assets = await loadPhotoAssets(dossier.photos, fetchMytransakBinary)
 
-  return { dossier, assets }
+  const useful = dossier.documents.filter((document) => document.kind !== 'autre')
+  if (useful.length) log(`Téléchargement de ${useful.length} pièce${useful.length > 1 ? 's' : ''} (contrôle technique, entretiens)`)
+  const documents = await loadDocumentAssets(useful, fetchMytransakBinary, log)
+
+  return { dossier, assets, documents }
 }
 
 /** Valide un contenu rédigé à la main (ou par Claude Code) avant de le mettre en page. */
 export function parseLocalContent(content: unknown): AgentOutput {
-  const parsed = agentSchema.safeParse(content)
+  // Les contenus rédigés avant l'ajout de l'historique n'ont pas ce champ.
+  const candidate = content && typeof content === 'object' && !('history' in content) ? { ...content, history: null } : content
+  const parsed = agentSchema.safeParse(candidate)
   if (!parsed.success) {
     const issues = parsed.error.issues.map((issue) => `${issue.path.join('.') || '(racine)'} : ${issue.message}`)
     throw new PlaquetteError(`Contenu invalide — ${issues.slice(0, 5).join(' · ')}`, 'input')
@@ -78,7 +87,7 @@ export function parseLocalContent(content: unknown): AgentOutput {
 export async function buildPlaquette(input: string, options: BuildOptions = {}): Promise<BuildResult> {
   const log = options.log ?? (() => {})
   const loaded = options.loaded ?? (await loadDossier(input, log))
-  const { assets } = loaded
+  const { assets, documents } = loaded
   const dossier: VehicleDossier = { ...loaded.dossier, feesEur: options.feesEur ?? loaded.dossier.feesEur }
 
   let content = fallbackContent(dossier, assets)
@@ -92,7 +101,7 @@ export async function buildPlaquette(input: string, options: BuildOptions = {}):
   } else if (!options.skipAgent && isClaudeConfigured()) {
     log('Rédaction par l’agent (API Claude)')
     try {
-      content = mergeAgentContent(dossier, assets, await runBrochureAgentClaude(dossier, assets))
+      content = mergeAgentContent(dossier, assets, await runBrochureAgentClaude(dossier, assets, documents))
       agent = 'claude'
     } catch (error) {
       agentError = error instanceof Error ? error.message : String(error)

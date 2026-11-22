@@ -1,14 +1,16 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { type AgencyCost, addMonths, costAppliesTo, currentMonthKey, formatEuros, monthKey, monthLabel, monthRange, monthStart } from '@/lib/agency'
+import { type AgencyCost, type AgencySale, addMonths, costAppliesTo, currentMonthKey, formatEuros, monthKey, monthLabel, monthRange, monthStart, royaltyHt } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { ErrorBanner, Kpi, Money, MonthPicker, cardCls, describeError, fieldCls, labelCls, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
 
 type Draft = { label: string; amount: string; recurring: 'fixe' | 'ponctuelle'; month: string }
 
-/** Charges de l'agence : fixes mensuelles (loyer, Leboncoin…) et ponctuelles. */
-export function CostsManager({ initialCosts }: { initialCosts: AgencyCost[] }) {
+type SaleTtc = Pick<AgencySale, 'sold_at' | 'road_fees_ttc' | 'intermediation_ttc'>
+
+/** Charges de l'agence : fixes mensuelles (loyer, Leboncoin…), ponctuelles, plus la redevance calculée sur les ventes. */
+export function CostsManager({ initialCosts, sales = [] }: { initialCosts: AgencyCost[]; sales?: SaleTtc[] }) {
   const current = currentMonthKey()
   const [costs, setCosts] = useState(initialCosts)
   const [month, setMonth] = useState(current)
@@ -26,6 +28,10 @@ export function CostsManager({ initialCosts }: { initialCosts: AgencyCost[] }) {
   const fixed = applicable.filter((cost) => cost.recurring)
   const oneOff = applicable.filter((cost) => !cost.recurring)
   const total = applicable.reduce((sum, cost) => sum + Number(cost.amount_ht), 0)
+  const royalty = useMemo(() => {
+    const ttc = sales.filter((sale) => monthKey(sale.sold_at) === month).reduce((sum, sale) => sum + Number(sale.road_fees_ttc) + Number(sale.intermediation_ttc), 0)
+    return royaltyHt(ttc)
+  }, [sales, month])
 
   async function add(event: React.FormEvent) {
     event.preventDefault()
@@ -84,10 +90,11 @@ export function CostsManager({ initialCosts }: { initialCosts: AgencyCost[] }) {
         <MonthPicker value={month} options={options} onChange={setMonth} />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Kpi label="Seuil de rentabilité HT" value={formatEuros(total)} hint={monthLabel(month)} tone="accent" />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Kpi label="Seuil de rentabilité HT" value={formatEuros(total + royalty)} hint={`${monthLabel(month)} · charges + redevance`} tone="accent" />
         <Kpi label="Charges fixes" value={formatEuros(fixed.reduce((sum, cost) => sum + Number(cost.amount_ht), 0))} hint={`${fixed.length} ligne${fixed.length > 1 ? 's' : ''}`} />
         <Kpi label="Ponctuelles" value={formatEuros(oneOff.reduce((sum, cost) => sum + Number(cost.amount_ht), 0))} hint={`${oneOff.length} ligne${oneOff.length > 1 ? 's' : ''}`} />
+        <Kpi label="Redevance HT" value={formatEuros(royalty)} hint="7 % du CA TTC du mois ÷ 1,2 · calculée automatiquement" />
       </div>
 
       <form onSubmit={add} className={cardCls}>

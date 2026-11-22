@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { CostsManager } from '@/components/agence/costs-manager'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
-import type { AgencyCost } from '@/lib/agency'
+import type { AgencyCost, AgencySale } from '@/lib/agency'
 import { currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import { createServerSupabase } from '@/lib/supabase'
@@ -17,11 +17,14 @@ export default async function AgencyCostsPage() {
   if (session.user.role !== 'admin') redirect(agencyHref(base, ''))
 
   const supabase = createServerSupabase(await cookies())
-  const { data: costs } = await supabase.from('agency_costs').select('*').order('month')
+  const [{ data: costs }, { data: sales }] = await Promise.all([
+    supabase.from('agency_costs').select('*').order('month'),
+    supabase.from('agency_sales').select('sold_at, road_fees_ttc, intermediation_ttc'),
+  ])
 
   return (
     <AgencyShell user={session.user} base={base}>
-      <CostsManager initialCosts={(costs ?? []) as AgencyCost[]} />
+      <CostsManager initialCosts={(costs ?? []) as AgencyCost[]} sales={(sales ?? []) as Pick<AgencySale, 'sold_at' | 'road_fees_ttc' | 'intermediation_ttc'>[]} />
     </AgencyShell>
   )
 }

@@ -1,4 +1,4 @@
-import type { AgentOutput } from './agent'
+import type { AgentOutput, HistoryOutput } from './agent'
 import type { PhotoAsset, VehicleDossier } from './types'
 
 /** Grille d'extension de garantie du réseau (tarifs indicatifs, en euros). */
@@ -54,6 +54,81 @@ export interface BrochureContent {
   highlights: { title: string; detail: string }[]
   warranty: { tier: WarrantyTier; reason: string }
   newPriceEstimateEur: number | null
+  /** Contrôle technique et entretiens résumés par l'agent, coordonnées retirées ; null sans pièce. */
+  history: HistoryOutput | null
+}
+
+/* ----------------------------------------------------- confidentialité */
+
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gi
+/** Neuf chiffres ou plus, séparateurs compris : numéros de téléphone (même étrangers), SIRET, numéros de client. */
+const LONG_NUMBER = /\+?(?:\d[\s().\-]*){8,}\d/g
+const IBAN = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b/g
+/** Rues néerlandaises et belges : « Don Boscostraat 40 », « Woluwedal 46/2 ». */
+const STREET_NL = /\b(?:[A-Z][a-zà-ÿ'-]+\s)*[A-Z][a-zà-ÿ'-]*(?:straat|laan|weg|plein|dijk|kade|dal|dreef|lei|baan)\s+\d+[a-z]?(?:\/\d+)?\b/g
+const STREET =
+  /\b\d{1,4}\s?(?:bis|ter)?,?\s+(?:rue|avenue|av\.|boulevard|bd|chemin|route|impasse|all[ée]e|place|quai|cours|lotissement|z\.?a\.?|zone|straat|street|road|laan|weg)\b[^,;.\n]*/gi
+/** Code postal français (5 chiffres) ou néerlandais/belge (4 chiffres + 2 lettres) suivi de la ville. */
+const POSTAL = /\b(?:\d{5}|\d{4}\s?[A-Z]{2})\s+[A-ZÀ-Ü][A-Za-zÀ-ÿ'\-]{2,}(?:\s[A-ZÀ-Ü][A-Za-zÀ-ÿ'\-]+)*/g
+const VIN = /\b[A-HJ-NPR-Z0-9]{17}\b/g
+const PLATE = /\b[A-Z]{2}[\s-]?\d{3}[\s-]?[A-Z]{2}\b/g
+
+/** Noms à masquer en plus : ceux du titulaire de la carte grise et du commercial ne doivent pas apparaître. */
+function privateNames(dossier: VehicleDossier): RegExp[] {
+  const holder = Object.entries(dossier.registration).find(([key]) => /titulaire/i.test(key))?.[1] ?? ''
+  return holder
+    .split(/[\s,/]+/)
+    .filter((token) => token.length >= 3 && /^[A-Za-zÀ-ÿ'-]+$/.test(token))
+    .map((token) => new RegExp(`\\b${token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'))
+}
+
+/** Retire e-mails, téléphones, adresses, immatriculation, VIN et noms privés d'un texte libre. */
+function scrub(text: string, names: RegExp[]): string {
+  let out = text
+  for (const pattern of [EMAIL, IBAN, LONG_NUMBER, STREET, STREET_NL, POSTAL, VIN, PLATE, ...names]) out = out.replace(pattern, ' ')
+  return out
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,;.)])/g, '$1')
+    .replace(/([,;:])(?:\s*[,;:])+/g, '$1')
+    .replace(/\(\s*\)/g, '')
+    .replace(/^[\s,;:]+|[\s,;:]+$/g, '')
+    .trim()
+}
+
+/** L'historique tel que l'agent l'a rédigé, nettoyé de toute coordonnée et borné pour tenir sur une page. */
+export function sanitizeHistory(history: HistoryOutput | null | undefined, dossier: VehicleDossier): HistoryOutput | null {
+  if (!history) return null
+  const names = privateNames(dossier)
+  const clean = (value: string | null | undefined) => (value ? scrub(value, names) : '')
+
+  const inspection = history.inspection
+    ? {
+        date: clean(history.inspection.date),
+        result: clean(history.inspection.result),
+        validUntil: clean(history.inspection.validUntil) || null,
+        mileage: clean(history.inspection.mileage) || null,
+        remarks: (history.inspection.remarks ?? []).map((remark) => clean(remark)).filter(Boolean).slice(0, 8),
+      }
+    : null
+  const maintenance = history.maintenance
+    ? {
+        items: (history.maintenance.items ?? [])
+          .map((item) => ({
+            date: clean(item.date),
+            mileage: clean(item.mileage) || null,
+            work: clean(item.work).slice(0, 110),
+            amountEur: typeof item.amountEur === 'number' && Number.isFinite(item.amountEur) && item.amountEur > 0 ? Math.round(item.amountEur) : null,
+          }))
+          .filter((item) => item.work || item.amountEur !== null)
+          .slice(0, 10),
+        note: clean(history.maintenance.note).slice(0, 220),
+      }
+    : null
+
+  const hasInspection = inspection !== null && Boolean(inspection.date || inspection.result)
+  const hasMaintenance = maintenance !== null && (maintenance.items.length > 0 || Boolean(maintenance.note))
+  if (!hasInspection && !hasMaintenance) return null
+  return { inspection: hasInspection ? inspection : null, maintenance: hasMaintenance ? maintenance : null }
 }
 
 export interface SpecRow {
@@ -194,6 +269,7 @@ export function fallbackContent(dossier: VehicleDossier, assets: PhotoAsset[]): 
     highlights,
     warranty: decideWarranty(dossier),
     newPriceEstimateEur: null,
+    history: null,
   }
 }
 
@@ -247,6 +323,7 @@ export function mergeAgentContent(dossier: VehicleDossier, assets: PhotoAsset[],
     highlights: highlights.length ? highlights : base.highlights,
     warranty: decideWarranty(dossier, agent),
     newPriceEstimateEur: agent.newPriceEstimateEur ?? null,
+    history: sanitizeHistory(agent.history, dossier),
   }
 }
 
