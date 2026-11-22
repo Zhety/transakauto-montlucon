@@ -31,7 +31,7 @@ export function GoogleLogin({ error }: { error: string | null }) {
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-card p-6 shadow-sm">
+    <div>
       {message && (
         <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {message}
@@ -42,7 +42,7 @@ export function GoogleLogin({ error }: { error: string | null }) {
         type="button"
         onClick={() => void signIn()}
         disabled={busy}
-        className="flex w-full items-center justify-center gap-3 rounded-full border border-line bg-white px-6 py-3 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-3 rounded-full border border-line bg-white px-6 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-60"
       >
         <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
           <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.6 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.3l7.8 6C12.3 13.2 17.7 9.5 24 9.5z" />
@@ -53,8 +53,8 @@ export function GoogleLogin({ error }: { error: string | null }) {
         {busy ? 'Redirection vers Google…' : 'Continuer avec Google'}
       </button>
 
-      <p className="mt-4 text-center text-xs leading-relaxed text-muted">
-        Utilisez l&apos;adresse Gmail déclarée par l&apos;agence. Une adresse inconnue n&apos;a accès à rien.
+      <p className="mt-3 text-center text-xs leading-relaxed text-muted">
+        Pour les comptes déclarés avec une adresse Gmail. Une adresse inconnue n&apos;a accès à rien.
       </p>
     </div>
   )

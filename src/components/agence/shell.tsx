@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { type AgencyUser, agencyUserName } from '@/lib/agency'
+import { LOGIN_DOMAIN, type AgencyUser, agencyUserName } from '@/lib/agency'
 import { type AgencyPage, agencyHref } from '@/lib/agency-path'
 import { createBrowserSupabase } from '@/lib/supabase'
 
@@ -81,6 +81,7 @@ export function AgencyShell({
 /** Compte Google connecté, mais adresse inconnue de l'agence. */
 export function AccessDenied({ email, base }: { email: string; base: string }) {
   const router = useRouter()
+  const label = email.endsWith(`@${LOGIN_DOMAIN}`) ? email.slice(0, -LOGIN_DOMAIN.length - 1) : email
 
   async function signOut() {
     await createBrowserSupabase().auth.signOut()
@@ -93,9 +94,8 @@ export function AccessDenied({ email, base }: { email: string; base: string }) {
       <div className="rounded-2xl border border-line bg-card p-6 shadow-sm">
         <h1 className="text-xl font-semibold tracking-tight">Accès non autorisé</h1>
         <p className="mt-3 text-sm leading-relaxed text-graphite">
-          Le compte <strong className="text-ink">{email}</strong> n&apos;est pas déclaré dans l&apos;équipe de
-          l&apos;agence. Demandez à un administrateur d&apos;ajouter cette adresse, ou connectez-vous avec une
-          autre.
+          Le compte <strong className="text-ink">{label}</strong> n&apos;est pas déclaré dans l&apos;équipe de
+          l&apos;agence. Demandez à un administrateur de l&apos;ajouter, ou connectez-vous avec un autre.
         </p>
         <button
           type="button"

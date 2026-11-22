@@ -329,13 +329,15 @@ même middleware que le tableau des leads ; `/agence` sur le domaine principal f
 Même projet Supabase, mais des tables à part (`agency_users`, `agency_sales`, `agency_costs`,
 migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
 
-- **Connexion par compte Google.** Pas de mot de passe : l'accès dépend de l'adresse e-mail
-  du compte Google, rapprochée de `agency_users`. Les deux administrateurs sont créés par la
-  migration ; les commerciaux sont ajoutés depuis la page **Équipe**, avec ou sans adresse Gmail
-  (migration [`011_commercial_sans_email.sql`](supabase/migrations/011_commercial_sans_email.sql)).
-  Sans adresse, le commercial ne se connecte pas et un admin saisit ses ventes à sa place ;
-  l'adresse peut être ajoutée plus tard depuis la même page. Une adresse inconnue voit
-  « Accès non autorisé ».
+- **Connexion par identifiant.** Un commercial se connecte avec un identifiant `prenom.nom` et le
+  mot de passe qu'un administrateur lui donne depuis la page **Équipe** (modifiable à tout moment).
+  Supabase Auth n'acceptant qu'un e-mail, le compte est créé côté serveur
+  ([`/api/agence/equipe`](src/app/api/agence/equipe/route.ts)) avec l'adresse technique
+  `prenom.nom@agence.transakautomontlucon.com`, rapprochée de `agency_users` comme une adresse
+  Gmail (migration [`012_identifiants.sql`](supabase/migrations/012_identifiants.sql)). La
+  connexion par compte Google reste possible pour les membres déclarés avec une adresse Gmail
+  (les administrateurs). Un membre « sans connexion » ne se connecte pas : un admin saisit ses
+  ventes à sa place. Un compte inconnu voit « Accès non autorisé ».
 - **Commercial** : saisit ses ventes (véhicule, immatriculation, mise à la route TTC,
   intermédiation TTC, extension de garantie, coûts garantie / prépa esthétique / Cash Sentinel à
   36 € HT par défaut). Il voit son chiffre du mois en direct (ventes, total TTC, CA HT, commission)

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { GoogleLogin } from '@/components/agence/google-login'
+import { LoginForm } from '@/components/agence/login-form'
 import { currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import { isSupabaseConfigured } from '@/lib/supabase'
@@ -29,7 +30,15 @@ export default async function AgencyLoginPage({
       </div>
 
       {isSupabaseConfigured ? (
-        <GoogleLogin error={erreur ?? null} />
+        <div className="rounded-2xl border border-line bg-card p-6 shadow-sm">
+          <LoginForm base={base} />
+          <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-wide text-muted">
+            <span className="h-px flex-1 bg-line" />
+            ou
+            <span className="h-px flex-1 bg-line" />
+          </div>
+          <GoogleLogin error={erreur ?? null} />
+        </div>
       ) : (
         <div className="rounded-2xl border border-line bg-card p-6 text-sm leading-relaxed text-graphite">
           L&apos;espace agence n&apos;est pas encore relié à sa base de données. Renseignez

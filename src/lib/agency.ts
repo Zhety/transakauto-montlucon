@@ -13,13 +13,60 @@ export type AgencyRole = (typeof AGENCY_ROLES)[number]['key']
 
 export interface AgencyUser {
   id: string
-  /** Adresse du compte Google ; `null` = pas de connexion, un admin saisit ses ventes. */
+  /**
+   * Adresse du compte qui se connecte : Gmail (connexion Google) ou adresse
+   * technique `username@LOGIN_DOMAIN` (identifiant + mot de passe) ;
+   * `null` = pas de connexion, un admin saisit ses ventes.
+   */
   email: string | null
+  /** Identifiant « prenom.nom » de la connexion par mot de passe. */
+  username: string | null
+  /** Compte Supabase Auth créé pour l'identifiant, supprimé avec le membre. */
+  auth_id: string | null
   first_name: string
   last_name: string | null
   role: AgencyRole
   active: boolean
   created_at: string
+}
+
+/** Domaine des adresses techniques derrière les identifiants. */
+export const LOGIN_DOMAIN = 'agence.transakautomontlucon.com'
+export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,62}$/
+
+/** Adresse technique du compte auth d'un identifiant. */
+export function loginEmail(username: string): string {
+  return `${username}@${LOGIN_DOMAIN}`
+}
+
+/** Ce que la personne tape pour se connecter → adresse attendue par Supabase. */
+export function loginToEmail(login: string): string {
+  const value = login.trim().toLowerCase()
+  return value.includes('@') ? value : loginEmail(value)
+}
+
+/** `prenom.nom` sans accents ni espaces, à partir du prénom et du nom. */
+export function suggestUsername(firstName: string, lastName: string): string {
+  const part = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+  return [part(firstName), part(lastName)].filter(Boolean).join('.')
+}
+
+export type LoginMode = 'identifiant' | 'google' | 'aucune'
+
+export function loginMode(user: Pick<AgencyUser, 'email' | 'username'>): LoginMode {
+  if (user.username) return 'identifiant'
+  return user.email ? 'google' : 'aucune'
+}
+
+/** Ce qui identifie la personne à la connexion : identifiant, Gmail, ou rien. */
+export function loginLabel(user: Pick<AgencyUser, 'email' | 'username'>): string | null {
+  return user.username ?? user.email
 }
 
 export function agencyUserName(user: Pick<AgencyUser, 'first_name' | 'last_name'>): string {
