@@ -1,20 +1,23 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   type AgencySale,
+  type AgencySaleDocument,
   type AgencyUser,
-  computeSale,
   currentMonthKey,
-  formatDay,
+  formatEuros,
   monthKey,
   monthLabel,
   monthRange,
   sumSales,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
+import { DocumentPreview } from './documents'
+import { MonthHistory } from './month-history'
 import { SaleForm } from './sale-form'
-import { ErrorBanner, Kpi, Money, MonthPicker, cardCls, describeError, tdCls, tdRight, thCls, thRight } from './ui'
+import { SalesTable } from './sales-table'
+import { ErrorBanner, Kpi, Modal, Money, MonthPicker, cardCls, describeError, primaryBtn } from './ui'
 
 /** Mois proposés : du plus ancien avec une vente jusqu'au mois courant. */
 export function monthOptions(sales: { sold_at: string }[]): string[] {
@@ -23,29 +26,57 @@ export function monthOptions(sales: { sold_at: string }[]): string[] {
   return monthRange(earliest, current)
 }
 
+/** Pièces groupées par vente. */
+export function groupDocuments(documents: AgencySaleDocument[]): Map<string, AgencySaleDocument[]> {
+  const map = new Map<string, AgencySaleDocument[]>()
+  for (const doc of documents) {
+    const list = map.get(doc.sale_id)
+    if (list) list.push(doc)
+    else map.set(doc.sale_id, [doc])
+  }
+  return map
+}
+
+/** État partagé des pièces : ajout, retrait, aperçu. */
+export function useDocuments(initial: AgencySaleDocument[]) {
+  const [documents, setDocuments] = useState(initial)
+  const [preview, setPreview] = useState<AgencySaleDocument | null>(null)
+  const bySale = useMemo(() => groupDocuments(documents), [documents])
+  const add = useCallback((doc: AgencySaleDocument) => setDocuments((list) => [doc, ...list.filter((item) => item.id !== doc.id)]), [])
+  const remove = useCallback((doc: AgencySaleDocument) => setDocuments((list) => list.filter((item) => item.id !== doc.id)), [])
+  const dropSale = useCallback((saleId: string) => setDocuments((list) => list.filter((item) => item.sale_id !== saleId)), [])
+  return { documents, bySale, add, remove, dropSale, preview, setPreview }
+}
+
 /** Espace d'un commercial : ses ventes du mois, son chiffre en direct, l'historique. */
-export function SalesView({ initialSales, user }: { initialSales: AgencySale[]; user: AgencyUser }) {
+export function SalesView({ initialSales, initialDocuments, user }: { initialSales: AgencySale[]; initialDocuments: AgencySaleDocument[]; user: AgencyUser }) {
   const [sales, setSales] = useState(initialSales)
   const [month, setMonth] = useState(currentMonthKey)
-  const [editing, setEditing] = useState<AgencySale | null>(null)
+  const [modal, setModal] = useState<'closed' | 'new' | AgencySale>('closed')
   const [error, setError] = useState<string | null>(null)
+  const docs = useDocuments(initialDocuments)
 
   const options = useMemo(() => monthOptions(sales), [sales])
-  const monthSales = useMemo(
-    () => sales.filter((sale) => monthKey(sale.sold_at) === month).sort((a, b) => b.sold_at.localeCompare(a.sold_at)),
-    [sales, month],
-  )
+  const marked = useMemo(() => new Set(sales.map((sale) => monthKey(sale.sold_at))), [sales])
+  const byMonth = useCallback((key: string) => sales.filter((sale) => monthKey(sale.sold_at) === key).sort((a, b) => b.sold_at.localeCompare(a.sold_at)), [sales])
+  const monthSales = useMemo(() => byMonth(month), [byMonth, month])
   const totals = useMemo(() => sumSales(monthSales), [monthSales])
 
-  const history = useMemo(() => {
-    return options
-      .map((key) => ({ key, ...sumSales(sales.filter((sale) => monthKey(sale.sold_at) === key)) }))
-      .filter((row) => row.count > 0)
-  }, [sales, options])
+  const history = useMemo(
+    () =>
+      options
+        .map((key) => ({ key, ...sumSales(byMonth(key)) }))
+        .filter((row) => row.count > 0)
+        .map((row) => ({
+          key: row.key,
+          cells: [row.count, <Money key="ttc" value={row.totalTtc} />, <Money key="ht" value={row.revenueHt} />, <Money key="com" value={row.agentCommission} strong />],
+        })),
+    [options, byMonth],
+  )
 
   function upsert(sale: AgencySale) {
     setSales((list) => (list.some((item) => item.id === sale.id) ? list.map((item) => (item.id === sale.id ? sale : item)) : [sale, ...list]))
-    setEditing(null)
+    setModal('closed')
     setMonth(monthKey(sale.sold_at))
   }
 
@@ -58,8 +89,12 @@ export function SalesView({ initialSales, user }: { initialSales: AgencySale[]; 
     if (dbError || !data?.length) {
       setSales(previous)
       setError(describeError(dbError ?? 'la base n\'a rien supprimé'))
-    }
+    } else docs.dropSale(sale.id)
   }
+
+  const closeModal = useCallback(() => setModal('closed'), [])
+  const closePreview = useCallback(() => docs.setPreview(null), [docs])
+  const editing = modal !== 'closed' && modal !== 'new' ? modal : null
 
   return (
     <div className="space-y-6">
@@ -70,144 +105,64 @@ export function SalesView({ initialSales, user }: { initialSales: AgencySale[]; 
           <h1 className="text-2xl font-semibold tracking-tight">Mes ventes</h1>
           <p className="text-sm text-muted">Bonjour {user.first_name}. Ajoutez vos ventes au fil du mois : votre chiffre se met à jour.</p>
         </div>
-        <MonthPicker value={month} options={options} onChange={setMonth} />
+        <div className="flex flex-wrap items-center gap-2">
+          <MonthPicker value={month} options={options} marked={marked} onChange={setMonth} />
+          <button type="button" onClick={() => setModal('new')} className={primaryBtn}>
+            + Vente
+          </button>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Ventes" value={String(totals.count)} hint={monthLabel(month)} />
-        <Kpi label="Total TTC" value={formatMoney(totals.totalTtc)} hint="mise à la route + intermédiation" />
-        <Kpi label="CA HT" value={formatMoney(totals.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
-        <Kpi label="Ma commission" value={formatMoney(totals.agentCommission)} tone="accent" />
+        <Kpi label="Total TTC" value={formatEuros(totals.totalTtc)} hint="mise à la route + intermédiation" />
+        <Kpi label="CA HT" value={formatEuros(totals.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
+        <Kpi label="Ma commission" value={formatEuros(totals.agentCommission)} tone="accent" />
       </div>
-
-      {editing ? (
-        <SaleForm key={editing.id} sellers={[user]} sellerId={user.id} showAgency={false} initial={editing} onSaved={upsert} onCancel={() => setEditing(null)} />
-      ) : (
-        <SaleForm sellers={[user]} sellerId={user.id} showAgency={false} onSaved={upsert} />
-      )}
 
       <section className={cardCls}>
         <h2 className="text-lg font-semibold tracking-tight">{monthLabel(month)}</h2>
-        {monthSales.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">Aucune vente ce mois-ci pour l&apos;instant.</p>
-        ) : (
-          <div className="-mx-5 mt-3 overflow-x-auto px-5">
-            <table className="w-full min-w-[720px] text-sm">
-              <thead>
-                <tr className="border-b border-line">
-                  <th className={thCls}>Date</th>
-                  <th className={thCls}>Véhicule</th>
-                  <th className={thCls}>Immat.</th>
-                  <th className={thRight}>Total TTC</th>
-                  <th className={thRight}>CA HT</th>
-                  <th className={thRight}>Marge garantie</th>
-                  <th className={thRight}>Commission</th>
-                  <th className={thCls} />
-                </tr>
-              </thead>
-              <tbody>
-                {monthSales.map((sale) => {
-                  const figures = computeSale(sale)
-                  return (
-                    <tr key={sale.id} className="border-b border-line/70 last:border-0">
-                      <td className={`${tdCls} whitespace-nowrap`}>{formatDay(sale.sold_at)}</td>
-                      <td className={tdCls}>
-                        <span className="font-medium">{sale.vehicle}</span>
-                        {sale.comment && <span className="block text-xs text-muted">{sale.comment}</span>}
-                      </td>
-                      <td className={`${tdCls} whitespace-nowrap text-muted`}>{sale.plate ?? '—'}</td>
-                      <td className={tdRight}>
-                        <Money value={figures.totalTtc} />
-                      </td>
-                      <td className={tdRight}>
-                        <Money value={figures.revenueHt} />
-                      </td>
-                      <td className={tdRight}>
-                        <Money value={figures.warrantyMargin} />
-                      </td>
-                      <td className={`${tdRight} text-accent-ink`}>
-                        <Money value={figures.agentCommission} strong />
-                      </td>
-                      <td className={`${tdRight} whitespace-nowrap`}>
-                        <button type="button" onClick={() => setEditing(sale)} className="text-graphite underline-offset-2 hover:underline">
-                          Modifier
-                        </button>
-                        <button type="button" onClick={() => void remove(sale)} className="ml-3 text-red-600 underline-offset-2 hover:underline">
-                          Supprimer
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-line font-semibold">
-                  <td className={tdCls} colSpan={3}>
-                    Total
-                  </td>
-                  <td className={tdRight}>
-                    <Money value={totals.totalTtc} />
-                  </td>
-                  <td className={tdRight}>
-                    <Money value={totals.revenueHt} />
-                  </td>
-                  <td className={tdRight}>
-                    <Money value={totals.warrantyMargin} />
-                  </td>
-                  <td className={`${tdRight} text-accent-ink`}>
-                    <Money value={totals.agentCommission} />
-                  </td>
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
+        <SalesTable
+          sales={monthSales}
+          mode="commercial"
+          documents={docs.bySale}
+          onEdit={(sale) => setModal(sale)}
+          onRemove={(sale) => void remove(sale)}
+          onPreview={docs.setPreview}
+          emptyText="Aucune vente ce mois-ci pour l'instant."
+        />
       </section>
 
-      {history.length > 1 && (
-        <section className={cardCls}>
-          <h2 className="text-lg font-semibold tracking-tight">Récapitulatif par mois</h2>
-          <div className="-mx-5 mt-3 overflow-x-auto px-5">
-            <table className="w-full min-w-[480px] text-sm">
-              <thead>
-                <tr className="border-b border-line">
-                  <th className={thCls}>Mois</th>
-                  <th className={thRight}>Ventes</th>
-                  <th className={thRight}>Total TTC</th>
-                  <th className={thRight}>CA HT</th>
-                  <th className={thRight}>Commission</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((row) => (
-                  <tr key={row.key} className="border-b border-line/70 last:border-0">
-                    <td className={tdCls}>
-                      <button type="button" onClick={() => setMonth(row.key)} className="font-medium underline-offset-2 hover:underline">
-                        {monthLabel(row.key)}
-                      </button>
-                    </td>
-                    <td className={tdRight}>{row.count}</td>
-                    <td className={tdRight}>
-                      <Money value={row.totalTtc} />
-                    </td>
-                    <td className={tdRight}>
-                      <Money value={row.revenueHt} />
-                    </td>
-                    <td className={`${tdRight} text-accent-ink`}>
-                      <Money value={row.agentCommission} strong />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+      <MonthHistory
+        title="Historique"
+        columns={['Ventes', 'Total TTC', 'CA HT', 'Commission']}
+        rows={history}
+        renderDetails={(key) => <SalesTable sales={byMonth(key)} mode="commercial" documents={docs.bySale} onEdit={(sale) => setModal(sale)} onPreview={docs.setPreview} />}
+        onSelectMonth={(key) => {
+          setMonth(key)
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+      />
+
+      {modal !== 'closed' && (
+        <Modal title={editing ? 'Modifier la vente' : 'Ajouter une vente'} subtitle={editing ? editing.vehicle : 'Votre commission se calcule au fil de la saisie.'} onClose={closeModal}>
+          <SaleForm
+            key={editing?.id ?? 'new'}
+            sellers={[user]}
+            sellerId={user.id}
+            showAgency={false}
+            initial={editing}
+            documents={editing ? docs.bySale.get(editing.id) ?? [] : []}
+            onSaved={upsert}
+            onDocumentAdded={docs.add}
+            onDocumentRemoved={docs.remove}
+            onPreview={docs.setPreview}
+            onCancel={closeModal}
+          />
+        </Modal>
       )}
+
+      {docs.preview && <DocumentPreview doc={docs.preview} onClose={closePreview} />}
     </div>
   )
-}
-
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(value)
 }

@@ -338,6 +338,23 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
   connexion par compte Google reste possible pour les membres déclarés avec une adresse Gmail
   (les administrateurs). Un membre « sans connexion » ne se connecte pas : un admin saisit ses
   ventes à sa place. Un compte inconnu voit « Accès non autorisé ».
+- **Interface** : menu latéral fixe (Ventes, Alertes, Charges, Équipe selon le rôle), saisie et
+  modification d'une vente dans une fenêtre, sélecteur de mois avec calendrier, historique mois
+  par mois dont chaque ligne se déplie sur le tableau des ventes du mois.
+- **Justificatifs et agent factures.** Dans la fenêtre de vente, le commercial glisse la facture
+  ou le bon de commande (PDF, 20 Mo max). Le fichier va dans le bucket privé `agency-docs` via
+  [`/api/agence/documents`](src/app/api/agence/documents/route.ts) (dépôt, aperçu par lien
+  signé, retrait) et une ligne `agency_sale_documents` attend l'agent (migration
+  [`013_documents_ventes.sql`](supabase/migrations/013_documents_ventes.sql)). L'agent est un
+  service local du Mac de l'agence (dossier `agent_tsk_facture`, hors dépôt) : il réclame les
+  pièces à [`/api/agence/verification/worker`](src/app/api/agence/verification/worker/route.ts)
+  (jeton `FACTURE_WORKER_TOKEN` ou, à défaut, `PLAQUETTE_WORKER_TOKEN`), fait lire le PDF par
+  Claude Code, compare avec la vente saisie (date, véhicule, immatriculation, mise à la route,
+  intermédiation, extension de garantie, total) et renvoie un verdict conforme / écart /
+  illisible avec le détail champ par champ, sans recopier les coordonnées du client. La page
+  **Alertes** (admins, pastille dans le menu) montre les pièces à contrôler avec l'aperçu du PDF
+  et le verdict ; l'admin marque « Vérifié », peut rouvrir ou renvoyer à l'agent. Une vente
+  modifiée après contrôle repasse automatiquement en vérification (trigger).
 - **Commercial** : saisit ses ventes (véhicule, immatriculation, mise à la route TTC,
   intermédiation TTC, extension de garantie, coûts garantie / prépa esthétique / Cash Sentinel à
   36 € HT par défaut). Il voit son chiffre du mois en direct (ventes, total TTC, CA HT, commission)

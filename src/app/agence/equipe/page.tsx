@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
 import { TeamManager } from '@/components/agence/team-manager'
 import type { AgencyUser } from '@/lib/agency'
-import { currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
+import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import { createServerSupabase } from '@/lib/supabase'
 
@@ -20,7 +20,7 @@ export default async function AgencyTeamPage() {
   const { data: users } = await supabase.from('agency_users').select('*').order('first_name')
 
   return (
-    <AgencyShell user={session.user} base={base}>
+    <AgencyShell user={session.user} base={base} alerts={await countAlerts()}>
       <TeamManager initialUsers={(users ?? []) as AgencyUser[]} currentId={session.user.id} />
     </AgencyShell>
   )

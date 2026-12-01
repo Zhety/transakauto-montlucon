@@ -92,6 +92,63 @@ export interface AgencySale {
   updated_at: string
 }
 
+/** Vérification d'un justificatif par l'agent « factures » du Mac. */
+export type CheckStatus = 'en_attente' | 'en_cours' | 'conforme' | 'ecart' | 'illisible' | 'erreur'
+
+export const CHECK_STATUS_LABEL: Record<CheckStatus, string> = {
+  en_attente: 'En attente de vérification',
+  en_cours: 'Vérification en cours',
+  conforme: 'Conforme au document',
+  ecart: 'Écart avec le document',
+  illisible: 'Document illisible',
+  erreur: 'Vérification en erreur',
+}
+
+export type CheckFieldStatus = 'ok' | 'ecart' | 'absent'
+
+/** Un point de comparaison vente saisie ↔ document. */
+export interface DocumentCheckItem {
+  field: string
+  label: string
+  entered: string
+  found: string | null
+  status: CheckFieldStatus
+  note?: string | null
+}
+
+/** Sortie de l'agent, telle qu'enregistrée dans `check_result`. */
+export interface DocumentCheckResult {
+  verdict: 'conforme' | 'ecart' | 'illisible'
+  documentType: string
+  summary: string
+  checks: DocumentCheckItem[]
+  /** Ce que l'agent a lu dans le document, pour le contrôle visuel. */
+  extracted: { vehicle: string | null; plate: string | null; date: string | null; totalTtc: number | null; lines: string[] }
+}
+
+/** Ligne de `agency_sale_documents`. */
+export interface AgencySaleDocument {
+  id: string
+  sale_id: string
+  uploaded_by: string | null
+  filename: string
+  storage_path: string
+  size_bytes: number
+  created_at: string
+  check_status: CheckStatus
+  check_result: DocumentCheckResult | null
+  check_error: string | null
+  checked_at: string | null
+  reviewed_at: string | null
+  reviewed_by: string | null
+  review_note: string | null
+}
+
+/** Une pièce demande l'œil d'un admin : écart, illisible, erreur, et pas encore vue. */
+export function needsReview(doc: Pick<AgencySaleDocument, 'check_status' | 'reviewed_at'>): boolean {
+  return !doc.reviewed_at && (doc.check_status === 'ecart' || doc.check_status === 'illisible' || doc.check_status === 'erreur')
+}
+
 /** Ligne de `agency_costs`. `month` et `end_month` sont des premiers du mois. */
 export interface AgencyCost {
   id: string

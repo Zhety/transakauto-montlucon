@@ -7,7 +7,7 @@ export function agencyBase(host: string | null): string {
   return host?.startsWith('agence.') ? '' : '/agence'
 }
 
-export type AgencyPage = '' | 'login' | 'charges' | 'equipe'
+export type AgencyPage = '' | 'login' | 'charges' | 'equipe' | 'alertes'
 
 export function agencyHref(base: string, page: AgencyPage): string {
   const path = `${base}/${page}`.replace(/\/+$/, '')

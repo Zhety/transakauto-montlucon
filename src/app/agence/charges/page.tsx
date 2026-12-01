@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { CostsManager } from '@/components/agence/costs-manager'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
 import type { AgencyCost, AgencySale } from '@/lib/agency'
-import { currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
+import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import { createServerSupabase } from '@/lib/supabase'
 
@@ -23,7 +23,7 @@ export default async function AgencyCostsPage() {
   ])
 
   return (
-    <AgencyShell user={session.user} base={base}>
+    <AgencyShell user={session.user} base={base} alerts={await countAlerts()}>
       <CostsManager initialCosts={(costs ?? []) as AgencyCost[]} sales={(sales ?? []) as Pick<AgencySale, 'sold_at' | 'road_fees_ttc' | 'intermediation_ttc'>[]} />
     </AgencyShell>
   )

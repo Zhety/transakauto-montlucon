@@ -40,3 +40,14 @@ export async function getAgencySession(): Promise<AgencySession> {
 export async function currentAgencyBase(): Promise<string> {
   return agencyBase((await headers()).get('host'))
 }
+
+/** Pièces en attente de contrôle visuel (écart, illisible, erreur, non vues) : pastille du menu des admins. */
+export async function countAlerts(): Promise<number> {
+  if (!isSupabaseConfigured) return 0
+  const { count } = await createAdminSupabase()
+    .from('agency_sale_documents')
+    .select('id', { count: 'exact', head: true })
+    .is('reviewed_at', null)
+    .in('check_status', ['ecart', 'illisible', 'erreur'])
+  return count ?? 0
+}

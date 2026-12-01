@@ -2,29 +2,80 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { LOGIN_DOMAIN, type AgencyUser, agencyUserName } from '@/lib/agency'
 import { type AgencyPage, agencyHref } from '@/lib/agency-path'
 import { createBrowserSupabase } from '@/lib/supabase'
+import { CloseButton, IconX } from './ui'
 
-const NAV: { page: AgencyPage; label: string; admin?: boolean }[] = [
-  { page: '', label: 'Ventes' },
-  { page: 'charges', label: 'Charges', admin: true },
-  { page: 'equipe', label: 'Équipe', admin: true },
+type NavItem = { page: AgencyPage; label: string; admin?: boolean; icon: React.ReactNode }
+
+const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+
+const NAV: NavItem[] = [
+  {
+    page: '',
+    label: 'Ventes',
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <path d="M3 16h14M5 13V9m4 4V5m4 8v-3m4 3V7" />
+      </svg>
+    ),
+  },
+  {
+    page: 'alertes',
+    label: 'Alertes',
+    admin: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <path d="M10 3l7.5 13H2.5L10 3zM10 8v3.5M10 14h.01" />
+      </svg>
+    ),
+  },
+  {
+    page: 'charges',
+    label: 'Charges',
+    admin: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <path d="M4 5h12v10H4zM4 9h12M8 12h2" />
+      </svg>
+    ),
+  },
+  {
+    page: 'equipe',
+    label: 'Équipe',
+    admin: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <circle cx="7.5" cy="7" r="2.5" /><circle cx="13.5" cy="8" r="2" /><path d="M3 16c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4M12.5 12.5c2.3 0 4.5 1.3 4.5 3.5" />
+      </svg>
+    ),
+  },
 ]
 
-/** En-tête commun : navigation selon le rôle, déconnexion. */
+/**
+ * Cadre commun : menu latéral fixe (barre haute repliable sur mobile),
+ * navigation selon le rôle, déconnexion. `alerts` : pièces à contrôler, affiché
+ * en pastille sur « Alertes » pour les administrateurs.
+ */
 export function AgencyShell({
   user,
   base,
+  alerts = 0,
   children,
 }: {
   user: AgencyUser
   /** '' sur agence.transakautomontlucon.com, '/agence' sur le domaine principal. */
   base: string
+  alerts?: number
   children: React.ReactNode
 }) {
   const router = useRouter()
   const pathname = usePathname()
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => setOpen(false), [pathname])
 
   async function signOut() {
     await createBrowserSupabase().auth.signOut()
@@ -32,53 +83,97 @@ export function AgencyShell({
     router.refresh()
   }
 
+  const items = NAV.filter((item) => !item.admin || user.role === 'admin')
+  const isActive = (item: NavItem) => {
+    const href = agencyHref(base, item.page)
+    return pathname === href || (item.page !== '' && pathname.startsWith(`${href}/`))
+  }
+
+  const nav = (
+    <nav className="flex flex-1 flex-col gap-1">
+      {items.map((item) => {
+        const active = isActive(item)
+        return (
+          <Link
+            key={item.page}
+            href={agencyHref(base, item.page)}
+            aria-current={active ? 'page' : undefined}
+            className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+              active ? 'bg-ink text-white' : 'text-graphite hover:bg-paper hover:text-ink'
+            }`}
+          >
+            <span className={active ? 'text-white' : 'text-muted'}>{item.icon}</span>
+            <span className="flex-1">{item.label}</span>
+            {item.page === 'alertes' && alerts > 0 && (
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${active ? 'bg-white text-ink' : 'bg-accent text-white'}`}>{alerts}</span>
+            )}
+          </Link>
+        )
+      })}
+    </nav>
+  )
+
+  const footer = (
+    <div className="border-t border-line pt-4">
+      <p className="truncate text-sm font-medium">{agencyUserName(user)}</p>
+      <p className="text-xs text-muted">{user.role === 'admin' ? 'Administrateur' : 'Commercial'}</p>
+      <button type="button" onClick={() => void signOut()} className="mt-3 w-full rounded-full border border-line px-3.5 py-2 text-sm text-graphite transition-colors hover:border-ink hover:text-ink">
+        Déconnexion
+      </button>
+    </div>
+  )
+
+  const logo = (
+    <div className="flex items-baseline gap-1">
+      <span className="text-[15px] font-semibold tracking-[0.18em]">TRANSAK</span>
+      <span className="text-[15px] font-light tracking-[0.18em] text-accent">AUTO</span>
+      <span className="ml-2 text-sm text-muted">Agence</span>
+    </div>
+  )
+
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-10 border-b border-line bg-card">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3">
-          <div className="flex items-baseline gap-1">
-            <span className="text-[15px] font-semibold tracking-[0.18em]">TRANSAK</span>
-            <span className="text-[15px] font-light tracking-[0.18em] text-accent">AUTO</span>
-            <span className="ml-2 text-sm text-muted">Agence</span>
-          </div>
+    <div className="min-h-screen lg:pl-64">
+      {/* Menu latéral fixe (écrans larges) */}
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-card px-4 py-5 lg:flex">
+        <div className="px-3 pb-6">{logo}</div>
+        {nav}
+        {footer}
+      </aside>
 
-          <nav className="flex items-center gap-1 text-sm">
-            {NAV.filter((item) => !item.admin || user.role === 'admin').map((item) => {
-              const href = agencyHref(base, item.page)
-              const active = pathname === href || (item.page !== '' && pathname.startsWith(`${href}/`))
-              return (
-                <Link
-                  key={item.page}
-                  href={href}
-                  className={`rounded-full px-3.5 py-1.5 transition-colors ${
-                    active ? 'bg-ink text-white' : 'text-graphite hover:bg-paper hover:text-ink'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              )
-            })}
-          </nav>
-
-          <div className="ml-auto flex items-center gap-3">
-            <span className="hidden text-sm text-muted sm:block">{agencyUserName(user)}</span>
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              className="rounded-full border border-line px-3.5 py-1.5 text-sm text-graphite transition-colors hover:border-ink hover:text-ink"
-            >
-              Déconnexion
-            </button>
-          </div>
-        </div>
+      {/* Barre haute (mobile) */}
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line bg-card px-4 py-3 lg:hidden">
+        {logo}
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Ouvrir le menu"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-graphite hover:bg-paper"
+        >
+          <svg viewBox="0 0 20 20" className="h-5 w-5" {...stroke} aria-hidden="true">
+            <path d="M3 6h14M3 10h14M3 14h14" />
+          </svg>
+        </button>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6">{children}</main>
+      {open && (
+        <div className="fixed inset-0 z-40 bg-ink/40 lg:hidden" onMouseDown={() => setOpen(false)}>
+          <aside className="flex h-full w-72 flex-col bg-card px-4 py-5 shadow-2xl" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between px-3 pb-6">
+              {logo}
+              <CloseButton onClick={() => setOpen(false)} className="-mr-2" />
+            </div>
+            {nav}
+            {footer}
+          </aside>
+        </div>
+      )}
+
+      <main className="mx-auto w-full max-w-6xl px-5 py-6 lg:px-8 lg:py-8">{children}</main>
     </div>
   )
 }
 
-/** Compte Google connecté, mais adresse inconnue de l'agence. */
+/** Compte connecté, mais inconnu de l'agence. */
 export function AccessDenied({ email, base }: { email: string; base: string }) {
   const router = useRouter()
   const label = email.endsWith(`@${LOGIN_DOMAIN}`) ? email.slice(0, -LOGIN_DOMAIN.length - 1) : email
@@ -92,16 +187,15 @@ export function AccessDenied({ email, base }: { email: string; base: string }) {
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-16">
       <div className="rounded-2xl border border-line bg-card p-6 shadow-sm">
-        <h1 className="text-xl font-semibold tracking-tight">Accès non autorisé</h1>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="text-xl font-semibold tracking-tight">Accès non autorisé</h1>
+          <span className="text-red-600"><IconX className="h-5 w-5" /></span>
+        </div>
         <p className="mt-3 text-sm leading-relaxed text-graphite">
           Le compte <strong className="text-ink">{label}</strong> n&apos;est pas déclaré dans l&apos;équipe de
           l&apos;agence. Demandez à un administrateur de l&apos;ajouter, ou connectez-vous avec un autre.
         </p>
-        <button
-          type="button"
-          onClick={() => void signOut()}
-          className="mt-6 w-full rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-white"
-        >
+        <button type="button" onClick={() => void signOut()} className="mt-6 w-full rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-white">
           Changer de compte
         </button>
       </div>

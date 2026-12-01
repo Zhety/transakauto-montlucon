@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import {
   type AgencySale,
+  type AgencySaleDocument,
   type AgencyUser,
   DEFAULT_CASH_SENTINEL,
   agencyUserName,
@@ -10,7 +11,8 @@ import {
   todayIso,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
-import { Money, cardCls, describeError, fieldCls, ghostBtn, labelCls, primaryBtn } from './ui'
+import { DocumentList, DropZone, deleteDocument, uploadDocument } from './documents'
+import { Money, describeError, fieldCls, ghostBtn, labelCls, primaryBtn } from './ui'
 
 type Draft = {
   seller_id: string
@@ -66,15 +68,21 @@ function amount(value: string): number {
 }
 
 /**
- * Saisie ou modification d'une vente. Les montants calculés s'affichent au fil
- * de la frappe : le commercial voit sa commission avant d'enregistrer.
+ * Saisie ou modification d'une vente, dans une fenêtre. Les montants calculés
+ * s'affichent au fil de la frappe : le commercial voit sa commission avant
+ * d'enregistrer. Le justificatif (PDF) déposé part avec la vente ; l'agent du
+ * Mac le lit ensuite et compare avec ce qui a été saisi.
  */
 export function SaleForm({
   sellers,
   sellerId,
   showAgency,
   initial,
+  documents = [],
   onSaved,
+  onDocumentAdded,
+  onDocumentRemoved,
+  onPreview,
   onCancel,
 }: {
   /** Liste des commerciaux : affichée seulement s'il y a un choix (admin). */
@@ -84,12 +92,43 @@ export function SaleForm({
   /** Afficher la part agence (admins). */
   showAgency: boolean
   initial?: AgencySale | null
+  /** Pièces déjà déposées sur la vente modifiée. */
+  documents?: AgencySaleDocument[]
   onSaved: (sale: AgencySale) => void
+  onDocumentAdded?: (doc: AgencySaleDocument) => void
+  onDocumentRemoved?: (doc: AgencySaleDocument) => void
+  onPreview?: (doc: AgencySaleDocument) => void
   onCancel?: () => void
 }) {
   const [draft, setDraft] = useState<Draft>(() => (initial ? fromSale(initial) : emptyDraft(sellerId)))
+  const [pending, setPending] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
+
+  /** Vente existante : la pièce part tout de suite. Nouvelle vente : elle attend l'enregistrement. */
+  async function addFiles(files: File[]) {
+    if (!initial) return setPending((list) => [...list, ...files])
+    setUploading(true)
+    setError(null)
+    try {
+      for (const file of files) onDocumentAdded?.(await uploadDocument(initial.id, file))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Dépôt impossible.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  async function removeDocument(doc: AgencySaleDocument) {
+    if (!window.confirm(`Retirer la pièce « ${doc.filename} » ?`)) return
+    try {
+      await deleteDocument(doc.id)
+      onDocumentRemoved?.(doc)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Suppression impossible.')
+    }
+  }
 
   const set = (key: keyof Draft) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setDraft((current) => ({ ...current, [key]: event.target.value }))
@@ -135,7 +174,23 @@ export function SaleForm({
       const { data, error: dbError } = await query.select('*').single()
       if (dbError) throw dbError
       if (!data) throw new Error('la base n\'a rien enregistré')
-      onSaved(data as AgencySale)
+      const saved = data as AgencySale
+      // Les pièces choisies avant l'enregistrement partent maintenant.
+      const failed: string[] = []
+      if (pending.length) {
+        setUploading(true)
+        for (const file of pending) {
+          try {
+            onDocumentAdded?.(await uploadDocument(saved.id, file))
+          } catch {
+            failed.push(file.name)
+          }
+        }
+        setUploading(false)
+        setPending([])
+      }
+      if (failed.length) window.alert(`Vente enregistrée, mais ${failed.length} pièce(s) n'ont pas pu être déposées : ${failed.join(', ')}. Rouvrez la vente pour réessayer.`)
+      onSaved(saved)
       if (!initial) setDraft(emptyDraft(draft.seller_id))
     } catch (cause) {
       console.error('[agence] vente refusée', { payload, cause })
@@ -146,23 +201,14 @@ export function SaleForm({
   }
 
   return (
-    <form onSubmit={submit} className={cardCls}>
-      <div className="flex items-baseline justify-between gap-4">
-        <h2 className="text-lg font-semibold tracking-tight">{initial ? 'Modifier la vente' : 'Ajouter une vente'}</h2>
-        {onCancel && (
-          <button type="button" onClick={onCancel} className="text-sm text-muted underline-offset-2 hover:underline">
-            Annuler
-          </button>
-        )}
-      </div>
-
+    <form onSubmit={submit}>
       {error && (
-        <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {error}
         </p>
       )}
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {pickSeller && (
           <div>
             <label className={labelCls} htmlFor="seller">
@@ -246,6 +292,19 @@ export function SaleForm({
         <input id="comment" className={fieldCls} value={draft.comment} onChange={set('comment')} placeholder="Client, particularité…" />
       </div>
 
+      <div className="mt-5">
+        <p className={labelCls}>Justificatif</p>
+        <DropZone onFiles={(files) => void addFiles(files)} disabled={uploading} compact={documents.length > 0 || pending.length > 0} />
+        <DocumentList
+          documents={documents}
+          pending={pending}
+          onRemove={initial ? (doc) => void removeDocument(doc) : undefined}
+          onRemovePending={(index) => setPending((list) => list.filter((_, i) => i !== index))}
+          onPreview={(doc) => onPreview?.(doc)}
+        />
+        {uploading && <p className="mt-1.5 text-xs text-muted">Envoi en cours…</p>}
+      </div>
+
       {/* Aperçu en direct */}
       <div className="mt-6 grid gap-3 rounded-xl bg-paper px-4 py-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <Preview label="Total TTC" value={figures.totalTtc} />
@@ -261,15 +320,15 @@ export function SaleForm({
         )}
       </div>
 
-      <div className="mt-5 flex justify-end">
-        <button type="submit" disabled={saving} className={primaryBtn}>
-          {saving ? 'Enregistrement…' : initial ? 'Enregistrer' : 'Ajouter la vente'}
-        </button>
+      <div className="mt-6 flex justify-end gap-2">
         {onCancel && (
-          <button type="button" onClick={onCancel} className={`${ghostBtn} ml-2`}>
+          <button type="button" onClick={onCancel} className={ghostBtn}>
             Annuler
           </button>
         )}
+        <button type="submit" disabled={saving || uploading} className={primaryBtn}>
+          {saving ? 'Enregistrement…' : initial ? 'Enregistrer' : 'Ajouter la vente'}
+        </button>
       </div>
     </form>
   )
