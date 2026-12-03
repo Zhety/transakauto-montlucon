@@ -110,19 +110,34 @@ async function handle(request: QueuedRequest) {
   log(`Demande ${request.id.slice(0, 8)} : ${request.url}${feesEur !== null ? ` · frais d'intermédiation ${feesEur} €` : ''}`)
   try {
     const produced = await produce(request.url, request.id, feesEur)
-    await api('done', {
-      id: request.id,
-      method: 'POST',
-      body: new Uint8Array(produced.pdf),
-      headers: {
-        'Content-Type': 'application/pdf',
-        'x-plaquette-filename': encodeURIComponent(produced.filename),
-        'x-plaquette-agent': produced.agent === 'local' ? 'claude-code' : 'generique',
-        'x-plaquette-ref': encodeURIComponent(produced.ref),
-        'x-plaquette-title': encodeURIComponent(produced.title),
-        ...(produced.note ? { 'x-plaquette-note': encodeURIComponent(produced.note.slice(0, 500)) } : {}),
-      },
-    })
+    const deposit = () =>
+      api('done', {
+        id: request.id,
+        method: 'POST',
+        body: new Uint8Array(produced.pdf),
+        headers: {
+          'Content-Type': 'application/pdf',
+          'x-plaquette-filename': encodeURIComponent(produced.filename),
+          'x-plaquette-agent': produced.agent === 'local' ? 'claude-code' : 'generique',
+          'x-plaquette-ref': encodeURIComponent(produced.ref),
+          'x-plaquette-title': encodeURIComponent(produced.title),
+          ...(produced.note ? { 'x-plaquette-note': encodeURIComponent(produced.note.slice(0, 500)) } : {}),
+        },
+      })
+    // Le PDF est déjà produit : si le dépôt échoue (stockage saturé, réseau),
+    // on réessaie quelques fois plutôt que de tout regénérer.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await deposit()
+        break
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        const transient = /→ 5\d\d|fetch failed|timeout|aborted/i.test(message)
+        if (!transient || attempt >= 5) throw error
+        log(`Dépôt du PDF refusé (${message.slice(0, 120)}), nouvel essai ${attempt}/4 dans ${5 * attempt} s`)
+        await new Promise((resolve) => setTimeout(resolve, 5_000 * attempt))
+      }
+    }
     log(`Demande ${request.id.slice(0, 8)} : PDF déposé (${(produced.pdf.length / 1024 / 1024).toFixed(1)} Mo, ${produced.agent})`)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
