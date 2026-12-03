@@ -1,23 +1,116 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import { type AgencySaleDocument, CHECK_STATUS_LABEL } from '@/lib/agency'
+import { type ReactNode, useRef, useState } from 'react'
+import {
+  type AgencySale,
+  type AgencySaleDocument,
+  type DocumentKind,
+  type Light,
+  CHECK_STATUS_LABEL,
+  DOCUMENT_KIND_LABEL,
+  LIGHT_LABEL,
+  REQUIRED_KINDS,
+  documentLight,
+  documentOfKind,
+  missingKinds,
+} from '@/lib/agency'
+import { createBrowserSupabase } from '@/lib/supabase'
 import { CheckChip, IconPaperclip, Modal, linkBtn } from './ui'
 
 export const DOCUMENT_URL = '/api/agence/documents'
+const BUCKET = 'agency-docs'
+/** Côté le plus long d'une photo après réduction (pixels). */
+const PHOTO_MAX_SIDE = 2200
+const ACCEPT = 'application/pdf,.pdf,image/*'
 
 export function documentUrl(id: string): string {
   return `${DOCUMENT_URL}?id=${id}`
 }
 
-export async function uploadDocument(saleId: string, file: File): Promise<AgencySaleDocument> {
-  const form = new FormData()
-  form.set('saleId', saleId)
-  form.set('file', file)
-  const response = await fetch(DOCUMENT_URL, { method: 'POST', body: form })
-  const json = (await response.json().catch(() => ({}))) as { error?: string; document?: AgencySaleDocument }
-  if (!response.ok || !json.document) throw new Error(json.error ?? `Dépôt refusé (${response.status})`)
-  return json.document
+/** Fichiers choisis pour un type de pièce, en attendant l'enregistrement de la vente. */
+export interface PendingDocument {
+  kind: DocumentKind
+  files: File[]
+}
+
+// --- Conversion en PDF -------------------------------------------------------
+
+function isPdf(file: File): boolean {
+  return file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+}
+
+/** Photo → JPEG réduit, orientation EXIF appliquée par le navigateur. */
+async function photoToJpeg(file: File): Promise<{ bytes: ArrayBuffer; width: number; height: number }> {
+  const url = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode().catch(() => {
+      throw new Error(`Image « ${file.name} » illisible par ce navigateur : prenez une photo JPEG ou un PDF.`)
+    })
+    const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight))
+    const width = Math.max(1, Math.round(image.naturalWidth * scale))
+    const height = Math.max(1, Math.round(image.naturalHeight * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Conversion impossible dans ce navigateur.')
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, width, height)
+    context.drawImage(image, 0, 0, width, height)
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+    if (!blob) throw new Error('Conversion de la photo impossible.')
+    return { bytes: await blob.arrayBuffer(), width, height }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/**
+ * Un seul PDF à partir de photos et/ou de PDF : chaque photo devient une page,
+ * les PDF sont ajoutés tels quels. Un PDF seul part sans être réécrit.
+ */
+export async function buildPdf(files: File[]): Promise<Blob> {
+  if (files.length === 1 && isPdf(files[0])) return files[0]
+  const { PDFDocument } = await import('pdf-lib')
+  const output = await PDFDocument.create()
+  for (const file of files) {
+    if (isPdf(file)) {
+      const source = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true })
+      const pages = await output.copyPages(source, source.getPageIndices())
+      for (const page of pages) output.addPage(page)
+    } else {
+      const { bytes, width, height } = await photoToJpeg(file)
+      const image = await output.embedJpg(bytes)
+      // Page à la taille de la photo, grand côté = hauteur A4 (842 pt).
+      const scale = 842 / Math.max(width, height)
+      const page = output.addPage([width * scale, height * scale])
+      page.drawImage(image, { x: 0, y: 0, width: width * scale, height: height * scale })
+    }
+  }
+  const bytes = await output.save()
+  return new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: 'application/pdf' })
+}
+
+// --- Dépôt -------------------------------------------------------------------
+
+async function call<T>(action: string, body: unknown): Promise<T> {
+  const response = await fetch(`${DOCUMENT_URL}?action=${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const json = (await response.json().catch(() => ({}))) as T & { error?: string }
+  if (!response.ok) throw new Error(json.error ?? `Dépôt refusé (${response.status})`)
+  return json
+}
+
+/** Convertit, envoie au stockage, enregistre. Remplace la pièce du même type. */
+export async function uploadDocument(saleId: string, kind: DocumentKind, files: File[]): Promise<AgencySaleDocument> {
+  if (!files.length) throw new Error('Aucun fichier.')
+  const pdf = await buildPdf(files)
+  const prepared = await call<{ path: string; token: string }>('prepare', { saleId, kind, size: pdf.size })
+  const { error } = await createBrowserSupabase().storage.from(BUCKET).uploadToSignedUrl(prepared.path, prepared.token, pdf, { contentType: 'application/pdf' })
+  if (error) throw new Error(`Envoi au stockage refusé : ${error.message}`)
+  const { document } = await call<{ document: AgencySaleDocument }>('commit', { saleId, kind, path: prepared.path, original: files[0].name })
+  return document
 }
 
 export async function deleteDocument(id: string): Promise<void> {
@@ -32,121 +125,281 @@ export function formatSize(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} Mo` : `${Math.max(1, Math.round(bytes / 1024))} Ko`
 }
 
-/** Zone de dépôt : glisser un PDF ou cliquer pour choisir. */
-export function DropZone({ onFiles, disabled = false, compact = false }: { onFiles: (files: File[]) => void; disabled?: boolean; compact?: boolean }) {
-  const input = useRef<HTMLInputElement>(null)
-  const [over, setOver] = useState(false)
-  const [rejected, setRejected] = useState<string | null>(null)
+// --- Feux ----------------------------------------------------------------------
 
-  function accept(list: FileList | null) {
-    if (!list) return
-    const files = [...list]
-    const pdfs = files.filter((file) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name))
-    setRejected(pdfs.length < files.length ? 'Seuls les PDF sont acceptés.' : null)
-    if (pdfs.length) onFiles(pdfs)
-  }
+const LIGHT_DOT: Record<Light, string> = {
+  vert: 'bg-emerald-500',
+  jaune: 'bg-amber-400',
+  rouge: 'bg-red-500',
+  gris: 'bg-line',
+}
+
+/** Pastille ronde verte / jaune / rouge / grise. */
+export function LightDot({ light, title, size = 'md' }: { light: Light; title?: string; size?: 'sm' | 'md' }) {
+  return <span aria-label={title ?? LIGHT_LABEL[light]} title={title ?? LIGHT_LABEL[light]} className={`inline-block shrink-0 rounded-full ${size === 'sm' ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'} ${LIGHT_DOT[light]}`} />
+}
+
+/** Les six feux d'un dossier, cliquables. */
+export function DossierDots({ documents, onPick }: { documents: AgencySaleDocument[] | undefined; onPick?: (kind: DocumentKind, doc: AgencySaleDocument | null) => void }) {
+  const missing = missingKinds(documents).length
+  return (
+    <span className="inline-flex items-center gap-1.5" title={missing ? `${6 - missing}/6 pièces` : 'Dossier complet'}>
+      {REQUIRED_KINDS.map((kind) => {
+        const doc = documentOfKind(documents, kind)
+        const light = documentLight(doc)
+        const title = `${DOCUMENT_KIND_LABEL[kind]} · ${LIGHT_LABEL[light]}`
+        return onPick ? (
+          <button key={kind} type="button" onClick={() => onPick(kind, doc)} className="rounded-full p-0.5 hover:bg-paper" title={title}>
+            <LightDot light={light} title={title} size="sm" />
+          </button>
+        ) : (
+          <LightDot key={kind} light={light} title={title} size="sm" />
+        )
+      })}
+      <span className="ml-0.5 text-xs tabular-nums text-muted">{6 - missing}/6</span>
+    </span>
+  )
+}
+
+// --- Emplacements ----------------------------------------------------------------
+
+function pickFiles(list: FileList | null): File[] {
+  return list ? [...list].filter((file) => isPdf(file) || file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) : []
+}
+
+/**
+ * Un emplacement de pièce : état, fichier déposé, boutons Importer (PDF ou
+ * photos) et Photo (appareil du téléphone). Plusieurs photos = un PDF de
+ * plusieurs pages. Glisser-déposer accepté.
+ */
+export function DocumentSlot({
+  kind,
+  doc,
+  pending,
+  busy = false,
+  onFiles,
+  onRemove,
+  onRemovePending,
+  onPreview,
+}: {
+  kind: DocumentKind
+  doc: AgencySaleDocument | null
+  pending?: File[]
+  busy?: boolean
+  onFiles: (files: File[]) => void
+  onRemove?: () => void
+  onRemovePending?: () => void
+  onPreview?: (doc: AgencySaleDocument) => void
+}) {
+  const picker = useRef<HTMLInputElement>(null)
+  const camera = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  const light: Light = doc ? documentLight(doc) : pending?.length ? 'gris' : 'rouge'
 
   return (
-    <div>
-      <div
-        role="button"
-        tabIndex={0}
-        aria-disabled={disabled}
-        onClick={() => !disabled && input.current?.click()}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') input.current?.click()
-        }}
-        onDragOver={(event) => {
-          event.preventDefault()
-          if (!disabled) setOver(true)
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(event) => {
-          event.preventDefault()
-          setOver(false)
-          if (!disabled) accept(event.dataTransfer.files)
-        }}
-        className={`flex cursor-pointer items-center justify-center gap-3 rounded-2xl border-2 border-dashed text-sm transition-colors ${
-          compact ? 'px-4 py-3' : 'px-4 py-6'
-        } ${over ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-paper/60 text-graphite hover:border-ink'} ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-      >
-        <IconPaperclip className="h-5 w-5 shrink-0" />
-        <span>
-          <span className="font-medium">Glissez la facture ou le bon de commande (PDF)</span>
-          <span className="block text-xs text-muted">ou cliquez pour choisir · 20 Mo max · l&apos;agent vérifie les montants saisis</span>
-        </span>
-        <input ref={input} type="file" accept="application/pdf,.pdf" multiple className="hidden" onChange={(event) => accept(event.target.files)} />
+    <div
+      onDragOver={(event) => {
+        event.preventDefault()
+        if (!busy) setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        event.preventDefault()
+        setOver(false)
+        const files = pickFiles(event.dataTransfer.files)
+        if (!busy && files.length) onFiles(files)
+      }}
+      className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2.5 text-sm transition-colors ${over ? 'border-accent bg-accent-soft' : 'border-line bg-white'}`}
+    >
+      <LightDot light={light} />
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">{DOCUMENT_KIND_LABEL[kind]}</p>
+        {doc ? (
+          <button type="button" onClick={() => onPreview?.(doc)} className="block max-w-full truncate text-left text-xs text-graphite underline-offset-2 hover:underline" title="Aperçu">
+            {doc.filename} · {formatSize(doc.size_bytes)}
+          </button>
+        ) : pending?.length ? (
+          <p className="truncate text-xs text-muted">
+            {pending.length === 1 ? pending[0].name : `${pending.length} fichiers`} · envoyé à l&apos;enregistrement
+          </p>
+        ) : (
+          <p className="text-xs text-muted">Manquant · PDF ou photo, glissez ici</p>
+        )}
       </div>
-      {rejected && <p className="mt-1.5 text-xs text-red-700">{rejected}</p>}
+      {doc && <CheckChip status={doc.check_status} reviewed={Boolean(doc.reviewed_at)} />}
+      <div className="flex items-center gap-1.5">
+        <button type="button" disabled={busy} onClick={() => picker.current?.click()} className={linkBtn} title="PDF ou photos (plusieurs = plusieurs pages)">
+          {doc || pending?.length ? 'Remplacer' : 'Importer'}
+        </button>
+        <button type="button" disabled={busy} onClick={() => camera.current?.click()} className={`${linkBtn} lg:hidden`} title="Prendre en photo">
+          Photo
+        </button>
+        {doc && onRemove && (
+          <button type="button" disabled={busy} onClick={onRemove} className="text-xs text-red-600 underline-offset-2 hover:underline">
+            Retirer
+          </button>
+        )}
+        {!doc && pending?.length && onRemovePending ? (
+          <button type="button" onClick={onRemovePending} className="text-xs text-red-600 underline-offset-2 hover:underline">
+            Retirer
+          </button>
+        ) : null}
+      </div>
+      <input
+        ref={picker}
+        type="file"
+        accept={ACCEPT}
+        multiple
+        className="hidden"
+        onChange={(event) => {
+          const files = pickFiles(event.target.files)
+          event.target.value = ''
+          if (files.length) onFiles(files)
+        }}
+      />
+      <input
+        ref={camera}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(event) => {
+          const files = pickFiles(event.target.files)
+          event.target.value = ''
+          if (files.length) onFiles(files)
+        }}
+      />
+      {doc?.check_result?.summary && light === 'jaune' && <p className="w-full pl-6 text-xs text-graphite">{doc.check_result.summary}</p>}
+      {doc?.check_error && <p className="w-full pl-6 text-xs text-red-700">{doc.check_error}</p>}
     </div>
   )
 }
 
-/** Liste des pièces d'une vente, avec aperçu et retrait. */
-export function DocumentList({
+/** Les six emplacements du dossier, puis les autres pièces libres. */
+export function DossierSlots({
   documents,
   pending = [],
+  busy = false,
+  onFiles,
   onRemove,
   onRemovePending,
   onPreview,
 }: {
   documents: AgencySaleDocument[]
-  /** Fichiers choisis mais pas encore envoyés (vente pas encore enregistrée). */
-  pending?: File[]
+  pending?: PendingDocument[]
+  busy?: boolean
+  onFiles: (kind: DocumentKind, files: File[]) => void
   onRemove?: (doc: AgencySaleDocument) => void
-  onRemovePending?: (index: number) => void
-  onPreview: (doc: AgencySaleDocument) => void
+  onRemovePending?: (kind: DocumentKind, index?: number) => void
+  onPreview?: (doc: AgencySaleDocument) => void
 }) {
-  if (!documents.length && !pending.length) return null
+  const others = documents.filter((doc) => doc.kind === 'autre')
+  const pendingOthers = pending.filter((item) => item.kind === 'autre')
+  const otherPicker = useRef<HTMLInputElement>(null)
   return (
-    <ul className="mt-3 divide-y divide-line/70 rounded-xl border border-line">
-      {documents.map((doc) => (
-        <li key={doc.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+    <div className="space-y-2">
+      {REQUIRED_KINDS.map((kind) => (
+        <DocumentSlot
+          key={kind}
+          kind={kind}
+          doc={documentOfKind(documents, kind)}
+          pending={pending.find((item) => item.kind === kind)?.files}
+          busy={busy}
+          onFiles={(files) => onFiles(kind, files)}
+          onRemove={onRemove ? () => onRemove(documentOfKind(documents, kind)!) : undefined}
+          onRemovePending={onRemovePending ? () => onRemovePending(kind) : undefined}
+          onPreview={onPreview}
+        />
+      ))}
+      <div className="rounded-xl border border-dashed border-line px-3 py-2.5 text-sm">
+        <div className="flex flex-wrap items-center gap-3">
           <IconPaperclip className="h-4 w-4 shrink-0 text-muted" />
-          <button type="button" onClick={() => onPreview(doc)} className="min-w-0 flex-1 truncate text-left font-medium hover:underline" title="Aperçu">
-            {doc.filename}
+          <p className="flex-1 font-medium">
+            Autres pièces <span className="font-normal text-muted">(facture, bon de commande…)</span>
+          </p>
+          <button type="button" disabled={busy} onClick={() => otherPicker.current?.click()} className={linkBtn}>
+            Ajouter
           </button>
-          <span className="text-xs text-muted">{formatSize(doc.size_bytes)}</span>
-          <CheckChip status={doc.check_status} reviewed={Boolean(doc.reviewed_at)} />
-          {onRemove && (
-            <button type="button" onClick={() => onRemove(doc)} className="text-xs text-red-600 underline-offset-2 hover:underline">
-              Retirer
-            </button>
-          )}
-          {doc.check_result?.summary && doc.check_status !== 'conforme' && <p className="w-full pl-7 text-xs text-graphite">{doc.check_result.summary}</p>}
-        </li>
-      ))}
-      {pending.map((file, index) => (
-        <li key={`${file.name}-${index}`} className="flex items-center gap-3 px-3 py-2 text-sm">
-          <IconPaperclip className="h-4 w-4 shrink-0 text-muted" />
-          <span className="min-w-0 flex-1 truncate">{file.name}</span>
-          <span className="text-xs text-muted">{formatSize(file.size)}</span>
-          <span className="rounded-full bg-paper px-2 py-0.5 text-xs text-muted">Envoyé à l&apos;enregistrement</span>
-          {onRemovePending && (
-            <button type="button" onClick={() => onRemovePending(index)} className="text-xs text-red-600 underline-offset-2 hover:underline">
-              Retirer
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
+          <input
+            ref={otherPicker}
+            type="file"
+            accept={ACCEPT}
+            multiple
+            className="hidden"
+            onChange={(event) => {
+              const files = pickFiles(event.target.files)
+              event.target.value = ''
+              if (files.length) onFiles('autre', files)
+            }}
+          />
+        </div>
+        {(others.length > 0 || pendingOthers.length > 0) && (
+          <ul className="mt-2 divide-y divide-line/70">
+            {others.map((doc) => (
+              <li key={doc.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+                <LightDot light={documentLight(doc)} size="sm" />
+                <button type="button" onClick={() => onPreview?.(doc)} className="min-w-0 flex-1 truncate text-left text-xs hover:underline" title="Aperçu">
+                  {doc.filename} · {formatSize(doc.size_bytes)}
+                </button>
+                <CheckChip status={doc.check_status} reviewed={Boolean(doc.reviewed_at)} />
+                {onRemove && (
+                  <button type="button" disabled={busy} onClick={() => onRemove(doc)} className="text-xs text-red-600 underline-offset-2 hover:underline">
+                    Retirer
+                  </button>
+                )}
+              </li>
+            ))}
+            {pendingOthers.map((item, index) => (
+              <li key={`pending-${index}`} className="flex items-center gap-3 py-1.5 text-xs">
+                <LightDot light="gris" size="sm" />
+                <span className="min-w-0 flex-1 truncate">{item.files.map((file) => file.name).join(', ')}</span>
+                <span className="text-muted">envoyé à l&apos;enregistrement</span>
+                {onRemovePending && (
+                  <button type="button" onClick={() => onRemovePending('autre', index)} className="text-red-600 underline-offset-2 hover:underline">
+                    Retirer
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   )
 }
 
-/** Aperçu du PDF dans une fenêtre, avec le verdict de l'agent à côté. */
-export function DocumentPreview({ doc, subtitle, onClose }: { doc: AgencySaleDocument; subtitle?: string; onClose: () => void }) {
+// --- Aperçu --------------------------------------------------------------------
+
+/** Aperçu du PDF dans une fenêtre, avec le verdict de l'agent et, pour un admin, ses actions. */
+export function DocumentPreview({
+  doc,
+  sale,
+  subtitle,
+  actions,
+  onClose,
+}: {
+  doc: AgencySaleDocument
+  sale?: Pick<AgencySale, 'vehicle' | 'plate'> | null
+  subtitle?: string
+  actions?: ReactNode
+  onClose: () => void
+}) {
   const result = doc.check_result
+  const title = doc.kind === 'autre' ? doc.filename : DOCUMENT_KIND_LABEL[doc.kind]
+  const sub = subtitle ?? [sale?.vehicle, sale?.plate, CHECK_STATUS_LABEL[doc.check_status]].filter(Boolean).join(' · ')
   return (
-    <Modal title={doc.filename} subtitle={subtitle ?? CHECK_STATUS_LABEL[doc.check_status]} onClose={onClose} width="max-w-6xl">
-      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+    <Modal title={title} subtitle={sub} onClose={onClose} width="max-w-6xl">
+      <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <iframe src={documentUrl(doc.id)} title={doc.filename} className="h-[70vh] w-full rounded-xl border border-line bg-paper" />
         <aside className="space-y-4 text-sm">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <CheckChip status={doc.check_status} reviewed={Boolean(doc.reviewed_at)} full />
             <a href={documentUrl(doc.id)} target="_blank" rel="noreferrer" className={linkBtn}>
               Ouvrir dans un onglet
             </a>
           </div>
+          <p className="break-all text-xs text-muted">{doc.filename} · {formatSize(doc.size_bytes)}</p>
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
           {doc.check_error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-800">{doc.check_error}</p>}
           {result && (
             <>
@@ -178,10 +431,10 @@ export function DocumentPreview({ doc, subtitle, onClose }: { doc: AgencySaleDoc
 }
 
 /** Tableau champ par champ : saisi ↔ lu dans le document. */
-export function CheckTable({ checks }: { checks: AgencySaleDocument['check_result'] extends infer R ? (R extends { checks: infer C } ? C : never) : never }) {
+export function CheckTable({ checks }: { checks: NonNullable<AgencySaleDocument['check_result']>['checks'] }) {
   if (!checks?.length) return null
-  const tone = { ok: 'text-emerald-700', ecart: 'text-amber-800', absent: 'text-muted' }
-  const mark = { ok: '✓', ecart: '≠', absent: '—' }
+  const tone = { ok: 'text-emerald-700', ecart: 'text-amber-800', doute: 'text-amber-800', absent: 'text-muted' }
+  const mark = { ok: '✓', ecart: '≠', doute: '?', absent: '—' }
   return (
     <table className="w-full text-xs">
       <thead>

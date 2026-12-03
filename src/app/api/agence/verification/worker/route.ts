@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import type { AgencySale, AgencyUser } from '@/lib/agency'
+import { type AgencySale, type AgencyUser, DOCUMENT_KIND_LABEL, documentFilename } from '@/lib/agency'
 import { checkResultSchema, saleSnapshot } from '@/lib/agency-documents'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
 
@@ -84,7 +84,15 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      document: { id: doc.id, filename: doc.filename, sizeBytes: doc.size_bytes },
+      document: {
+        id: doc.id,
+        filename: doc.filename,
+        sizeBytes: doc.size_bytes,
+        kind: doc.kind,
+        kindLabel: DOCUMENT_KIND_LABEL[doc.kind as keyof typeof DOCUMENT_KIND_LABEL] ?? 'Autre pièce',
+        // Nom normalisé pour la copie conservée sur le Mac.
+        mirrorName: documentFilename(sale as AgencySale, doc.kind, doc.filename),
+      },
       sale: saleSnapshot(sale as AgencySale, seller as Pick<AgencyUser, 'first_name' | 'last_name'> | null),
       fileUrl: signed.signedUrl,
     })

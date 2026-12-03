@@ -92,6 +92,10 @@ export interface AgencySale {
   buyer_last_name: string | null
   buyer_first_name: string | null
   buyer_address: string | null
+  /** Prix du véhicule seul, ce que touche le propriétaire (bon de réservation, attestation de vente). */
+  net_seller_price: number | null
+  /** Vendeur du véhicule (le propriétaire, pas le commercial). */
+  vendor_name: string | null
   created_at: string
   updated_at: string
 }
@@ -103,18 +107,19 @@ export function buyerName(sale: Pick<AgencySale, 'buyer_first_name' | 'buyer_las
 }
 
 /** Vérification d'un justificatif par l'agent « factures » du Mac. */
-export type CheckStatus = 'en_attente' | 'en_cours' | 'conforme' | 'ecart' | 'illisible' | 'erreur'
+export type CheckStatus = 'en_attente' | 'en_cours' | 'conforme' | 'ecart' | 'doute' | 'illisible' | 'erreur'
 
 export const CHECK_STATUS_LABEL: Record<CheckStatus, string> = {
   en_attente: 'En attente de vérification',
   en_cours: 'Vérification en cours',
   conforme: 'Conforme au document',
   ecart: 'Écart avec le document',
+  doute: 'Doute, à contrôler',
   illisible: 'Document illisible',
   erreur: 'Vérification en erreur',
 }
 
-export type CheckFieldStatus = 'ok' | 'ecart' | 'absent'
+export type CheckFieldStatus = 'ok' | 'ecart' | 'doute' | 'absent'
 
 /** Un point de comparaison vente saisie ↔ document. */
 export interface DocumentCheckItem {
@@ -128,7 +133,7 @@ export interface DocumentCheckItem {
 
 /** Sortie de l'agent, telle qu'enregistrée dans `check_result`. */
 export interface DocumentCheckResult {
-  verdict: 'conforme' | 'ecart' | 'illisible'
+  verdict: 'conforme' | 'ecart' | 'doute' | 'illisible'
   documentType: string
   summary: string
   checks: DocumentCheckItem[]
@@ -141,6 +146,7 @@ export interface AgencySaleDocument {
   id: string
   sale_id: string
   uploaded_by: string | null
+  kind: DocumentKind
   filename: string
   storage_path: string
   size_bytes: number
@@ -154,9 +160,105 @@ export interface AgencySaleDocument {
   review_note: string | null
 }
 
-/** Une pièce demande l'œil d'un admin : écart, illisible, erreur, et pas encore vue. */
+/** Une pièce demande l'œil d'un admin : écart, doute, illisible, erreur, et pas encore vue. */
 export function needsReview(doc: Pick<AgencySaleDocument, 'check_status' | 'reviewed_at'>): boolean {
-  return !doc.reviewed_at && (doc.check_status === 'ecart' || doc.check_status === 'illisible' || doc.check_status === 'erreur')
+  return !doc.reviewed_at && REVIEW_STATUSES.includes(doc.check_status)
+}
+
+export const REVIEW_STATUSES: CheckStatus[] = ['ecart', 'doute', 'illisible', 'erreur']
+
+/** Types de pièces du dossier de vente. Les six premiers sont obligatoires. */
+export type DocumentKind = 'bon_reservation' | 'attestation_vente' | 'infos_vente' | 'cession' | 'carte_grise' | 'garantie' | 'autre'
+
+export const REQUIRED_KINDS: Exclude<DocumentKind, 'autre'>[] = ['bon_reservation', 'attestation_vente', 'infos_vente', 'cession', 'carte_grise', 'garantie']
+
+export const DOCUMENT_KIND_LABEL: Record<DocumentKind, string> = {
+  bon_reservation: 'Bon de réservation',
+  attestation_vente: 'Attestation de vente',
+  infos_vente: 'Informations relatives à la vente',
+  cession: 'Certificat de cession',
+  carte_grise: 'Carte grise barrée',
+  garantie: 'Garantie',
+  autre: 'Autre pièce',
+}
+
+/** Libellé court pour les en-têtes de colonnes. */
+export const DOCUMENT_KIND_SHORT: Record<DocumentKind, string> = {
+  bon_reservation: 'Résa',
+  attestation_vente: 'Attest.',
+  infos_vente: 'Infos',
+  cession: 'Cession',
+  carte_grise: 'CG',
+  garantie: 'Garantie',
+  autre: 'Autres',
+}
+
+/** « NOM DU DOC » dans le nom de fichier normalisé. */
+const DOCUMENT_KIND_FILE: Record<Exclude<DocumentKind, 'autre'>, string> = {
+  bon_reservation: 'BON DE RESERVATION',
+  attestation_vente: 'ATTESTATION DE VENTE',
+  infos_vente: 'INFORMATIONS VENTE',
+  cession: 'CESSION',
+  carte_grise: 'CARTE GRISE BARREE',
+  garantie: 'GARANTIE',
+}
+
+/** Les six pièces sont exigées pour les ventes à partir de ce mois. */
+export const DOCS_REQUIRED_FROM = '2026-11-01'
+
+export function docsRequired(sale: Pick<AgencySale, 'sold_at'>): boolean {
+  return sale.sold_at >= DOCS_REQUIRED_FROM
+}
+
+/** La pièce d'un type donné (la plus récente s'il y en a plusieurs). */
+export function documentOfKind(docs: AgencySaleDocument[] | undefined, kind: DocumentKind): AgencySaleDocument | null {
+  const found = (docs ?? []).filter((doc) => doc.kind === kind).sort((a, b) => b.created_at.localeCompare(a.created_at))
+  return found[0] ?? null
+}
+
+export function missingKinds(docs: AgencySaleDocument[] | undefined): Exclude<DocumentKind, 'autre'>[] {
+  return REQUIRED_KINDS.filter((kind) => !documentOfKind(docs, kind))
+}
+
+/** Dossier complet : les six pièces déposées (ou vente antérieure à l'obligation). */
+export function dossierComplete(sale: Pick<AgencySale, 'sold_at'>, docs: AgencySaleDocument[] | undefined): boolean {
+  return !docsRequired(sale) || missingKinds(docs).length === 0
+}
+
+/** Feu d'une pièce : vert = conforme ou contrôlée, jaune = à contrôler, rouge = absente, gris = en attente de l'agent. */
+export type Light = 'vert' | 'jaune' | 'rouge' | 'gris'
+
+export function documentLight(doc: Pick<AgencySaleDocument, 'check_status' | 'reviewed_at'> | null | undefined): Light {
+  if (!doc) return 'rouge'
+  if (doc.reviewed_at || doc.check_status === 'conforme') return 'vert'
+  if (doc.check_status === 'en_attente' || doc.check_status === 'en_cours') return 'gris'
+  return 'jaune'
+}
+
+export const LIGHT_LABEL: Record<Light, string> = {
+  vert: 'Conforme',
+  jaune: 'À contrôler',
+  rouge: 'Pièce manquante',
+  gris: 'En attente de vérification',
+}
+
+function asciiUpper(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+}
+
+/**
+ * Nom de fichier normalisé d'une pièce : `AAAAMMJJ_AA123AB_MARQUE_MODELE_NOM DU DOC.pdf`.
+ * Pour une « autre pièce », le nom d'origine (nettoyé) sert de NOM DU DOC.
+ */
+export function documentFilename(sale: Pick<AgencySale, 'sold_at' | 'plate' | 'vehicle'>, kind: DocumentKind, original = 'DOCUMENT'): string {
+  const date = sale.sold_at.replace(/-/g, '')
+  const plate = asciiUpper(sale.plate ?? '').replace(/[^A-Z0-9]/g, '') || 'SANS-IMMAT'
+  const vehicle = asciiUpper(sale.vehicle).replace(/[^A-Z0-9.]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'VEHICULE'
+  const name =
+    kind === 'autre'
+      ? asciiUpper(original.replace(/\.[a-z0-9]{2,5}$/i, '')).replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'DOCUMENT'
+      : DOCUMENT_KIND_FILE[kind]
+  return `${date}_${plate}_${vehicle}_${name}.pdf`
 }
 
 /** Ligne de `agency_costs`. `month` et `end_month` sont des premiers du mois. */

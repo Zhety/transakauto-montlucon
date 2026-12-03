@@ -342,8 +342,21 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
   modification d'une vente dans une fenêtre, sélecteur de mois avec calendrier, historique mois
   par mois dont chaque ligne se déplie sur le tableau des ventes du mois.
 - **Acheteur.** Chaque vente porte le nom, le prénom et l'adresse de l'acheteur (migration
-  `014_acheteur.sql`), obligatoires à la saisie ; l'agent factures compare le nom au document et
-  signale seulement si l'adresse est identique ou non, sans la recopier.
+  `014_acheteur.sql`), obligatoires à la saisie ; l'agent compare le nom au document et signale
+  seulement si l'adresse est identique ou non, sans la recopier.
+- **Dossier de vente (depuis novembre 2026).** Six pièces par vente : bon de réservation,
+  attestation de vente, informations relatives à la vente, certificat de cession, carte grise
+  barrée, garantie (migration `015_dossier_vente.sql`, colonne `kind`). Chaque emplacement accepte un
+  PDF, des photos ou la caméra du téléphone ; le navigateur assemble le tout en un seul PDF
+  (`pdf-lib`), l'envoie directement au bucket avec un lien signé (`prepare` / `commit` dans
+  [`/api/agence/documents`](src/app/api/agence/documents/route.ts)) et le nomme
+  `AAAAMMJJ_IMMAT_MARQUE_MODELE_NOM DU DOC.pdf`. Le commercial peut enregistrer sans les pièces,
+  mais sa commission et la marge garantie n'apparaissent que lorsque les six sont déposées. La
+  vente porte aussi le vendeur (propriétaire) et le net vendeur (prix du véhicule seul).
+- **Contrôles (admins).** Une ligne par véhicule vendu et un feu par pièce : vert = conforme à la
+  saisie ou contrôlé, jaune = écart, doute (manuscrit incertain) ou illisible, rouge = pièce
+  manquante, gris = en attente de l'agent. Clic sur un feu : aperçu, « Contrôlé », « Revérifier »,
+  « Remplacer », ou dépôt direct si la pièce manque.
 - **Justificatifs et agent factures.** Dans la fenêtre de vente, le commercial glisse la facture
   ou le bon de commande (PDF, 20 Mo max). Le fichier va dans le bucket privé `agency-docs` via
   [`/api/agence/documents`](src/app/api/agence/documents/route.ts) (dépôt, aperçu par lien

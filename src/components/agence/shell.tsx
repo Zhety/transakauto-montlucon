@@ -24,7 +24,7 @@ const NAV: NavItem[] = [
   },
   {
     page: 'alertes',
-    label: 'Alertes',
+    label: 'Contrôles',
     admin: true,
     icon: (
       <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">

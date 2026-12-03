@@ -264,6 +264,7 @@ const CHECK_TONE: Record<CheckStatus, string> = {
   en_cours: 'bg-sky-50 text-sky-700',
   conforme: 'bg-emerald-50 text-emerald-700',
   ecart: 'bg-amber-50 text-amber-800',
+  doute: 'bg-amber-50 text-amber-800',
   illisible: 'bg-amber-50 text-amber-800',
   erreur: 'bg-red-50 text-red-700',
 }
@@ -273,6 +274,7 @@ const CHECK_SHORT: Record<CheckStatus, string> = {
   en_cours: 'En cours',
   conforme: 'Conforme',
   ecart: 'Écart',
+  doute: 'Doute',
   illisible: 'Illisible',
   erreur: 'Erreur',
 }

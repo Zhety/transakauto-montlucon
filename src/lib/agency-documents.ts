@@ -9,13 +9,13 @@ const checkItem = z.object({
   label: z.string().min(1).max(80),
   entered: z.string().max(200),
   found: z.string().max(200).nullable(),
-  status: z.enum(['ok', 'ecart', 'absent']),
+  status: z.enum(['ok', 'ecart', 'doute', 'absent']),
   note: z.string().max(300).nullable().optional(),
 })
 
 /** Ce que l'agent du Mac renvoie après lecture du document. */
 export const checkResultSchema = z.object({
-  verdict: z.enum(['conforme', 'ecart', 'illisible']),
+  verdict: z.enum(['conforme', 'ecart', 'doute', 'illisible']),
   documentType: z.string().max(80),
   summary: z.string().max(600),
   checks: z.array(checkItem).max(20),
@@ -45,6 +45,8 @@ export function saleSnapshot(sale: AgencySale, seller: Pick<AgencyUser, 'first_n
     extensionGarantie: Number(sale.warranty_extension),
     totalTtc: Number(sale.road_fees_ttc) + Number(sale.intermediation_ttc),
     commentaire: sale.comment,
+    netVendeur: sale.net_seller_price === null ? null : Number(sale.net_seller_price),
+    vendeur: sale.vendor_name,
     acheteur: {
       nom: sale.buyer_last_name,
       prenom: sale.buyer_first_name,

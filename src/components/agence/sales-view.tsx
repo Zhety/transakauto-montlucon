@@ -6,6 +6,7 @@ import {
   type AgencySaleDocument,
   type AgencyUser,
   currentMonthKey,
+  dossierComplete,
   formatEuros,
   monthKey,
   monthLabel,
@@ -61,17 +62,32 @@ export function SalesView({ initialSales, initialDocuments, user }: { initialSal
   const byMonth = useCallback((key: string) => sales.filter((sale) => monthKey(sale.sold_at) === key).sort((a, b) => b.sold_at.localeCompare(a.sold_at)), [sales])
   const monthSales = useMemo(() => byMonth(month), [byMonth, month])
   const totals = useMemo(() => sumSales(monthSales), [monthSales])
+  // La commission n'est affichée que sur les dossiers complets (six pièces).
+  const complete = useCallback((sale: AgencySale) => dossierComplete(sale, docs.bySale.get(sale.id)), [docs.bySale])
+  const incomplete = monthSales.filter((sale) => !complete(sale)).length
+  const commission = useMemo(() => sumSales(monthSales.filter(complete)).agentCommission, [monthSales, complete])
 
   const history = useMemo(
     () =>
       options
-        .map((key) => ({ key, ...sumSales(byMonth(key)) }))
+        .map((key) => {
+          const list = byMonth(key)
+          return { key, ...sumSales(list), commission: sumSales(list.filter(complete)).agentCommission, pending: list.filter((sale) => !complete(sale)).length }
+        })
         .filter((row) => row.count > 0)
         .map((row) => ({
           key: row.key,
-          cells: [row.count, <Money key="ttc" value={row.totalTtc} />, <Money key="ht" value={row.revenueHt} />, <Money key="com" value={row.agentCommission} strong />],
+          cells: [
+            row.count,
+            <Money key="ttc" value={row.totalTtc} />,
+            <Money key="ht" value={row.revenueHt} />,
+            <span key="com">
+              <Money value={row.commission} strong />
+              {row.pending > 0 && <span className="ml-1 text-xs font-normal text-muted">({row.pending} à compléter)</span>}
+            </span>,
+          ],
         })),
-    [options, byMonth],
+    [options, byMonth, complete],
   )
 
   function upsert(sale: AgencySale) {
@@ -117,7 +133,12 @@ export function SalesView({ initialSales, initialDocuments, user }: { initialSal
         <Kpi label="Ventes" value={String(totals.count)} hint={monthLabel(month)} />
         <Kpi label="Total TTC" value={formatEuros(totals.totalTtc)} hint="mise à la route + intermédiation" />
         <Kpi label="CA HT" value={formatEuros(totals.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
-        <Kpi label="Ma commission" value={formatEuros(totals.agentCommission)} tone="accent" />
+        <Kpi
+          label="Ma commission"
+          value={formatEuros(commission)}
+          tone="accent"
+          hint={incomplete > 0 ? `${incomplete} vente${incomplete > 1 ? 's' : ''} en attente de pièces` : 'dossiers complets'}
+        />
       </div>
 
       <section className={cardCls}>

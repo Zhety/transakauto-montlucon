@@ -1,5 +1,5 @@
 import { cookies, headers } from 'next/headers'
-import type { AgencyUser } from './agency'
+import { type AgencyUser, REVIEW_STATUSES } from './agency'
 import { agencyBase } from './agency-path'
 import { createAdminSupabase, createServerSupabase, isSupabaseConfigured } from './supabase'
 
@@ -48,6 +48,6 @@ export async function countAlerts(): Promise<number> {
     .from('agency_sale_documents')
     .select('id', { count: 'exact', head: true })
     .is('reviewed_at', null)
-    .in('check_status', ['ecart', 'illisible', 'erreur'])
+    .in('check_status', REVIEW_STATUSES)
   return count ?? 0
 }

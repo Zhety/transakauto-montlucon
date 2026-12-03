@@ -1,15 +1,31 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
-import { type AgencySale, type AgencySaleDocument, type AgencyUser, CHECK_STATUS_LABEL, agencyUserName, formatDay, formatEuros, needsReview } from '@/lib/agency'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import {
+  type AgencySale,
+  type AgencySaleDocument,
+  type AgencyUser,
+  type DocumentKind,
+  type Light,
+  DOCUMENT_KIND_LABEL,
+  DOCUMENT_KIND_SHORT,
+  REQUIRED_KINDS,
+  docsRequired,
+  documentLight,
+  documentOfKind,
+  formatDay,
+  needsReview,
+} from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
-import { CheckTable, DocumentPreview, formatSize } from './documents'
-import { CheckChip, ErrorBanner, IconChevron, cardCls, describeError, ghostBtn, linkBtn, primaryBtn } from './ui'
+import { DocumentPreview, DocumentSlot, LightDot, deleteDocument, uploadDocument } from './documents'
+import { ErrorBanner, Modal, cardCls, describeError, ghostBtn, linkBtn, primaryBtn, tdCls, thCls } from './ui'
 
 /**
- * Page « Alertes » des administrateurs : les justificatifs lus par l'agent du
- * Mac, écarts en tête. L'admin ouvre l'aperçu, compare, puis marque « vérifié »
- * (avec une note s'il veut). La pastille du menu compte les pièces non vues.
+ * Page « Contrôles » des administrateurs : une ligne par véhicule vendu (à
+ * partir de novembre 2026) et un feu par pièce du dossier. Vert : la pièce
+ * est là et l'agent la trouve conforme (ou un admin l'a contrôlée). Jaune :
+ * écart, doute, document illisible ou erreur, à regarder. Rouge : pièce
+ * absente. Gris : déposée, pas encore lue par l'agent.
  */
 export function AlertsView({
   initialDocuments,
@@ -26,57 +42,96 @@ export function AlertsView({
 }) {
   const [documents, setDocuments] = useState(initialDocuments)
   const [preview, setPreview] = useState<AgencySaleDocument | null>(null)
-  const [open, setOpen] = useState<string | null>(null)
+  const [slot, setSlot] = useState<{ sale: AgencySale; kind: DocumentKind } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [filter, setFilter] = useState<'a_controler' | 'tout'>('a_controler')
+  const [busy, setBusy] = useState(false)
+  const [filter, setFilter] = useState<'a_controler' | 'tous'>('a_controler')
+  const replacePicker = useRef<HTMLInputElement>(null)
 
-  const saleById = useMemo(() => new Map(sales.map((sale) => [sale.id, sale])), [sales])
   const userById = useMemo(() => new Map(users.map((item) => [item.id, item])), [users])
+  const saleById = useMemo(() => new Map(sales.map((sale) => [sale.id, sale])), [sales])
+  const bySale = useMemo(() => {
+    const map = new Map<string, AgencySaleDocument[]>()
+    for (const doc of documents) map.set(doc.sale_id, [...(map.get(doc.sale_id) ?? []), doc])
+    return map
+  }, [documents])
 
-  const rank = (doc: AgencySaleDocument) => (needsReview(doc) ? 0 : doc.check_status === 'en_attente' || doc.check_status === 'en_cours' ? 1 : doc.reviewed_at ? 3 : 2)
-  const shown = useMemo(
-    () =>
-      documents
-        .filter((doc) => filter === 'tout' || needsReview(doc) || doc.check_status === 'en_attente' || doc.check_status === 'en_cours')
-        .sort((a, b) => rank(a) - rank(b) || b.created_at.localeCompare(a.created_at)),
-    [documents, filter],
-  )
+  /** Feu de la colonne « Autres » : la pire des pièces libres, ou rien. */
+  const othersLight = (docs: AgencySaleDocument[]): { light: Light | null; count: number; lead: AgencySaleDocument | null } => {
+    const others = docs.filter((doc) => doc.kind === 'autre')
+    if (!others.length) return { light: null, count: 0, lead: null }
+    const order: Light[] = ['jaune', 'gris', 'vert']
+    const sorted = [...others].sort((a, b) => order.indexOf(documentLight(a)) - order.indexOf(documentLight(b)))
+    return { light: documentLight(sorted[0]), count: others.length, lead: sorted[0] }
+  }
+
+  const rows = useMemo(() => {
+    return sales
+      .filter(docsRequired)
+      .map((sale) => {
+        const docs = bySale.get(sale.id) ?? []
+        const lights = REQUIRED_KINDS.map((kind) => documentLight(documentOfKind(docs, kind)))
+        const others = othersLight(docs)
+        const attention = lights.some((light) => light === 'jaune' || light === 'rouge') || others.light === 'jaune'
+        return { sale, docs, lights, others, attention }
+      })
+      .filter((row) => filter === 'tous' || row.attention)
+      .sort((a, b) => b.sale.sold_at.localeCompare(a.sale.sold_at) || b.sale.created_at.localeCompare(a.sale.created_at))
+  }, [sales, bySale, filter])
+
   const toReview = documents.filter(needsReview).length
+  const incomplete = sales.filter((sale) => docsRequired(sale) && REQUIRED_KINDS.some((kind) => !documentOfKind(bySale.get(sale.id), kind))).length
   const online = workerSeenAt ? Date.now() - new Date(workerSeenAt).getTime() < 3 * 60 * 1000 : false
 
-  async function review(doc: AgencySaleDocument, note: string | null) {
+  function replaceDoc(doc: AgencySaleDocument) {
+    setDocuments((list) => list.map((item) => (item.id === doc.id ? doc : item)))
+    setPreview((current) => (current?.id === doc.id ? doc : current))
+  }
+
+  async function update(doc: AgencySaleDocument, values: Partial<AgencySaleDocument>) {
     setError(null)
-    const values = { reviewed_at: new Date().toISOString(), reviewed_by: user.id, review_note: note }
     const { data, error: dbError } = await createBrowserSupabase().from('agency_sale_documents').update(values).eq('id', doc.id).select('*').single()
     if (dbError || !data) return setError(describeError(dbError ?? 'la base n\'a rien modifié'))
-    setDocuments((list) => list.map((item) => (item.id === doc.id ? (data as AgencySaleDocument) : item)))
+    replaceDoc(data as AgencySaleDocument)
   }
 
-  async function reopen(doc: AgencySaleDocument) {
+  const review = (doc: AgencySaleDocument) => {
+    const note = window.prompt('Marquer comme contrôlé. Une note (facultatif) :', '')
+    if (note === null) return
+    void update(doc, { reviewed_at: new Date().toISOString(), reviewed_by: user.id, review_note: note.trim() || null })
+  }
+  const reopen = (doc: AgencySaleDocument) => void update(doc, { reviewed_at: null, reviewed_by: null, review_note: null })
+  const recheck = (doc: AgencySaleDocument) => void update(doc, { check_status: 'en_attente', check_error: null, reviewed_at: null, reviewed_by: null, review_note: null })
+
+  async function remove(doc: AgencySaleDocument) {
+    if (!window.confirm(`Retirer la pièce « ${doc.filename} » ?`)) return
     setError(null)
-    const { data, error: dbError } = await createBrowserSupabase()
-      .from('agency_sale_documents')
-      .update({ reviewed_at: null, reviewed_by: null, review_note: null })
-      .eq('id', doc.id)
-      .select('*')
-      .single()
-    if (dbError || !data) return setError(describeError(dbError ?? 'la base n\'a rien modifié'))
-    setDocuments((list) => list.map((item) => (item.id === doc.id ? (data as AgencySaleDocument) : item)))
+    try {
+      await deleteDocument(doc.id)
+      setDocuments((list) => list.filter((item) => item.id !== doc.id))
+      setPreview(null)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Suppression impossible.')
+    }
   }
 
-  async function recheck(doc: AgencySaleDocument) {
+  async function upload(sale: AgencySale, kind: DocumentKind, files: File[]) {
+    setBusy(true)
     setError(null)
-    const { data, error: dbError } = await createBrowserSupabase()
-      .from('agency_sale_documents')
-      .update({ check_status: 'en_attente', check_error: null, reviewed_at: null, reviewed_by: null, review_note: null })
-      .eq('id', doc.id)
-      .select('*')
-      .single()
-    if (dbError || !data) return setError(describeError(dbError ?? 'la base n\'a rien modifié'))
-    setDocuments((list) => list.map((item) => (item.id === doc.id ? (data as AgencySaleDocument) : item)))
+    try {
+      const doc = await uploadDocument(sale.id, kind, files)
+      setDocuments((list) => [doc, ...list.filter((item) => item.id !== doc.id && !(kind !== 'autre' && item.sale_id === sale.id && item.kind === kind))])
+      setSlot(null)
+      setPreview(null)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Dépôt impossible.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   const closePreview = useCallback(() => setPreview(null), [])
+  const previewSale = preview ? saleById.get(preview.sale_id) ?? null : null
 
   return (
     <div className="space-y-6">
@@ -84,124 +139,159 @@ export function AlertsView({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Alertes</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Contrôles des dossiers</h1>
           <p className="text-sm text-muted">
-            {toReview > 0 ? `${toReview} pièce${toReview > 1 ? 's' : ''} à contrôler visuellement.` : 'Aucune pièce à contrôler.'}{' '}
+            {toReview > 0 ? `${toReview} pièce${toReview > 1 ? 's' : ''} à contrôler` : 'Aucune pièce à contrôler'}
+            {incomplete > 0 && ` · ${incomplete} dossier${incomplete > 1 ? 's' : ''} incomplet${incomplete > 1 ? 's' : ''}`}.{' '}
             <span className={`inline-flex items-center gap-1.5 ${online ? 'text-emerald-700' : 'text-muted'}`}>
               <span className={`inline-block h-2 w-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-line'}`} />
-              Agent factures {online ? 'connecté' : workerSeenAt ? `hors ligne (vu le ${formatDay(workerSeenAt)})` : 'jamais connecté'}
+              Agent du Mac {online ? 'connecté' : workerSeenAt ? `hors ligne (vu le ${formatDay(workerSeenAt)})` : 'jamais connecté'}
             </span>
           </p>
         </div>
         <div className="inline-flex overflow-hidden rounded-full border border-line bg-white text-sm">
-          {(['a_controler', 'tout'] as const).map((key) => (
+          {(['a_controler', 'tous'] as const).map((key) => (
             <button key={key} type="button" onClick={() => setFilter(key)} className={`px-4 py-2 transition-colors ${filter === key ? 'bg-ink text-white' : 'text-graphite hover:bg-paper'}`}>
-              {key === 'a_controler' ? 'À contrôler' : 'Toutes les pièces'}
+              {key === 'a_controler' ? 'À contrôler' : 'Tous les dossiers'}
             </button>
           ))}
         </div>
       </div>
 
-      {shown.length === 0 ? (
-        <section className={cardCls}>
-          <p className="text-sm text-muted">
-            {filter === 'tout' ? 'Aucun justificatif déposé pour l\'instant.' : 'Rien à contrôler : tous les justificatifs lus sont conformes ou déjà vérifiés.'}
-          </p>
-        </section>
-      ) : (
-        <ul className="space-y-3">
-          {shown.map((doc) => {
-            const sale = saleById.get(doc.sale_id)
-            const seller = sale ? userById.get(sale.seller_id) : undefined
-            const expanded = open === doc.id
-            const result = doc.check_result
-            const attention = needsReview(doc)
-            return (
-              <li key={doc.id} className={`${cardCls} ${attention ? 'border-amber-300' : ''}`}>
-                <div className="flex flex-wrap items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <CheckChip status={doc.check_status} reviewed={Boolean(doc.reviewed_at)} full />
-                      <span className="text-xs text-muted">déposée le {formatDay(doc.created_at)}</span>
-                    </div>
-                    <p className="mt-1.5 font-medium">
-                      {sale ? sale.vehicle : 'Vente supprimée'}
-                      {sale?.plate && <span className="ml-2 text-sm text-muted">{sale.plate}</span>}
-                    </p>
-                    <p className="text-sm text-muted">
-                      {seller ? agencyUserName(seller) : 'Commercial inconnu'}
-                      {sale && ` · vente du ${formatDay(sale.sold_at)} · ${formatEuros(Number(sale.road_fees_ttc) + Number(sale.intermediation_ttc))} TTC`}
-                      {' · '}
-                      {doc.filename} ({formatSize(doc.size_bytes)})
-                    </p>
-                    {result?.summary && <p className="mt-2 text-sm text-graphite">{result.summary}</p>}
-                    {doc.check_error && <p className="mt-2 text-sm text-red-700">{doc.check_error}</p>}
-                    {doc.review_note && (
-                      <p className="mt-2 text-sm text-graphite">
-                        <span className="font-medium">Note : </span>
-                        {doc.review_note}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={() => setPreview(doc)} className={ghostBtn}>
-                      Aperçu
-                    </button>
-                    {result && (
-                      <button type="button" onClick={() => setOpen(expanded ? null : doc.id)} className={`${ghostBtn} inline-flex items-center gap-1.5`}>
-                        Détails <IconChevron direction={expanded ? 'up' : 'down'} className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                    {!doc.reviewed_at && (doc.check_status === 'ecart' || doc.check_status === 'illisible' || doc.check_status === 'erreur' || doc.check_status === 'conforme') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const note = window.prompt('Marquer comme vérifié. Une note (facultatif) :', '')
-                          if (note === null) return
-                          void review(doc, note.trim() || null)
-                        }}
-                        className={primaryBtn}
-                      >
-                        Vérifié
-                      </button>
-                    )}
-                    {doc.reviewed_at && (
-                      <button type="button" onClick={() => void reopen(doc)} className={linkBtn + ' text-sm'}>
-                        Rouvrir
-                      </button>
-                    )}
-                    {(doc.check_status === 'erreur' || doc.check_status === 'illisible' || doc.reviewed_at) && (
-                      <button type="button" onClick={() => void recheck(doc)} className={linkBtn + ' text-sm'} title="Renvoyer la pièce à l'agent">
-                        Revérifier
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {expanded && result && (
-                  <div className="mt-4 grid gap-4 border-t border-line pt-4 lg:grid-cols-2">
-                    <div>
-                      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Comparaison · {result.documentType || CHECK_STATUS_LABEL[doc.check_status]}</p>
-                      <CheckTable checks={result.checks} />
-                    </div>
-                    {result.extracted.lines.length > 0 && (
-                      <div>
-                        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Lignes relevées dans le document</p>
-                        <ul className="list-disc space-y-0.5 pl-4 text-xs text-graphite">
-                          {result.extracted.lines.map((line, index) => (
-                            <li key={index}>{line}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+      <section className={cardCls}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <LightDot light="vert" size="sm" /> conforme à la saisie (ou contrôlé)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <LightDot light="jaune" size="sm" /> écart, doute ou illisible : à vérifier
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <LightDot light="rouge" size="sm" /> pièce manquante
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <LightDot light="gris" size="sm" /> en attente de l&apos;agent
+          </span>
+        </div>
+        {rows.length === 0 ? (
+          <p className="mt-4 text-sm text-muted">{filter === 'tous' ? 'Aucune vente depuis novembre 2026.' : 'Rien à contrôler : tous les dossiers sont complets et conformes.'}</p>
+        ) : (
+          <div className="-mx-5 mt-3 overflow-x-auto px-5">
+            <table className="w-full min-w-[900px] text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className={thCls}>Date de vente</th>
+                  <th className={thCls}>Marque et modèle</th>
+                  <th className={thCls}>Immatriculation</th>
+                  <th className={thCls}>Commercial</th>
+                  {REQUIRED_KINDS.map((kind) => (
+                    <th key={kind} className={`${thCls} text-center`} title={DOCUMENT_KIND_LABEL[kind]}>
+                      {DOCUMENT_KIND_SHORT[kind]}
+                    </th>
+                  ))}
+                  <th className={`${thCls} text-center`} title="Autres pièces (facture, bon de commande…)">
+                    Autres
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ sale, docs, lights, others }) => {
+                  const seller = userById.get(sale.seller_id)
+                  return (
+                    <tr key={sale.id} className="border-b border-line/70 last:border-0">
+                      <td className={`${tdCls} whitespace-nowrap`}>{formatDay(sale.sold_at)}</td>
+                      <td className={`${tdCls} font-medium`}>{sale.vehicle}</td>
+                      <td className={`${tdCls} whitespace-nowrap`}>{sale.plate ?? '—'}</td>
+                      <td className={`${tdCls} whitespace-nowrap`}>{seller ? seller.first_name : '—'}</td>
+                      {REQUIRED_KINDS.map((kind, index) => {
+                        const doc = documentOfKind(docs, kind)
+                        const light = lights[index]
+                        return (
+                          <td key={kind} className={`${tdCls} text-center`}>
+                            <button
+                              type="button"
+                              onClick={() => (doc ? setPreview(doc) : setSlot({ sale, kind }))}
+                              className="rounded-full p-1 hover:bg-paper"
+                              title={`${DOCUMENT_KIND_LABEL[kind]} · ${doc ? (doc.check_result?.summary ?? doc.check_error ?? '') : 'manquante, cliquer pour déposer'}`}
+                            >
+                              <LightDot light={light} />
+                            </button>
+                          </td>
+                        )
+                      })}
+                      <td className={`${tdCls} text-center`}>
+                        {others.light && others.lead ? (
+                          <button type="button" onClick={() => setPreview(others.lead)} className="inline-flex items-center gap-1 rounded-full p-1 hover:bg-paper" title={`${others.count} autre${others.count > 1 ? 's' : ''} pièce${others.count > 1 ? 's' : ''}`}>
+                            <LightDot light={others.light} />
+                            {others.count > 1 && <span className="text-xs text-muted">{others.count}</span>}
+                          </button>
+                        ) : (
+                          <span className="text-xs text-muted">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {slot && (
+        <Modal title={DOCUMENT_KIND_LABEL[slot.kind]} subtitle={`${slot.sale.vehicle}${slot.sale.plate ? ` · ${slot.sale.plate}` : ''} · vente du ${formatDay(slot.sale.sold_at)}`} onClose={() => setSlot(null)} width="max-w-xl">
+          <DocumentSlot kind={slot.kind} doc={null} busy={busy} onFiles={(files) => void upload(slot.sale, slot.kind, files)} />
+          {busy && <p className="mt-2 text-xs text-muted">Conversion et envoi en cours…</p>}
+        </Modal>
       )}
 
-      {preview && <DocumentPreview doc={preview} subtitle={saleById.get(preview.sale_id)?.vehicle} onClose={closePreview} />}
+      {preview && (
+        <DocumentPreview
+          doc={preview}
+          sale={previewSale}
+          subtitle={previewSale ? `${previewSale.vehicle}${previewSale.plate ? ` · ${previewSale.plate}` : ''} · ${userById.get(previewSale.seller_id)?.first_name ?? ''} · vente du ${formatDay(previewSale.sold_at)}` : undefined}
+          onClose={closePreview}
+          actions={
+            <>
+              {!preview.reviewed_at && preview.check_status !== 'en_attente' && preview.check_status !== 'en_cours' && (
+                <button type="button" onClick={() => review(preview)} className={primaryBtn}>
+                  Contrôlé
+                </button>
+              )}
+              {preview.reviewed_at && (
+                <button type="button" onClick={() => reopen(preview)} className={ghostBtn}>
+                  Rouvrir
+                </button>
+              )}
+              {preview.check_status !== 'en_attente' && preview.check_status !== 'en_cours' && (
+                <button type="button" onClick={() => recheck(preview)} className={ghostBtn} title="Renvoyer la pièce à l'agent">
+                  Revérifier
+                </button>
+              )}
+              {previewSale && (
+                <button type="button" disabled={busy} onClick={() => replacePicker.current?.click()} className={ghostBtn}>
+                  {busy ? 'Envoi…' : 'Remplacer'}
+                </button>
+              )}
+              <button type="button" onClick={() => void remove(preview)} className={`${linkBtn} text-red-600`}>
+                Retirer
+              </button>
+              <input
+                ref={replacePicker}
+                type="file"
+                accept="application/pdf,.pdf,image/*"
+                multiple
+                className="hidden"
+                onChange={(event) => {
+                  const files = event.target.files ? [...event.target.files] : []
+                  event.target.value = ''
+                  if (files.length && previewSale) void upload(previewSale, preview.kind, files)
+                }}
+              />
+            </>
+          }
+        />
+      )}
     </div>
   )
 }

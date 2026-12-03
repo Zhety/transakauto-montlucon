@@ -5,13 +5,18 @@ import {
   type AgencySale,
   type AgencySaleDocument,
   type AgencyUser,
+  type DocumentKind,
   DEFAULT_CASH_SENTINEL,
+  DOCUMENT_KIND_LABEL,
+  REQUIRED_KINDS,
   agencyUserName,
   computeSale,
+  docsRequired,
+  documentOfKind,
   todayIso,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
-import { DocumentList, DropZone, deleteDocument, uploadDocument } from './documents'
+import { DossierSlots, type PendingDocument, deleteDocument, uploadDocument } from './documents'
 import { Money, describeError, fieldCls, ghostBtn, labelCls, primaryBtn } from './ui'
 
 type Draft = {
@@ -29,6 +34,8 @@ type Draft = {
   buyer_last_name: string
   buyer_first_name: string
   buyer_address: string
+  net_seller_price: string
+  vendor_name: string
 }
 
 function emptyDraft(sellerId: string): Draft {
@@ -47,6 +54,8 @@ function emptyDraft(sellerId: string): Draft {
     buyer_last_name: '',
     buyer_first_name: '',
     buyer_address: '',
+    net_seller_price: '',
+    vendor_name: '',
   }
 }
 
@@ -67,6 +76,8 @@ function fromSale(sale: AgencySale): Draft {
     buyer_last_name: sale.buyer_last_name ?? '',
     buyer_first_name: sale.buyer_first_name ?? '',
     buyer_address: sale.buyer_address ?? '',
+    net_seller_price: sale.net_seller_price === null ? '' : String(sale.net_seller_price),
+    vendor_name: sale.vendor_name ?? '',
   }
 }
 
@@ -110,23 +121,37 @@ export function SaleForm({
   onCancel?: () => void
 }) {
   const [draft, setDraft] = useState<Draft>(() => (initial ? fromSale(initial) : emptyDraft(sellerId)))
-  const [pending, setPending] = useState<File[]>([])
+  const [pending, setPending] = useState<PendingDocument[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
 
   /** Vente existante : la pièce part tout de suite. Nouvelle vente : elle attend l'enregistrement. */
-  async function addFiles(files: File[]) {
-    if (!initial) return setPending((list) => [...list, ...files])
+  async function addFiles(kind: DocumentKind, files: File[]) {
+    if (!initial) {
+      // Un seul lot par type obligatoire (il remplace le précédent) ; les autres pièces s'additionnent.
+      return setPending((list) => (kind === 'autre' ? [...list, { kind, files }] : [...list.filter((item) => item.kind !== kind), { kind, files }]))
+    }
     setUploading(true)
     setError(null)
     try {
-      for (const file of files) onDocumentAdded?.(await uploadDocument(initial.id, file))
+      const doc = await uploadDocument(initial.id, kind, files)
+      const previous = documentOfKind(documents, kind)
+      if (previous && kind !== 'autre') onDocumentRemoved?.(previous)
+      onDocumentAdded?.(doc)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Dépôt impossible.')
     } finally {
       setUploading(false)
     }
+  }
+
+  function removePending(kind: DocumentKind, index?: number) {
+    setPending((list) => {
+      if (kind !== 'autre') return list.filter((item) => item.kind !== kind)
+      let seen = -1
+      return list.filter((item) => (item.kind === 'autre' ? ++seen !== index : true))
+    })
   }
 
   async function removeDocument(doc: AgencySaleDocument) {
@@ -158,9 +183,18 @@ export function SaleForm({
       buyer_last_name: draft.buyer_last_name.trim() || null,
       buyer_first_name: draft.buyer_first_name.trim() || null,
       buyer_address: draft.buyer_address.trim().replace(/\s*\n\s*/g, ', ') || null,
+      net_seller_price: draft.net_seller_price.trim() ? amount(draft.net_seller_price) : null,
+      vendor_name: draft.vendor_name.trim() || null,
     }),
     [draft],
   )
+
+  // Commission visible pour le commercial seulement quand les six pièces sont là
+  // (ventes à partir de novembre 2026). Les pièces en attente d'enregistrement comptent.
+  const presentKinds = new Set<DocumentKind>([...documents.map((doc) => doc.kind), ...pending.map((item) => item.kind)])
+  const required = docsRequired({ sold_at: payload.sold_at || todayIso() })
+  const missing = required ? REQUIRED_KINDS.filter((kind) => !presentKinds.has(kind)) : []
+  const marginVisible = showAgency || missing.length === 0
 
   const figures = useMemo(() => computeSale(payload), [payload])
   const pickSeller = sellers.length > 1
@@ -175,12 +209,22 @@ export function SaleForm({
       setError('Indiquez la date de la vente.')
       return
     }
-    // Acheteur obligatoire ; les ventes saisies avant l'ajout du champ restent
-    // modifiables sans lui.
-    const buyerWasKnown = Boolean(initial && (initial.buyer_last_name || initial.buyer_first_name || initial.buyer_address))
-    if ((!initial || buyerWasKnown) && (!payload.buyer_last_name || !payload.buyer_first_name || !payload.buyer_address)) {
-      setError("Indiquez le nom, le prénom et l'adresse de l'acheteur.")
-      return
+    // Vendeur, acheteur et net vendeur obligatoires ; les ventes saisies avant
+    // l'ajout de ces champs restent modifiables sans eux.
+    const partiesWereKnown = Boolean(initial && (initial.buyer_last_name || initial.buyer_first_name || initial.buyer_address))
+    if (!initial || partiesWereKnown) {
+      if (!payload.buyer_last_name || !payload.buyer_first_name || !payload.buyer_address) {
+        setError("Indiquez le nom, le prénom et l'adresse de l'acheteur.")
+        return
+      }
+      if (!payload.vendor_name) {
+        setError('Indiquez le nom du vendeur (le propriétaire du véhicule).')
+        return
+      }
+      if (payload.net_seller_price === null) {
+        setError('Indiquez le net vendeur (prix du véhicule seul).')
+        return
+      }
     }
     setSaving(true)
     setError(null)
@@ -198,11 +242,11 @@ export function SaleForm({
       const failed: string[] = []
       if (pending.length) {
         setUploading(true)
-        for (const file of pending) {
+        for (const item of pending) {
           try {
-            onDocumentAdded?.(await uploadDocument(saved.id, file))
+            onDocumentAdded?.(await uploadDocument(saved.id, item.kind, item.files))
           } catch {
-            failed.push(file.name)
+            failed.push(DOCUMENT_KIND_LABEL[item.kind])
           }
         }
         setUploading(false)
@@ -268,6 +312,19 @@ export function SaleForm({
           <input id="plate" placeholder="AB-123-CD" className={`${fieldCls} uppercase`} value={draft.plate} onChange={set('plate')} />
         </div>
       </div>
+
+      <fieldset className="mt-6">
+        <legend className="text-sm font-semibold">Vendeur et prix du véhicule</legend>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className={labelCls} htmlFor="vendor_name">
+              Vendeur <span className="font-normal text-muted">(propriétaire du véhicule)</span>
+            </label>
+            <input id="vendor_name" autoComplete="off" placeholder="Nom et prénom" className={fieldCls} value={draft.vendor_name} onChange={set('vendor_name')} />
+          </div>
+          <AmountField id="net_seller_price" label="Net vendeur (prix du véhicule seul)" value={draft.net_seller_price} onChange={set('net_seller_price')} />
+        </div>
+      </fieldset>
 
       <fieldset className="mt-6">
         <legend className="text-sm font-semibold">Acheteur</legend>
@@ -343,24 +400,47 @@ export function SaleForm({
       </div>
 
       <div className="mt-5">
-        <p className={labelCls}>Justificatif</p>
-        <DropZone onFiles={(files) => void addFiles(files)} disabled={uploading} compact={documents.length > 0 || pending.length > 0} />
-        <DocumentList
-          documents={documents}
-          pending={pending}
-          onRemove={initial ? (doc) => void removeDocument(doc) : undefined}
-          onRemovePending={(index) => setPending((list) => list.filter((_, i) => i !== index))}
-          onPreview={(doc) => onPreview?.(doc)}
-        />
-        {uploading && <p className="mt-1.5 text-xs text-muted">Envoi en cours…</p>}
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className={labelCls}>Dossier de vente</p>
+          <p className="text-xs text-muted">
+            {required
+              ? missing.length
+                ? `${6 - missing.length}/6 pièces · PDF ou photo (plusieurs photos = un PDF), converties en PDF et vérifiées par l'agent`
+                : 'Dossier complet, vérifié par l\'agent'
+              : 'Pièces facultatives pour une vente antérieure à novembre 2026'}
+          </p>
+        </div>
+        <div className="mt-2">
+          <DossierSlots
+            documents={documents}
+            pending={pending}
+            busy={uploading}
+            onFiles={(kind, files) => void addFiles(kind, files)}
+            onRemove={initial ? (doc) => void removeDocument(doc) : undefined}
+            onRemovePending={removePending}
+            onPreview={(doc) => onPreview?.(doc)}
+          />
+        </div>
+        {uploading && <p className="mt-1.5 text-xs text-muted">Conversion et envoi en cours…</p>}
       </div>
 
       {/* Aperçu en direct */}
       <div className="mt-6 grid gap-3 rounded-xl bg-paper px-4 py-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <Preview label="Total TTC" value={figures.totalTtc} />
         <Preview label="CA HT" value={figures.revenueHt} hint="inter. HT + MAR HT + marge garantie" />
-        <Preview label="Marge garantie" value={figures.warrantyMargin} hint={figures.tca > 0 ? `TCA ${figures.tca.toFixed(2)} €` : undefined} />
-        <Preview label="Commission agent" value={figures.agentCommission} strong />
+        {marginVisible ? (
+          <>
+            <Preview label="Marge garantie" value={figures.warrantyMargin} hint={figures.tca > 0 ? `TCA ${figures.tca.toFixed(2)} €` : undefined} />
+            <Preview label="Commission agent" value={figures.agentCommission} strong />
+          </>
+        ) : (
+          <div className="sm:col-span-2">
+            <p className="text-xs uppercase tracking-wide text-muted">Commission</p>
+            <p className="mt-0.5 text-sm text-graphite">
+              Visible quand le dossier est complet · il manque : {missing.map((kind) => DOCUMENT_KIND_LABEL[kind].toLowerCase()).join(', ')}.
+            </p>
+          </div>
+        )}
         {showAgency && (
           <>
             <Preview label="Commission agence" value={figures.agencyCommission} />

@@ -1,12 +1,13 @@
 'use client'
 
-import { type AgencySale, type AgencySaleDocument, type AgencyUser, buyerName, computeSale, formatDay, sumSales } from '@/lib/agency'
+import { type AgencySale, type AgencySaleDocument, type AgencyUser, buyerName, computeSale, docsRequired, dossierComplete, formatDay, missingKinds, sumSales } from '@/lib/agency'
+import { DossierDots } from './documents'
 import { CheckChip, IconPaperclip, Money, linkBtn, tdCls, tdRight, thCls, thRight } from './ui'
 
 /** La pièce la plus parlante d'une vente : un écart avant un conforme, le plus récent sinon. */
 export function leadDocument(docs: AgencySaleDocument[] | undefined): AgencySaleDocument | null {
   if (!docs?.length) return null
-  const rank = { ecart: 0, illisible: 1, erreur: 2, en_cours: 3, en_attente: 4, conforme: 5 }
+  const rank = { ecart: 0, doute: 1, illisible: 1, erreur: 2, en_cours: 3, en_attente: 4, conforme: 5 }
   return [...docs].sort((a, b) => rank[a.check_status] - rank[b.check_status] || b.created_at.localeCompare(a.created_at))[0]
 }
 
@@ -34,9 +35,13 @@ export function SalesTable({
   emptyText?: string
 }) {
   if (sales.length === 0) return <p className="mt-3 text-sm text-muted">{emptyText}</p>
-  const totals = sumSales(sales)
   const admin = mode === 'admin'
   const actions = Boolean(onEdit || onRemove)
+  // Pour un commercial, la commission n'est comptée que sur les dossiers complets.
+  const visible = (sale: AgencySale) => admin || dossierComplete(sale, documents.get(sale.id))
+  const totals = sumSales(sales)
+  const visibleTotals = admin ? totals : sumSales(sales.filter(visible))
+  const hidden = sales.length - sales.filter(visible).length
 
   return (
     <div className="-mx-5 mt-3 overflow-x-auto px-5">
@@ -47,7 +52,7 @@ export function SalesTable({
             {admin && <th className={thCls}>Commercial</th>}
             <th className={thCls}>Véhicule</th>
             <th className={thCls}>Acheteur</th>
-            <th className={thCls}>Pièce</th>
+            <th className={thCls}>Dossier</th>
             <th className={thRight}>Total TTC</th>
             <th className={thRight}>CA HT</th>
             {admin ? <th className={thRight}>Coûts</th> : <th className={thRight}>Marge garantie</th>}
@@ -62,6 +67,8 @@ export function SalesTable({
             const docs = documents.get(sale.id) ?? []
             const lead = leadDocument(docs)
             const seller = users?.get(sale.seller_id)
+            const complete = visible(sale)
+            const missing = missingKinds(docs).length
             return (
               <tr key={sale.id} className="border-b border-line/70 last:border-0">
                 <td className={`${tdCls} whitespace-nowrap`}>{formatDay(sale.sold_at)}</td>
@@ -84,7 +91,9 @@ export function SalesTable({
                   )}
                 </td>
                 <td className={`${tdCls} whitespace-nowrap`}>
-                  {lead ? (
+                  {docsRequired(sale) ? (
+                    <DossierDots documents={docs} onPick={(kind, doc) => (doc ? onPreview(doc) : onEdit?.(sale))} />
+                  ) : lead ? (
                     <button type="button" onClick={() => onPreview(lead)} className="inline-flex items-center gap-1.5" title={`${docs.length} pièce${docs.length > 1 ? 's' : ''} · aperçu`}>
                       <CheckChip status={lead.check_status} reviewed={Boolean(lead.reviewed_at)} />
                       {docs.length > 1 && <span className="text-xs text-muted">+{docs.length - 1}</span>}
@@ -106,12 +115,16 @@ export function SalesTable({
                     <Money value={figures.deductions + figures.cleaning} />
                   </td>
                 ) : (
-                  <td className={tdRight}>
-                    <Money value={figures.warrantyMargin} />
-                  </td>
+                  <td className={tdRight}>{complete ? <Money value={figures.warrantyMargin} /> : <span className="text-muted">—</span>}</td>
                 )}
                 <td className={`${tdRight} ${admin ? '' : 'text-accent-ink'}`}>
-                  <Money value={figures.agentCommission} strong={!admin} />
+                  {complete ? (
+                    <Money value={figures.agentCommission} strong={!admin} />
+                  ) : (
+                    <span className="whitespace-nowrap text-xs font-normal text-muted" title="La commission apparaît quand les six pièces du dossier sont déposées">
+                      {6 - missing}/6 pièces
+                    </span>
+                  )}
                 </td>
                 {admin && (
                   <td className={`${tdRight} text-accent-ink`}>
@@ -138,8 +151,9 @@ export function SalesTable({
         </tbody>
         <tfoot>
           <tr className="border-t border-line font-semibold">
-            <td className={tdCls} colSpan={admin ? 4 : 3}>
+            <td className={tdCls} colSpan={admin ? 5 : 4}>
               Total · {sales.length} vente{sales.length > 1 ? 's' : ''}
+              {hidden > 0 && <span className="ml-2 text-xs font-normal text-muted">commission hors {hidden} dossier{hidden > 1 ? 's' : ''} incomplet{hidden > 1 ? 's' : ''}</span>}
             </td>
             <td className={tdRight}>
               <Money value={totals.totalTtc} />
@@ -147,9 +161,9 @@ export function SalesTable({
             <td className={tdRight}>
               <Money value={totals.revenueHt} />
             </td>
-            <td className={tdRight}>{admin ? <Money value={totals.deductions + totals.cleaning} /> : <Money value={totals.warrantyMargin} />}</td>
+            <td className={tdRight}>{admin ? <Money value={totals.deductions + totals.cleaning} /> : <Money value={visibleTotals.warrantyMargin} />}</td>
             <td className={`${tdRight} ${admin ? '' : 'text-accent-ink'}`}>
-              <Money value={totals.agentCommission} />
+              <Money value={visibleTotals.agentCommission} />
             </td>
             {admin && (
               <td className={`${tdRight} text-accent-ink`}>
