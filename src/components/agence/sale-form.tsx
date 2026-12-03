@@ -13,6 +13,7 @@ import {
   computeSale,
   docsRequired,
   documentOfKind,
+  greenKinds,
   todayIso,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
@@ -209,12 +210,14 @@ export function SaleForm({
     [draft],
   )
 
-  // Commission visible pour le commercial seulement quand les six pièces sont là
-  // (ventes à partir de novembre 2026). Les pièces en attente d'enregistrement comptent.
+  // Commission et marge visibles seulement quand les six pièces sont au vert
+  // (conformes selon l'agent ou contrôlées par un admin).
   const presentKinds = new Set<DocumentKind>([...documents.map((doc) => doc.kind), ...pending.map((item) => item.kind)])
   const required = docsRequired({ sold_at: payload.sold_at || todayIso() })
   const missing = required ? REQUIRED_KINDS.filter((kind) => !presentKinds.has(kind)) : []
-  const marginVisible = showAgency || missing.length === 0
+  const green = new Set<DocumentKind>(greenKinds(documents))
+  const notGreen = required ? REQUIRED_KINDS.filter((kind) => !green.has(kind)) : []
+  const marginVisible = notGreen.length === 0
 
   const figures = useMemo(() => computeSale(payload), [payload])
   const pickSeller = sellers.length > 1
@@ -483,8 +486,10 @@ export function SaleForm({
             {required
               ? missing.length
                 ? `${6 - missing.length}/6 pièces · PDF ou photo (plusieurs photos = un PDF), converties en PDF et vérifiées par l'agent`
-                : 'Dossier complet, vérifié par l\'agent'
-              : 'Pièces facultatives pour une vente antérieure à novembre 2026'}
+                : notGreen.length
+                  ? `${6 - notGreen.length}/6 pièces au vert · l'agent vérifie les autres`
+                  : 'Dossier validé : six pièces au vert'
+              : 'Pièces facultatives'}
           </p>
         </div>
         <div className="mt-2">
@@ -514,7 +519,9 @@ export function SaleForm({
           <div className="sm:col-span-2">
             <p className="text-xs uppercase tracking-wide text-muted">Commission</p>
             <p className="mt-0.5 text-sm text-graphite">
-              Visible quand le dossier est complet · il manque : {missing.map((kind) => DOCUMENT_KIND_LABEL[kind].toLowerCase()).join(', ')}.
+              Visible quand les six pièces sont au vert
+              {missing.length > 0 && ` · manquantes : ${missing.map((kind) => DOCUMENT_KIND_LABEL[kind].toLowerCase()).join(', ')}`}
+              {notGreen.length > missing.length && ` · en vérification ou à contrôler : ${notGreen.filter((kind) => !missing.includes(kind)).map((kind) => DOCUMENT_KIND_LABEL[kind].toLowerCase()).join(', ')}`}.
             </p>
           </div>
         )}

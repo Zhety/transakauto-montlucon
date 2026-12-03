@@ -1,6 +1,6 @@
 'use client'
 
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   type AgencySale,
   type AgencySaleDocument,
@@ -119,6 +119,28 @@ export async function deleteDocument(id: string): Promise<void> {
     const json = (await response.json().catch(() => ({}))) as { error?: string }
     throw new Error(json.error ?? `Suppression refusée (${response.status})`)
   }
+}
+
+/**
+ * Tant qu'une pièce attend l'agent du Mac, recharge la liste toutes les 15 s
+ * (lecture soumise à RLS : chacun ne voit que ses pièces) pour que les feux
+ * passent au vert sans recharger la page.
+ */
+export function useLiveDocuments(documents: AgencySaleDocument[], replace: (list: AgencySaleDocument[]) => void) {
+  const waiting = documents.some((doc) => doc.check_status === 'en_attente' || doc.check_status === 'en_cours')
+  useEffect(() => {
+    if (!waiting) return
+    let cancelled = false
+    const tick = async () => {
+      const { data } = await createBrowserSupabase().from('agency_sale_documents').select('*').order('created_at', { ascending: false })
+      if (!cancelled && data) replace(data as AgencySaleDocument[])
+    }
+    const timer = setInterval(() => void tick(), 15_000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [waiting, replace])
 }
 
 export function formatSize(bytes: number): string {

@@ -344,14 +344,14 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
 - **Acheteur.** Chaque vente porte le nom, le prénom et l'adresse de l'acheteur (migration
   `014_acheteur.sql`, adresse en trois champs numéro et rue / code postal / ville depuis `016_adresse_acheteur.sql`), obligatoires à la saisie ; l'agent compare le nom au document et signale
   seulement si l'adresse est identique ou non, sans la recopier.
-- **Dossier de vente (depuis novembre 2026).** Six pièces par vente : bon de réservation,
+- **Dossier de vente.** Six pièces par vente : bon de réservation,
   attestation de vente, informations relatives à la vente, certificat de cession, carte grise
   barrée, garantie (migration `015_dossier_vente.sql`, colonne `kind`). Chaque emplacement accepte un
   PDF, des photos ou la caméra du téléphone ; le navigateur assemble le tout en un seul PDF
   (`pdf-lib`), l'envoie directement au bucket avec un lien signé (`prepare` / `commit` dans
   [`/api/agence/documents`](src/app/api/agence/documents/route.ts)) et le nomme
   `AAAAMMJJ_IMMAT_MARQUE_MODELE_NOM DU DOC.pdf`. Le commercial peut enregistrer sans les pièces,
-  mais sa commission et la marge garantie n'apparaissent que lorsque les six sont déposées. La
+  mais la commission et la marge garantie n'apparaissent (et ne sont comptées) que lorsque les six pièces sont au vert, conformes selon l'agent ou contrôlées par un admin. Les feux se rafraîchissent seuls toutes les 15 s tant que l'agent travaille. La
   vente porte aussi le vendeur (propriétaire, nom et adresse en trois champs, migration `017_adresse_vendeur.sql`) et le net vendeur (prix du véhicule seul).
 - **Contrôles (admins).** Une ligne par véhicule vendu et un feu par pièce : vert = conforme à la
   saisie ou contrôlé, jaune = écart, doute (manuscrit incertain) ou illisible, rouge = pièce

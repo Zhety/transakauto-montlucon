@@ -213,8 +213,8 @@ const DOCUMENT_KIND_FILE: Record<Exclude<DocumentKind, 'autre'>, string> = {
   garantie: 'GARANTIE',
 }
 
-/** Les six pièces sont exigées pour les ventes à partir de ce mois. */
-export const DOCS_REQUIRED_FROM = '2026-11-01'
+/** Les six pièces sont exigées pour toutes les ventes saisies dans l'espace (ouvert en novembre 2026). */
+export const DOCS_REQUIRED_FROM = '2000-01-01'
 
 export function docsRequired(sale: Pick<AgencySale, 'sold_at'>): boolean {
   return sale.sold_at >= DOCS_REQUIRED_FROM
@@ -233,6 +233,16 @@ export function missingKinds(docs: AgencySaleDocument[] | undefined): Exclude<Do
 /** Dossier complet : les six pièces déposées (ou vente antérieure à l'obligation). */
 export function dossierComplete(sale: Pick<AgencySale, 'sold_at'>, docs: AgencySaleDocument[] | undefined): boolean {
   return !docsRequired(sale) || missingKinds(docs).length === 0
+}
+
+/** Pièces au vert : conformes selon l'agent, ou contrôlées par un admin. */
+export function greenKinds(docs: AgencySaleDocument[] | undefined): Exclude<DocumentKind, 'autre'>[] {
+  return REQUIRED_KINDS.filter((kind) => documentLight(documentOfKind(docs, kind)) === 'vert')
+}
+
+/** Dossier validé : les six pièces au vert. La commission ne s'affiche qu'à ce moment-là. */
+export function dossierValidated(sale: Pick<AgencySale, 'sold_at'>, docs: AgencySaleDocument[] | undefined): boolean {
+  return !docsRequired(sale) || greenKinds(docs).length === REQUIRED_KINDS.length
 }
 
 /** Feu d'une pièce : vert = conforme ou contrôlée, jaune = à contrôler, rouge = absente, gris = en attente de l'agent. */

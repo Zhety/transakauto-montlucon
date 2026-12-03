@@ -1,6 +1,6 @@
 'use client'
 
-import { type AgencySale, type AgencySaleDocument, type AgencyUser, buyerName, computeSale, docsRequired, dossierComplete, formatDay, missingKinds, sumSales } from '@/lib/agency'
+import { type AgencySale, type AgencySaleDocument, type AgencyUser, buyerName, computeSale, docsRequired, dossierValidated, formatDay, greenKinds, sumSales } from '@/lib/agency'
 import { DossierDots } from './documents'
 import { CheckChip, IconPaperclip, Money, linkBtn, tdCls, tdRight, thCls, thRight } from './ui'
 
@@ -37,10 +37,10 @@ export function SalesTable({
   if (sales.length === 0) return <p className="mt-3 text-sm text-muted">{emptyText}</p>
   const admin = mode === 'admin'
   const actions = Boolean(onEdit || onRemove)
-  // Pour un commercial, la commission n'est comptée que sur les dossiers complets.
-  const visible = (sale: AgencySale) => admin || dossierComplete(sale, documents.get(sale.id))
+  // La commission du commercial n'apparaît (et n'est comptée) que sur les dossiers validés : six pièces au vert.
+  const visible = (sale: AgencySale) => dossierValidated(sale, documents.get(sale.id))
   const totals = sumSales(sales)
-  const visibleTotals = admin ? totals : sumSales(sales.filter(visible))
+  const visibleTotals = sumSales(sales.filter(visible))
   const hidden = sales.length - sales.filter(visible).length
 
   return (
@@ -68,7 +68,7 @@ export function SalesTable({
             const lead = leadDocument(docs)
             const seller = users?.get(sale.seller_id)
             const complete = visible(sale)
-            const missing = missingKinds(docs).length
+            const green = greenKinds(docs).length
             return (
               <tr key={sale.id} className="border-b border-line/70 last:border-0">
                 <td className={`${tdCls} whitespace-nowrap`}>{formatDay(sale.sold_at)}</td>
@@ -85,9 +85,11 @@ export function SalesTable({
                     <>
                       <span className="block truncate text-xs text-graphite" title={[sale.vendor_name, sale.vendor_address].filter(Boolean).join(' · ')}>
                         <span className="text-muted">V.</span> {sale.vendor_name ?? '—'}
+                        {sale.vendor_address && <span className="text-muted"> · {sale.vendor_address}</span>}
                       </span>
-                      <span className="block truncate font-medium" title={[buyerName(sale), sale.buyer_address].filter(Boolean).join(' · ')}>
-                        <span className="text-xs font-normal text-muted">A.</span> {buyerName(sale) ?? '—'}
+                      <span className="block truncate text-xs" title={[buyerName(sale), sale.buyer_address].filter(Boolean).join(' · ')}>
+                        <span className="text-muted">A.</span> <span className="font-medium">{buyerName(sale) ?? '—'}</span>
+                        {sale.buyer_address && <span className="text-muted"> · {sale.buyer_address}</span>}
                       </span>
                     </>
                   ) : (
@@ -125,8 +127,8 @@ export function SalesTable({
                   {complete ? (
                     <Money value={figures.agentCommission} strong={!admin} />
                   ) : (
-                    <span className="whitespace-nowrap text-xs font-normal text-muted" title="La commission apparaît quand les six pièces du dossier sont déposées">
-                      {6 - missing}/6 pièces
+                    <span className="whitespace-nowrap text-xs font-normal text-muted" title="La commission apparaît quand les six pièces du dossier sont au vert">
+                      {green}/6 au vert
                     </span>
                   )}
                 </td>
@@ -157,7 +159,7 @@ export function SalesTable({
           <tr className="border-t border-line font-semibold">
             <td className={tdCls} colSpan={admin ? 5 : 4}>
               Total · {sales.length} vente{sales.length > 1 ? 's' : ''}
-              {hidden > 0 && <span className="ml-2 text-xs font-normal text-muted">commission hors {hidden} dossier{hidden > 1 ? 's' : ''} incomplet{hidden > 1 ? 's' : ''}</span>}
+              {hidden > 0 && <span className="ml-2 text-xs font-normal text-muted">commission hors {hidden} dossier{hidden > 1 ? 's' : ''} non validé{hidden > 1 ? 's' : ''}</span>}
             </td>
             <td className={tdRight}>
               <Money value={totals.totalTtc} />

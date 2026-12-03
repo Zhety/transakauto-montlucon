@@ -9,6 +9,7 @@ import {
   type AgencyUser,
   agencyUserName,
   currentMonthKey,
+  dossierValidated,
   formatEuros,
   monthCosts,
   monthKey,
@@ -58,6 +59,10 @@ export function AdminDashboard({
   const byMonth = useCallback((key: string) => sales.filter((sale) => monthKey(sale.sold_at) === key).sort((a, b) => b.sold_at.localeCompare(a.sold_at)), [sales])
   const monthSales = useMemo(() => byMonth(month), [byMonth, month])
   const totals = useMemo(() => sumSales(monthSales), [monthSales])
+  // Commissions des agents : seulement les dossiers validés (six pièces au vert).
+  const validated = useCallback((sale: AgencySale) => dossierValidated(sale, docs.bySale.get(sale.id)), [docs.bySale])
+  const validatedCommission = useMemo(() => sumSales(monthSales.filter(validated)).agentCommission, [monthSales, validated])
+  const notValidated = monthSales.filter((sale) => !validated(sale)).length
   const charges = useMemo(() => monthCosts(costs, month), [costs, month])
   const chargesTotal = charges.reduce((sum, cost) => sum + Number(cost.amount_ht), 0)
   const royalty = royaltyHt(totals.totalTtc)
@@ -151,7 +156,7 @@ export function AdminDashboard({
         <Kpi label="Ventes" value={String(totals.count)} hint={monthLabel(month)} />
         <Kpi label="Total TTC" value={formatEuros(totals.totalTtc)} hint="mise à la route + intermédiation" />
         <Kpi label="CA HT" value={formatEuros(totals.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
-        <Kpi label="Commissions agents" value={formatEuros(totals.agentCommission)} />
+        <Kpi label="Commissions agents" value={formatEuros(validatedCommission)} hint={notValidated > 0 ? `${notValidated} dossier${notValidated > 1 ? 's' : ''} à valider` : 'dossiers validés'} />
         <Kpi label="Net agence" value={formatEuros(totals.agencyNet)} hint="commission agence − nettoyage" tone="accent" />
         <Kpi label="Charges + redevance" value={formatEuros(threshold)} hint={`${formatEuros(chargesTotal)} de charges + ${formatEuros(royalty)} de redevance`} />
         <Kpi label="Résultat HT" value={formatEuros(result)} tone={profitable ? 'good' : 'bad'} hint={profitable ? 'Rentable' : 'Sous le seuil'} />

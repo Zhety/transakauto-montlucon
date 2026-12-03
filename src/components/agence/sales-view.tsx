@@ -6,7 +6,7 @@ import {
   type AgencySaleDocument,
   type AgencyUser,
   currentMonthKey,
-  dossierComplete,
+  dossierValidated,
   formatEuros,
   monthKey,
   monthLabel,
@@ -14,7 +14,7 @@ import {
   sumSales,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
-import { DocumentPreview } from './documents'
+import { DocumentPreview, useLiveDocuments } from './documents'
 import { MonthHistory } from './month-history'
 import { SaleForm } from './sale-form'
 import { SalesTable } from './sales-table'
@@ -46,6 +46,11 @@ export function useDocuments(initial: AgencySaleDocument[]) {
   const add = useCallback((doc: AgencySaleDocument) => setDocuments((list) => [doc, ...list.filter((item) => item.id !== doc.id)]), [])
   const remove = useCallback((doc: AgencySaleDocument) => setDocuments((list) => list.filter((item) => item.id !== doc.id)), [])
   const dropSale = useCallback((saleId: string) => setDocuments((list) => list.filter((item) => item.sale_id !== saleId)), [])
+  const replace = useCallback((list: AgencySaleDocument[]) => {
+    setDocuments(list)
+    setPreview((current) => (current ? list.find((item) => item.id === current.id) ?? current : current))
+  }, [])
+  useLiveDocuments(documents, replace)
   return { documents, bySale, add, remove, dropSale, preview, setPreview }
 }
 
@@ -62,8 +67,8 @@ export function SalesView({ initialSales, initialDocuments, user }: { initialSal
   const byMonth = useCallback((key: string) => sales.filter((sale) => monthKey(sale.sold_at) === key).sort((a, b) => b.sold_at.localeCompare(a.sold_at)), [sales])
   const monthSales = useMemo(() => byMonth(month), [byMonth, month])
   const totals = useMemo(() => sumSales(monthSales), [monthSales])
-  // La commission n'est affichée que sur les dossiers complets (six pièces).
-  const complete = useCallback((sale: AgencySale) => dossierComplete(sale, docs.bySale.get(sale.id)), [docs.bySale])
+  // La commission n'est affichée que sur les dossiers validés (six pièces au vert).
+  const complete = useCallback((sale: AgencySale) => dossierValidated(sale, docs.bySale.get(sale.id)), [docs.bySale])
   const incomplete = monthSales.filter((sale) => !complete(sale)).length
   const commission = useMemo(() => sumSales(monthSales.filter(complete)).agentCommission, [monthSales, complete])
 
@@ -83,7 +88,7 @@ export function SalesView({ initialSales, initialDocuments, user }: { initialSal
             <Money key="ht" value={row.revenueHt} />,
             <span key="com">
               <Money value={row.commission} strong />
-              {row.pending > 0 && <span className="ml-1 text-xs font-normal text-muted">({row.pending} à compléter)</span>}
+              {row.pending > 0 && <span className="ml-1 text-xs font-normal text-muted">({row.pending} à valider)</span>}
             </span>,
           ],
         })),
@@ -137,7 +142,7 @@ export function SalesView({ initialSales, initialDocuments, user }: { initialSal
           label="Ma commission"
           value={formatEuros(commission)}
           tone="accent"
-          hint={incomplete > 0 ? `${incomplete} vente${incomplete > 1 ? 's' : ''} en attente de pièces` : 'dossiers complets'}
+          hint={incomplete > 0 ? `${incomplete} vente${incomplete > 1 ? 's' : ''} en attente de validation des pièces` : 'dossiers validés'}
         />
       </div>
 

@@ -17,7 +17,7 @@ import {
   needsReview,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
-import { DocumentPreview, DocumentSlot, LightDot, deleteDocument, uploadDocument } from './documents'
+import { DocumentPreview, DocumentSlot, LightDot, deleteDocument, uploadDocument, useLiveDocuments } from './documents'
 import { ErrorBanner, Modal, cardCls, describeError, ghostBtn, linkBtn, primaryBtn, tdCls, thCls } from './ui'
 
 /**
@@ -47,6 +47,11 @@ export function AlertsView({
   const [busy, setBusy] = useState(false)
   const [filter, setFilter] = useState<'a_controler' | 'tous'>('a_controler')
   const replacePicker = useRef<HTMLInputElement>(null)
+  const replaceAll = useCallback((list: AgencySaleDocument[]) => {
+    setDocuments(list)
+    setPreview((current) => (current ? list.find((item) => item.id === current.id) ?? current : current))
+  }, [])
+  useLiveDocuments(documents, replaceAll)
 
   const userById = useMemo(() => new Map(users.map((item) => [item.id, item])), [users])
   const saleById = useMemo(() => new Map(sales.map((sale) => [sale.id, sale])), [sales])
