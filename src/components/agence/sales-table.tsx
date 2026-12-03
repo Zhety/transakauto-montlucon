@@ -1,6 +1,6 @@
 'use client'
 
-import { type AgencySale, type AgencySaleDocument, type AgencyUser, computeSale, formatDay, sumSales } from '@/lib/agency'
+import { type AgencySale, type AgencySaleDocument, type AgencyUser, buyerName, computeSale, formatDay, sumSales } from '@/lib/agency'
 import { CheckChip, IconPaperclip, Money, linkBtn, tdCls, tdRight, thCls, thRight } from './ui'
 
 /** La pièce la plus parlante d'une vente : un écart avant un conforme, le plus récent sinon. */
@@ -46,6 +46,7 @@ export function SalesTable({
             <th className={thCls}>Date</th>
             {admin && <th className={thCls}>Commercial</th>}
             <th className={thCls}>Véhicule</th>
+            <th className={thCls}>Acheteur</th>
             <th className={thCls}>Pièce</th>
             <th className={thRight}>Total TTC</th>
             <th className={thRight}>CA HT</th>
@@ -71,6 +72,16 @@ export function SalesTable({
                     {sale.plate ?? ''}
                     {sale.comment ? `${sale.plate ? ' · ' : ''}${sale.comment}` : ''}
                   </span>
+                </td>
+                <td className={`${tdCls} max-w-56`}>
+                  {buyerName(sale) ? (
+                    <>
+                      <span className="font-medium">{buyerName(sale)}</span>
+                      {sale.buyer_address && <span className="block truncate text-xs text-muted" title={sale.buyer_address}>{sale.buyer_address}</span>}
+                    </>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
                 </td>
                 <td className={`${tdCls} whitespace-nowrap`}>
                   {lead ? (

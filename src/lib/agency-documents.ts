@@ -45,6 +45,11 @@ export function saleSnapshot(sale: AgencySale, seller: Pick<AgencyUser, 'first_n
     extensionGarantie: Number(sale.warranty_extension),
     totalTtc: Number(sale.road_fees_ttc) + Number(sale.intermediation_ttc),
     commentaire: sale.comment,
+    acheteur: {
+      nom: sale.buyer_last_name,
+      prenom: sale.buyer_first_name,
+      adresse: sale.buyer_address,
+    },
   }
 }
 

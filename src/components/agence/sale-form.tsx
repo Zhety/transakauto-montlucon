@@ -26,6 +26,9 @@ type Draft = {
   cleaning_cost: string
   cash_sentinel_cost: string
   comment: string
+  buyer_last_name: string
+  buyer_first_name: string
+  buyer_address: string
 }
 
 function emptyDraft(sellerId: string): Draft {
@@ -41,6 +44,9 @@ function emptyDraft(sellerId: string): Draft {
     cleaning_cost: '',
     cash_sentinel_cost: String(DEFAULT_CASH_SENTINEL),
     comment: '',
+    buyer_last_name: '',
+    buyer_first_name: '',
+    buyer_address: '',
   }
 }
 
@@ -58,6 +64,9 @@ function fromSale(sale: AgencySale): Draft {
     cleaning_cost: s(sale.cleaning_cost),
     cash_sentinel_cost: String(sale.cash_sentinel_cost),
     comment: sale.comment ?? '',
+    buyer_last_name: sale.buyer_last_name ?? '',
+    buyer_first_name: sale.buyer_first_name ?? '',
+    buyer_address: sale.buyer_address ?? '',
   }
 }
 
@@ -146,6 +155,9 @@ export function SaleForm({
       cleaning_cost: amount(draft.cleaning_cost),
       cash_sentinel_cost: amount(draft.cash_sentinel_cost),
       comment: draft.comment.trim() || null,
+      buyer_last_name: draft.buyer_last_name.trim() || null,
+      buyer_first_name: draft.buyer_first_name.trim() || null,
+      buyer_address: draft.buyer_address.trim().replace(/\s*\n\s*/g, ', ') || null,
     }),
     [draft],
   )
@@ -161,6 +173,13 @@ export function SaleForm({
     }
     if (!payload.sold_at) {
       setError('Indiquez la date de la vente.')
+      return
+    }
+    // Acheteur obligatoire ; les ventes saisies avant l'ajout du champ restent
+    // modifiables sans lui.
+    const buyerWasKnown = Boolean(initial && (initial.buyer_last_name || initial.buyer_first_name || initial.buyer_address))
+    if ((!initial || buyerWasKnown) && (!payload.buyer_last_name || !payload.buyer_first_name || !payload.buyer_address)) {
+      setError("Indiquez le nom, le prénom et l'adresse de l'acheteur.")
       return
     }
     setSaving(true)
@@ -250,6 +269,37 @@ export function SaleForm({
         </div>
       </div>
 
+      <fieldset className="mt-6">
+        <legend className="text-sm font-semibold">Acheteur</legend>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className={labelCls} htmlFor="buyer_last_name">
+              Nom
+            </label>
+            <input id="buyer_last_name" autoComplete="off" className={fieldCls} value={draft.buyer_last_name} onChange={set('buyer_last_name')} />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="buyer_first_name">
+              Prénom
+            </label>
+            <input id="buyer_first_name" autoComplete="off" className={fieldCls} value={draft.buyer_first_name} onChange={set('buyer_first_name')} />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={labelCls} htmlFor="buyer_address">
+              Adresse
+            </label>
+            <input
+              id="buyer_address"
+              autoComplete="off"
+              placeholder="12 rue de la République, 03100 Montluçon"
+              className={fieldCls}
+              value={draft.buyer_address}
+              onChange={set('buyer_address')}
+            />
+          </div>
+        </div>
+      </fieldset>
+
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <fieldset>
           <legend className="text-sm font-semibold">Facturé au client (TTC)</legend>
@@ -289,7 +339,7 @@ export function SaleForm({
         <label className={labelCls} htmlFor="comment">
           Commentaire <span className="font-normal text-muted">(facultatif)</span>
         </label>
-        <input id="comment" className={fieldCls} value={draft.comment} onChange={set('comment')} placeholder="Client, particularité…" />
+        <input id="comment" className={fieldCls} value={draft.comment} onChange={set('comment')} placeholder="Particularité, reprise…" />
       </div>
 
       <div className="mt-5">

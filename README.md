@@ -341,6 +341,9 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
 - **Interface** : menu latéral fixe (Ventes, Alertes, Charges, Équipe selon le rôle), saisie et
   modification d'une vente dans une fenêtre, sélecteur de mois avec calendrier, historique mois
   par mois dont chaque ligne se déplie sur le tableau des ventes du mois.
+- **Acheteur.** Chaque vente porte le nom, le prénom et l'adresse de l'acheteur (migration
+  `014_acheteur.sql`), obligatoires à la saisie ; l'agent factures compare le nom au document et
+  signale seulement si l'adresse est identique ou non, sans la recopier.
 - **Justificatifs et agent factures.** Dans la fenêtre de vente, le commercial glisse la facture
   ou le bon de commande (PDF, 20 Mo max). Le fichier va dans le bucket privé `agency-docs` via
   [`/api/agence/documents`](src/app/api/agence/documents/route.ts) (dépôt, aperçu par lien

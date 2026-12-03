@@ -88,8 +88,18 @@ export interface AgencySale {
   cleaning_cost: number
   cash_sentinel_cost: number
   comment: string | null
+  /** Acheteur du véhicule. */
+  buyer_last_name: string | null
+  buyer_first_name: string | null
+  buyer_address: string | null
   created_at: string
   updated_at: string
+}
+
+/** « Prénom NOM » de l'acheteur, ou null si rien n'est renseigné. */
+export function buyerName(sale: Pick<AgencySale, 'buyer_first_name' | 'buyer_last_name'>): string | null {
+  const name = [sale.buyer_first_name?.trim(), sale.buyer_last_name?.trim().toUpperCase()].filter(Boolean).join(' ')
+  return name || null
 }
 
 /** Vérification d'un justificatif par l'agent « factures » du Mac. */
