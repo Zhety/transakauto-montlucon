@@ -1,14 +1,16 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   type AgencyCost,
   type AgencySale,
+  type AgencySaleDocument,
   type AgencyUser,
   agencyUserName,
   agentShare,
   computeSale,
   currentMonthKey,
+  dossierValidated,
   formatEuros,
   monthCosts,
   monthKey,
@@ -16,7 +18,7 @@ import {
   royaltyHt,
   sumSales,
 } from '@/lib/agency'
-import { monthOptions } from './sales-view'
+import { groupDocuments, monthOptions } from './sales-view'
 import { Kpi, Money, MonthPicker, cardCls, tdCls, tdRight, thCls, thRight } from './ui'
 
 const pct = (value: number) => `${Math.round(value * 100)} %`
@@ -40,18 +42,42 @@ function stats(list: AgencySale[]) {
 }
 
 /**
- * Onglet « Statistiques » des administrateurs : on choisit un mois et on voit
- * tout d'un coup, sans dépliage : CA, moyennes par vente, garanties, par
- * commercial, puis la même chose mois par mois.
+ * Onglet « Statistiques » (admins) / « Finances » (commerciaux) : on choisit
+ * un mois et on voit tout d'un coup, sans dépliage : CA, moyennes par vente,
+ * garanties, par commercial pour l'admin, puis la même chose mois par mois.
+ * Un commercial voit ses propres ventes et sa commission sur les dossiers validés.
  */
-export function StatsView({ sales, users, costs }: { sales: AgencySale[]; users: AgencyUser[]; costs: AgencyCost[] }) {
+export function StatsView({
+  user,
+  sales,
+  users,
+  costs,
+  documents,
+}: {
+  user: AgencyUser
+  sales: AgencySale[]
+  users: AgencyUser[]
+  costs: AgencyCost[]
+  documents: AgencySaleDocument[]
+}) {
+  const admin = user.role === 'admin'
   const [month, setMonth] = useState(currentMonthKey)
   const options = useMemo(() => monthOptions(sales), [sales])
   const marked = useMemo(() => new Set(sales.map((sale) => monthKey(sale.sold_at))), [sales])
   const byId = useMemo(() => new Map(users.map((item) => [item.id, item])), [users])
+  const bySale = useMemo(() => groupDocuments(documents), [documents])
+  // Commercial : sa part (moitié si scindée), seulement sur les dossiers validés.
+  const myCommission = useCallback(
+    (list: AgencySale[]) => {
+      const validated = list.filter((sale) => dossierValidated(sale, bySale.get(sale.id)))
+      return { amount: validated.reduce((sum, sale) => sum + agentShare(sale, computeSale(sale)), 0), pending: list.length - validated.length }
+    },
+    [bySale],
+  )
 
   const monthSales = useMemo(() => sales.filter((sale) => monthKey(sale.sold_at) === month), [sales, month])
   const s = useMemo(() => stats(monthSales), [monthSales])
+  const mine = useMemo(() => myCommission(monthSales), [monthSales, myCommission])
   const chargesTotal = monthCosts(costs, month).reduce((sum, cost) => sum + Number(cost.amount_ht), 0)
   const royalty = royaltyHt(s.totalTtc)
   const result = s.agencyNet - chargesTotal - royalty
@@ -81,31 +107,41 @@ export function StatsView({ sales, users, costs }: { sales: AgencySale[]; users:
           const row = stats(sales.filter((sale) => monthKey(sale.sold_at) === key))
           const chargesHt = monthCosts(costs, key).reduce((sum, cost) => sum + Number(cost.amount_ht), 0)
           const royaltyMonth = royaltyHt(row.totalTtc)
-          return { key, ...row, chargesHt, royaltyMonth, result: row.agencyNet - chargesHt - royaltyMonth }
+          const own = myCommission(sales.filter((sale) => monthKey(sale.sold_at) === key))
+          return { key, ...row, chargesHt, royaltyMonth, result: row.agencyNet - chargesHt - royaltyMonth, mine: own.amount, pending: own.pending }
         })
         .filter((row) => row.count > 0 || row.chargesHt > 0),
-    [options, sales, costs],
+    [options, sales, costs, myCommission],
   )
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Statistiques</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{admin ? 'Statistiques' : 'Mes finances'}</h1>
           <p className="text-sm text-muted">{monthLabel(month)} · {s.count} vente{s.count > 1 ? 's' : ''}</p>
         </div>
         <MonthPicker value={month} options={options} marked={marked} onChange={setMonth} />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-        <Kpi label="Ventes" value={String(s.count)} hint={monthLabel(month)} />
-        <Kpi label="CA TTC" value={formatEuros(s.totalTtc)} hint="mise à la route + intermédiation" />
-        <Kpi label="CA HT" value={formatEuros(s.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
-        <Kpi label="Commissions agents" value={formatEuros(s.agentCommission)} />
-        <Kpi label="Net agence" value={formatEuros(s.agencyNet)} tone="accent" />
-        <Kpi label="Charges + redevance" value={formatEuros(chargesTotal + royalty)} hint={`${formatEuros(chargesTotal)} + ${formatEuros(royalty)}`} />
-        <Kpi label="Résultat HT" value={formatEuros(result)} tone={result >= 0 ? 'good' : 'bad'} hint={result >= 0 ? 'Rentable' : 'Sous le seuil'} />
-      </div>
+      {admin ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+          <Kpi label="Ventes" value={String(s.count)} hint={monthLabel(month)} />
+          <Kpi label="CA TTC" value={formatEuros(s.totalTtc)} hint="mise à la route + intermédiation" />
+          <Kpi label="CA HT" value={formatEuros(s.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
+          <Kpi label="Commissions agents" value={formatEuros(s.agentCommission)} />
+          <Kpi label="Net agence" value={formatEuros(s.agencyNet)} tone="accent" />
+          <Kpi label="Charges + redevance" value={formatEuros(chargesTotal + royalty)} hint={`${formatEuros(chargesTotal)} + ${formatEuros(royalty)}`} />
+          <Kpi label="Résultat HT" value={formatEuros(result)} tone={result >= 0 ? 'good' : 'bad'} hint={result >= 0 ? 'Rentable' : 'Sous le seuil'} />
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Kpi label="Ventes" value={String(s.count)} hint={monthLabel(month)} />
+          <Kpi label="CA TTC" value={formatEuros(s.totalTtc)} hint="mise à la route + intermédiation" />
+          <Kpi label="CA HT" value={formatEuros(s.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
+          <Kpi label="Ma commission" value={formatEuros(mine.amount)} tone="accent" hint={mine.pending > 0 ? `${mine.pending} vente${mine.pending > 1 ? 's' : ''} en attente de validation des pièces` : 'dossiers validés'} />
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         <Kpi label="Inter. HT moyenne" value={formatEuros(s.interHtAvg)} hint="par vente" />
@@ -117,6 +153,7 @@ export function StatsView({ sales, users, costs }: { sales: AgencySale[]; users:
         <Kpi label="Marge garantie" value={formatEuros(s.warrantyMargin)} hint={s.tca > 0 ? `TCA ${formatEuros(s.tca)}` : undefined} />
       </div>
 
+      {admin && (
       <section className={cardCls}>
         <h2 className="text-lg font-semibold tracking-tight">Par commercial</h2>
         {perSeller.length === 0 ? (
@@ -175,11 +212,12 @@ export function StatsView({ sales, users, costs }: { sales: AgencySale[]; users:
           </div>
         )}
       </section>
+      )}
 
       <section className={cardCls}>
         <h2 className="text-lg font-semibold tracking-tight">Mois par mois</h2>
         <div className="-mx-5 mt-2 overflow-x-auto px-5">
-          <table className="w-full min-w-[1100px] text-[13px]">
+          <table className={`w-full text-[13px] ${admin ? 'min-w-[1100px]' : 'min-w-[800px]'}`}>
             <thead>
               <tr className="border-b border-line">
                 <th className={thCls}>Mois</th>
@@ -190,11 +228,17 @@ export function StatsView({ sales, users, costs }: { sales: AgencySale[]; users:
                 <th className={thRight}>MAR HT moy.</th>
                 <th className={thRight}>Garanties</th>
                 <th className={thRight}>Ratio</th>
-                <th className={thRight}>Commissions</th>
-                <th className={thRight}>Net agence</th>
-                <th className={thRight}>Charges HT</th>
-                <th className={thRight}>Redevance</th>
-                <th className={thRight}>Résultat HT</th>
+                {admin ? (
+                  <>
+                    <th className={thRight}>Commissions</th>
+                    <th className={thRight}>Net agence</th>
+                    <th className={thRight}>Charges HT</th>
+                    <th className={thRight}>Redevance</th>
+                    <th className={thRight}>Résultat HT</th>
+                  </>
+                ) : (
+                  <th className={thRight}>Ma commission</th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -208,11 +252,20 @@ export function StatsView({ sales, users, costs }: { sales: AgencySale[]; users:
                   <td className={tdRight}><Money value={row.roadHtAvg} /></td>
                   <td className={tdRight}>{row.warranties}</td>
                   <td className={tdRight}>{pct(row.warrantyRatio)}</td>
-                  <td className={tdRight}><Money value={row.agentCommission} /></td>
-                  <td className={tdRight}><Money value={row.agencyNet} /></td>
-                  <td className={tdRight}><Money value={row.chargesHt} /></td>
-                  <td className={tdRight}><Money value={row.royaltyMonth} /></td>
-                  <td className={`${tdRight} font-semibold ${row.result >= 0 ? 'text-emerald-700' : 'text-red-700'}`}><Money value={row.result} /></td>
+                  {admin ? (
+                    <>
+                      <td className={tdRight}><Money value={row.agentCommission} /></td>
+                      <td className={tdRight}><Money value={row.agencyNet} /></td>
+                      <td className={tdRight}><Money value={row.chargesHt} /></td>
+                      <td className={tdRight}><Money value={row.royaltyMonth} /></td>
+                      <td className={`${tdRight} font-semibold ${row.result >= 0 ? 'text-emerald-700' : 'text-red-700'}`}><Money value={row.result} /></td>
+                    </>
+                  ) : (
+                    <td className={`${tdRight} font-semibold text-accent-ink`}>
+                      <Money value={row.mine} />
+                      {row.pending > 0 && <span className="ml-1 text-xs font-normal text-muted">({row.pending} à valider)</span>}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

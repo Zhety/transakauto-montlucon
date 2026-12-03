@@ -8,7 +8,7 @@ import { type AgencyPage, agencyHref } from '@/lib/agency-path'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { CloseButton, IconX } from './ui'
 
-type NavItem = { page: AgencyPage; label: string; admin?: boolean; icon: React.ReactNode }
+type NavItem = { page: AgencyPage; label: string; admin?: boolean; commercial?: boolean; icon: React.ReactNode }
 
 const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
@@ -19,6 +19,16 @@ const NAV: NavItem[] = [
     icon: (
       <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
         <path d="M3 16h14M5 13V9m4 4V5m4 8v-3m4 3V7" />
+      </svg>
+    ),
+  },
+  {
+    page: 'stats',
+    label: 'Finances',
+    commercial: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <circle cx="10" cy="10" r="7" /><path d="M10 3v7h7M10 10l-5 5" />
       </svg>
     ),
   },
@@ -93,7 +103,7 @@ export function AgencyShell({
     router.refresh()
   }
 
-  const items = NAV.filter((item) => !item.admin || user.role === 'admin')
+  const items = NAV.filter((item) => (!item.admin || user.role === 'admin') && (!item.commercial || user.role !== 'admin'))
   const isActive = (item: NavItem) => {
     const href = agencyHref(base, item.page)
     return pathname === href || (item.page !== '' && pathname.startsWith(`${href}/`))
