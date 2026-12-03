@@ -23,6 +23,16 @@ const NAV: NavItem[] = [
     ),
   },
   {
+    page: 'stats',
+    label: 'Statistiques',
+    admin: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <circle cx="10" cy="10" r="7" /><path d="M10 3v7h7M10 10l-5 5" />
+      </svg>
+    ),
+  },
+  {
     page: 'alertes',
     label: 'Contrôles',
     admin: true,
@@ -168,7 +178,7 @@ export function AgencyShell({
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-6xl px-5 py-6 lg:px-8 lg:py-8">{children}</main>
+      <main className="w-full px-4 py-5 lg:px-6 lg:py-6">{children}</main>
     </div>
   )
 }

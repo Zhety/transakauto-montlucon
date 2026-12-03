@@ -51,7 +51,7 @@ export function SalesTable({
 
   return (
     <div className="-mx-5 mt-3 overflow-x-auto px-5">
-      <table className={`w-full text-sm ${admin ? 'min-w-[960px]' : 'min-w-[760px]'}`}>
+      <table className={`w-full text-[13px] ${admin ? 'min-w-[1100px]' : 'min-w-[760px]'}`}>
         <thead>
           <tr className="border-b border-line">
             <th className={thCls}>Date</th>
@@ -82,9 +82,9 @@ export function SalesTable({
               <tr key={sale.id} className="border-b border-line/70 last:border-0">
                 <td className={`${tdCls} whitespace-nowrap`}>{formatDay(sale.sold_at)}</td>
                 {admin && <td className={`${tdCls} whitespace-nowrap`}>{seller ? seller.first_name : '—'}</td>}
-                <td className={tdCls}>
-                  <span className="font-medium">{sale.vehicle}</span>
-                  <span className="block text-xs text-muted">
+                <td className={`${tdCls} max-w-64`}>
+                  <span className="block truncate font-medium" title={sale.vehicle}>{sale.vehicle}</span>
+                  <span className="block truncate text-xs text-muted" title={sale.comment ?? undefined}>
                     {sale.plate ?? ''}
                     {sale.comment ? `${sale.plate ? ' · ' : ''}${sale.comment}` : ''}
                   </span>

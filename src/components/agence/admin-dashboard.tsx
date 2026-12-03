@@ -22,7 +22,6 @@ import {
 import { agencyHref } from '@/lib/agency-path'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { DocumentPreview } from './documents'
-import { MonthHistory } from './month-history'
 import { SaleForm } from './sale-form'
 import { SalesTable } from './sales-table'
 import { monthOptions, useDocuments } from './sales-view'
@@ -93,34 +92,6 @@ export function AdminDashboard({
       .map(([sellerId, list]) => ({ sellerId, name: byId.get(sellerId) ? agencyUserName(byId.get(sellerId)!) : 'Compte retiré', ...sumSales(list), agentCommission: shares.get(sellerId) ?? 0 }))
       .sort((a, b) => b.revenueHt - a.revenueHt)
   }, [monthSales, byId])
-
-  const history = useMemo(
-    () =>
-      options
-        .map((key) => {
-          const sums = sumSales(byMonth(key))
-          const chargesHt = monthCosts(costs, key).reduce((sum, cost) => sum + Number(cost.amount_ht), 0)
-          const royaltyMonth = royaltyHt(sums.totalTtc)
-          const monthResult = sums.agencyNet - chargesHt - royaltyMonth
-          return { key, count: sums.count, chargesHt, sums, royaltyMonth, monthResult }
-        })
-        .filter((row) => row.count > 0 || row.chargesHt > 0)
-        .map((row) => ({
-          key: row.key,
-          tone: (row.monthResult >= 0 ? 'good' : 'bad') as 'good' | 'bad',
-          cells: [
-            row.count,
-            <Money key="ttc" value={row.sums.totalTtc} />,
-            <Money key="ht" value={row.sums.revenueHt} />,
-            <Money key="agents" value={row.sums.agentCommission} />,
-            <Money key="net" value={row.sums.agencyNet} />,
-            <Money key="charges" value={row.chargesHt} />,
-            <Money key="redevance" value={row.royaltyMonth} />,
-            <Money key="result" value={row.monthResult} strong />,
-          ],
-        })),
-    [options, byMonth, costs],
-  )
 
   function upsert(sale: AgencySale) {
     setSales((list) => (list.some((item) => item.id === sale.id) ? list.map((item) => (item.id === sale.id ? sale : item)) : [sale, ...list]))
@@ -270,16 +241,13 @@ export function AdminDashboard({
         <SalesTable sales={monthSales} mode="admin" users={byId} documents={docs.bySale} onEdit={(sale) => setModal(sale)} onRemove={(sale) => void remove(sale)} onPreview={docs.setPreview} />
       </section>
 
-      <MonthHistory
-        title="Mois par mois"
-        columns={['Ventes', 'Total TTC', 'CA HT', 'Commissions agents', 'Net agence', 'Charges HT', 'Redevance HT', 'Résultat HT']}
-        rows={history}
-        renderDetails={(key) => <SalesTable sales={byMonth(key)} mode="admin" users={byId} documents={docs.bySale} onEdit={(sale) => setModal(sale)} onPreview={docs.setPreview} />}
-        onSelectMonth={(key) => {
-          setMonth(key)
-          window.scrollTo({ top: 0, behavior: 'smooth' })
-        }}
-      />
+      <p className="text-sm text-muted">
+        Les statistiques mois par mois (CA, moyennes, garanties, par commercial) sont dans l&apos;onglet{' '}
+        <Link href={agencyHref(base, 'stats')} className="font-medium text-ink underline-offset-2 hover:underline">
+          Statistiques
+        </Link>
+        .
+      </p>
 
       {modal !== 'closed' && (
         <Modal title={editing ? 'Modifier la vente' : 'Ajouter une vente'} subtitle={editing ? `${byId.get(editing.seller_id)?.first_name ?? ''} · ${editing.vehicle}` : 'Part agence et commission calculées au fil de la saisie.'} onClose={closeModal}>

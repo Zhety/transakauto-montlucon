@@ -289,9 +289,9 @@ export function CheckChip({ status, reviewed = false, full = false }: { status: 
   )
 }
 
-export const thCls = 'px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-muted'
+export const thCls = 'whitespace-nowrap px-2.5 py-1.5 text-left text-[11px] font-medium uppercase tracking-wide text-muted'
 export const thRight = `${thCls} text-right`
-export const tdCls = 'px-3 py-2.5 align-middle'
+export const tdCls = 'px-2.5 py-1.5 align-middle leading-tight'
 export const tdRight = `${tdCls} text-right`
 
 /** Explique une erreur Supabase/PostgREST en français. */
