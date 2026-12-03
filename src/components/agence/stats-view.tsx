@@ -33,6 +33,9 @@ function stats(list: AgencySale[]) {
   const warrantyTotal = withWarranty.reduce((sum, sale) => sum + Number(sale.warranty_extension), 0)
   return {
     ...sums,
+    /** Intermédiation HT + mise à la route HT, en tout et par vente. */
+    interRoadHt: sums.intermediationHt + sums.roadFeesHt,
+    interRoadAvg: avg(sums.intermediationHt + sums.roadFeesHt, sums.count),
     interHtAvg: avg(sums.intermediationHt, sums.count),
     roadHtAvg: avg(sums.roadFeesHt, sums.count),
     basketTtcAvg: avg(sums.totalTtc, sums.count),
@@ -147,8 +150,8 @@ export function StatsView({
       )}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-        <Kpi label="Inter. HT moyenne" value={formatEuros(s.interHtAvg)} hint="par vente" />
-        <Kpi label="Mise à la route HT moy." value={formatEuros(s.roadHtAvg)} hint="par vente" />
+        <Kpi label="Inter. + MAR HT" value={formatEuros(s.interRoadHt)} hint={`${formatEuros(s.intermediationHt)} inter. + ${formatEuros(s.roadFeesHt)} MAR`} />
+        <Kpi label="Inter. + MAR HT moy." value={formatEuros(s.interRoadAvg)} hint={`par vente · inter. ${formatEuros(s.interHtAvg)} + MAR ${formatEuros(s.roadHtAvg)}`} />
         <Kpi label="Panier TTC moyen" value={formatEuros(s.basketTtcAvg)} hint="par vente" />
         <Kpi label="Garanties vendues" value={String(s.warranties)} hint={`sur ${s.count} vente${s.count > 1 ? 's' : ''}`} />
         <Kpi label="Ratio garantie" value={pct(s.warrantyRatio)} tone={s.warrantyRatio >= 0.5 ? 'good' : 'default'} />
@@ -156,12 +159,10 @@ export function StatsView({
         <Kpi label="Marge garantie" value={formatEuros(s.warrantyMargin)} hint={s.tca > 0 ? `TCA ${formatEuros(s.tca)}` : undefined} />
       </div>
 
-      {!admin && (
-        <section className={cardCls}>
-          <h2 className="text-lg font-semibold tracking-tight">Véhicules vendus en {monthLabel(month).toLowerCase()}</h2>
-          <SalesTable sales={monthSales} mode="commercial" users={byId} userId={user.id} documents={bySale} onPreview={docs.setPreview} emptyText="Aucune vente ce mois-là." />
-        </section>
-      )}
+      <section className={cardCls}>
+        <h2 className="text-lg font-semibold tracking-tight">Véhicules vendus en {monthLabel(month).toLowerCase()}</h2>
+        <SalesTable sales={monthSales} mode={admin ? 'admin' : 'commercial'} users={byId} userId={user.id} documents={bySale} onPreview={docs.setPreview} emptyText="Aucune vente ce mois-là." />
+      </section>
 
       {admin && (
       <section className={cardCls}>
@@ -177,8 +178,8 @@ export function StatsView({
                   <th className={thRight}>Ventes</th>
                   <th className={thRight}>CA TTC</th>
                   <th className={thRight}>CA HT</th>
-                  <th className={thRight}>Inter. HT moy.</th>
-                  <th className={thRight}>MAR HT moy.</th>
+                  <th className={thRight}>Inter. + MAR HT</th>
+                  <th className={thRight}>Moy. / vente</th>
                   <th className={thRight}>Garanties</th>
                   <th className={thRight}>Ratio</th>
                   <th className={thRight}>Garantie moy.</th>
@@ -193,8 +194,8 @@ export function StatsView({
                     <td className={tdRight}>{row.count}</td>
                     <td className={tdRight}><Money value={row.totalTtc} /></td>
                     <td className={tdRight}><Money value={row.revenueHt} /></td>
-                    <td className={tdRight}><Money value={row.interHtAvg} /></td>
-                    <td className={tdRight}><Money value={row.roadHtAvg} /></td>
+                    <td className={tdRight}><Money value={row.interRoadHt} /></td>
+                    <td className={tdRight}><Money value={row.interRoadAvg} /></td>
                     <td className={tdRight}>{row.warranties}</td>
                     <td className={tdRight}>{pct(row.warrantyRatio)}</td>
                     <td className={tdRight}><Money value={row.warrantyAvg} /></td>
@@ -209,8 +210,8 @@ export function StatsView({
                   <td className={tdRight}>{s.count}</td>
                   <td className={tdRight}><Money value={s.totalTtc} /></td>
                   <td className={tdRight}><Money value={s.revenueHt} /></td>
-                  <td className={tdRight}><Money value={s.interHtAvg} /></td>
-                  <td className={tdRight}><Money value={s.roadHtAvg} /></td>
+                  <td className={tdRight}><Money value={s.interRoadHt} /></td>
+                  <td className={tdRight}><Money value={s.interRoadAvg} /></td>
                   <td className={tdRight}>{s.warranties}</td>
                   <td className={tdRight}>{pct(s.warrantyRatio)}</td>
                   <td className={tdRight}><Money value={s.warrantyAvg} /></td>
@@ -235,8 +236,8 @@ export function StatsView({
                 <th className={thRight}>Ventes</th>
                 <th className={thRight}>CA TTC</th>
                 <th className={thRight}>CA HT</th>
-                <th className={thRight}>Inter. HT moy.</th>
-                <th className={thRight}>MAR HT moy.</th>
+                <th className={thRight}>Inter. + MAR HT</th>
+                <th className={thRight}>Moy. / vente</th>
                 <th className={thRight}>Garanties</th>
                 <th className={thRight}>Ratio</th>
                 {admin ? (
@@ -254,13 +255,13 @@ export function StatsView({
             </thead>
             <tbody>
               {history.map((row) => (
-                <tr key={row.key} className={`cursor-pointer border-b border-line/70 last:border-0 hover:bg-paper/60 ${row.key === month ? 'bg-accent-soft/60' : ''}`} onClick={() => setMonth(row.key)}>
+                <tr key={row.key} className={`cursor-pointer border-b border-line/70 last:border-0 hover:bg-paper/60 ${row.key === month ? 'bg-accent-soft/60' : ''}`} onClick={() => { setMonth(row.key); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
                   <td className={`${tdCls} font-medium`}>{monthLabel(row.key)}</td>
                   <td className={tdRight}>{row.count}</td>
                   <td className={tdRight}><Money value={row.totalTtc} /></td>
                   <td className={tdRight}><Money value={row.revenueHt} /></td>
-                  <td className={tdRight}><Money value={row.interHtAvg} /></td>
-                  <td className={tdRight}><Money value={row.roadHtAvg} /></td>
+                  <td className={tdRight}><Money value={row.interRoadHt} /></td>
+                  <td className={tdRight}><Money value={row.interRoadAvg} /></td>
                   <td className={tdRight}>{row.warranties}</td>
                   <td className={tdRight}>{pct(row.warrantyRatio)}</td>
                   {admin ? (

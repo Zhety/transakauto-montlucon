@@ -22,7 +22,7 @@ export default async function AgencyStatsPage() {
     supabase.from('agency_sales').select('*').order('sold_at', { ascending: false }),
     supabase.from('agency_users').select('*').order('first_name'),
     isAdmin ? supabase.from('agency_costs').select('*').order('month') : Promise.resolve({ data: [] as AgencyCost[] }),
-    isAdmin ? Promise.resolve({ data: [] as AgencySaleDocument[] }) : supabase.from('agency_sale_documents').select('*'),
+    supabase.from('agency_sale_documents').select('*'),
     isAdmin ? countAlerts() : Promise.resolve(0),
   ])
 

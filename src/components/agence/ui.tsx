@@ -148,101 +148,28 @@ export function MonthPicker({
   value: string
   /** Mois sélectionnables, du plus récent au plus ancien. */
   options: string[]
+  /** Mois qui contiennent des ventes (marqués d'un point). */
   marked?: Iterable<string>
   onChange: (key: string) => void
 }) {
-  const [open, setOpen] = useState(false)
-  const [year, setYear] = useState(() => Number(value.slice(0, 4)))
-  const root = useRef<HTMLDivElement>(null)
-  const allowed = useMemo(() => new Set(options), [options])
-  const dots = useMemo(() => new Set(marked ?? []), [marked])
-  const index = options.indexOf(value)
-  const newer = index > 0 ? options[index - 1] : null
-  const older = index >= 0 && index < options.length - 1 ? options[index + 1] : null
-  const years = useMemo(() => [...new Set(options.map((key) => Number(key.slice(0, 4))))].sort(), [options])
-
-  useEffect(() => {
-    if (!open) return
-    setYear(Number(value.slice(0, 4)))
-    const onClick = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onClick)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onClick)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open, value])
-
-  const arrow = 'inline-flex h-9 w-9 items-center justify-center text-graphite transition-colors hover:bg-paper hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent'
-
+  const dots = new Set(marked ?? [])
+  const list = options.includes(value) ? options : [value, ...options]
   return (
-    <div ref={root} className="relative">
-      <div className="inline-flex items-stretch overflow-hidden rounded-full border border-line bg-white">
-        <button type="button" className={arrow} disabled={!older} onClick={() => older && onChange(older)} aria-label="Mois précédent">
-          <IconChevron direction="left" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen((state) => !state)}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          className="min-w-[10.5rem] px-2 text-sm font-medium capitalize text-ink transition-colors hover:bg-paper"
-        >
-          {monthLabel(value)}
-        </button>
-        <button type="button" className={arrow} disabled={!newer} onClick={() => newer && onChange(newer)} aria-label="Mois suivant">
-          <IconChevron direction="right" />
-        </button>
-      </div>
-
-      {open && (
-        <div role="dialog" aria-label="Choisir un mois" className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-line bg-card p-3 shadow-xl">
-          <div className="flex items-center justify-between">
-            <button type="button" className={`${arrow} rounded-full`} disabled={!years.includes(year - 1)} onClick={() => setYear(year - 1)} aria-label="Année précédente">
-              <IconChevron direction="left" />
-            </button>
-            <span className="text-sm font-semibold">{year}</span>
-            <button type="button" className={`${arrow} rounded-full`} disabled={!years.includes(year + 1)} onClick={() => setYear(year + 1)} aria-label="Année suivante">
-              <IconChevron direction="right" />
-            </button>
-          </div>
-          <div className="mt-2 grid grid-cols-3 gap-1">
-            {Array.from({ length: 12 }, (_, i) => {
-              const key = `${year}-${String(i + 1).padStart(2, '0')}`
-              const enabled = allowed.has(key)
-              const selected = key === value
-              const label = new Date(year, i, 1).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '')
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  disabled={!enabled}
-                  onClick={() => {
-                    onChange(key)
-                    setOpen(false)
-                  }}
-                  className={`relative rounded-xl px-2 py-2 text-sm capitalize transition-colors ${
-                    selected ? 'bg-ink text-white' : enabled ? 'text-ink hover:bg-paper' : 'text-muted/50'
-                  }`}
-                >
-                  {label}
-                  {dots.has(key) && <span className={`absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full ${selected ? 'bg-white' : 'bg-accent'}`} />}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
-    </div>
+    <select
+      aria-label="Mois"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="rounded-full border border-line bg-white px-4 py-2 text-sm font-medium text-ink shadow-sm focus:border-ink focus:outline-none"
+    >
+      {list.map((key) => (
+        <option key={key} value={key}>
+          {monthLabel(key)}
+          {dots.has(key) ? ' •' : ''}
+        </option>
+      ))}
+    </select>
   )
 }
-
-// --- Divers ----------------------------------------------------------------
 
 export function ErrorBanner({ message, onClose }: { message: string | null; onClose: () => void }) {
   if (!message) return null
