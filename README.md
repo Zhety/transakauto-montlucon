@@ -353,6 +353,10 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
   `AAAAMMJJ_IMMAT_MARQUE_MODELE_NOM DU DOC.pdf`. Le commercial peut enregistrer sans les pièces,
   mais la commission et la marge garantie n'apparaissent (et ne sont comptées) que lorsque les six pièces sont au vert, conformes selon l'agent ou contrôlées par un admin. Les feux se rafraîchissent seuls toutes les 15 s tant que l'agent travaille. La
   vente porte aussi le vendeur (propriétaire, nom et adresse en trois champs, migration `017_adresse_vendeur.sql`) et le net vendeur (prix du véhicule seul).
+- **Vente scindée.** Case en bas de la fiche : un commercial fait l'entrée du mandat, un second la
+  sortie (choisi dans l'équipe, migration `019_vente_scindee.sql`, colonne `split_with`). La
+  commission agent est partagée en deux (`agentShare()`), le second voit la vente et ses pièces
+  dans ses ventes sans pouvoir la modifier ; le net agence ne change pas.
 - **Contrôles (admins).** Une ligne par véhicule vendu et un feu par pièce : vert = conforme à la
   saisie ou contrôlé, jaune = écart, doute (manuscrit incertain) ou illisible, rouge = pièce
   manquante, gris = en attente de l'agent. Clic sur un feu : aperçu, « Contrôlé », « Revérifier »,

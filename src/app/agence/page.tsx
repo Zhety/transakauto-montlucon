@@ -24,7 +24,7 @@ export default async function AgencyHomePage() {
   const [{ data: sales }, { data: documents }, { data: users }, { data: costs }, alerts] = await Promise.all([
     supabase.from('agency_sales').select('*').order('sold_at', { ascending: false }),
     supabase.from('agency_sale_documents').select('*').order('created_at', { ascending: false }),
-    isAdmin ? supabase.from('agency_users').select('*').order('first_name') : Promise.resolve({ data: [] as AgencyUser[] }),
+    supabase.from('agency_users').select('*').order('first_name'),
     isAdmin ? supabase.from('agency_costs').select('*').order('month') : Promise.resolve({ data: [] as AgencyCost[] }),
     isAdmin ? countAlerts() : Promise.resolve(0),
   ])
@@ -42,7 +42,7 @@ export default async function AgencyHomePage() {
           base={base}
         />
       ) : (
-        <SalesView initialSales={(sales ?? []) as AgencySale[]} initialDocuments={docs} user={user} />
+        <SalesView initialSales={(sales ?? []) as AgencySale[]} initialDocuments={docs} user={user} users={(users ?? []) as AgencyUser[]} />
       )}
     </AgencyShell>
   )

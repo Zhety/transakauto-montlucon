@@ -5,6 +5,8 @@ import {
   type AgencySale,
   type AgencySaleDocument,
   type AgencyUser,
+  agentShare,
+  computeSale,
   currentMonthKey,
   dossierValidated,
   formatEuros,
@@ -55,7 +57,7 @@ export function useDocuments(initial: AgencySaleDocument[]) {
 }
 
 /** Espace d'un commercial : ses ventes du mois, son chiffre en direct, l'historique. */
-export function SalesView({ initialSales, initialDocuments, user }: { initialSales: AgencySale[]; initialDocuments: AgencySaleDocument[]; user: AgencyUser }) {
+export function SalesView({ initialSales, initialDocuments, user, users }: { initialSales: AgencySale[]; initialDocuments: AgencySaleDocument[]; user: AgencyUser; users: AgencyUser[] }) {
   const [sales, setSales] = useState(initialSales)
   const [month, setMonth] = useState(currentMonthKey)
   const [modal, setModal] = useState<'closed' | 'new' | AgencySale>('closed')
@@ -64,20 +66,22 @@ export function SalesView({ initialSales, initialDocuments, user }: { initialSal
 
   const options = useMemo(() => monthOptions(sales), [sales])
   const marked = useMemo(() => new Set(sales.map((sale) => monthKey(sale.sold_at))), [sales])
+  const byId = useMemo(() => new Map(users.map((item) => [item.id, item])), [users])
+  const myShare = (list: AgencySale[]) => list.reduce((sum, sale) => sum + agentShare(sale, computeSale(sale)), 0)
   const byMonth = useCallback((key: string) => sales.filter((sale) => monthKey(sale.sold_at) === key).sort((a, b) => b.sold_at.localeCompare(a.sold_at)), [sales])
   const monthSales = useMemo(() => byMonth(month), [byMonth, month])
   const totals = useMemo(() => sumSales(monthSales), [monthSales])
   // La commission n'est affichée que sur les dossiers validés (six pièces au vert).
   const complete = useCallback((sale: AgencySale) => dossierValidated(sale, docs.bySale.get(sale.id)), [docs.bySale])
   const incomplete = monthSales.filter((sale) => !complete(sale)).length
-  const commission = useMemo(() => sumSales(monthSales.filter(complete)).agentCommission, [monthSales, complete])
+  const commission = useMemo(() => myShare(monthSales.filter(complete)), [monthSales, complete])
 
   const history = useMemo(
     () =>
       options
         .map((key) => {
           const list = byMonth(key)
-          return { key, ...sumSales(list), commission: sumSales(list.filter(complete)).agentCommission, pending: list.filter((sale) => !complete(sale)).length }
+          return { key, ...sumSales(list), commission: myShare(list.filter(complete)), pending: list.filter((sale) => !complete(sale)).length }
         })
         .filter((row) => row.count > 0)
         .map((row) => ({
@@ -151,6 +155,8 @@ export function SalesView({ initialSales, initialDocuments, user }: { initialSal
         <SalesTable
           sales={monthSales}
           mode="commercial"
+          users={byId}
+          userId={user.id}
           documents={docs.bySale}
           onEdit={(sale) => setModal(sale)}
           onRemove={(sale) => void remove(sale)}
@@ -163,7 +169,7 @@ export function SalesView({ initialSales, initialDocuments, user }: { initialSal
         title="Historique"
         columns={['Ventes', 'Total TTC', 'CA HT', 'Commission']}
         rows={history}
-        renderDetails={(key) => <SalesTable sales={byMonth(key)} mode="commercial" documents={docs.bySale} onEdit={(sale) => setModal(sale)} onPreview={docs.setPreview} />}
+        renderDetails={(key) => <SalesTable sales={byMonth(key)} mode="commercial" users={byId} userId={user.id} documents={docs.bySale} onEdit={(sale) => setModal(sale)} onPreview={docs.setPreview} />}
         onSelectMonth={(key) => {
           setMonth(key)
           window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -175,6 +181,7 @@ export function SalesView({ initialSales, initialDocuments, user }: { initialSal
           <SaleForm
             key={editing?.id ?? 'new'}
             sellers={[user]}
+            team={users}
             sellerId={user.id}
             showAgency={false}
             initial={editing}

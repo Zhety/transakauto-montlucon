@@ -1,6 +1,6 @@
 'use client'
 
-import { type AgencySale, type AgencySaleDocument, type AgencyUser, buyerName, computeSale, docsRequired, dossierValidated, formatDay, greenKinds, sumSales } from '@/lib/agency'
+import { type AgencySale, type AgencySaleDocument, type AgencyUser, agentShare, buyerName, computeSale, docsRequired, dossierValidated, formatDay, greenKinds, sumSales } from '@/lib/agency'
 import { DossierDots } from './documents'
 import { CheckChip, IconPaperclip, Money, linkBtn, tdCls, tdRight, thCls, thRight } from './ui'
 
@@ -19,6 +19,7 @@ export function SalesTable({
   sales,
   mode,
   users,
+  userId,
   documents,
   onEdit,
   onRemove,
@@ -28,6 +29,8 @@ export function SalesTable({
   sales: AgencySale[]
   mode: 'commercial' | 'admin'
   users?: Map<string, AgencyUser>
+  /** Commercial connecté : sa part sur les ventes scindées, modification de ses seules ventes. */
+  userId?: string
   documents: Map<string, AgencySaleDocument[]>
   onEdit?: (sale: AgencySale) => void
   onRemove?: (sale: AgencySale) => void
@@ -41,6 +44,9 @@ export function SalesTable({
   const visible = (sale: AgencySale) => dossierValidated(sale, documents.get(sale.id))
   const totals = sumSales(sales)
   const visibleTotals = sumSales(sales.filter(visible))
+  // Part du commercial connecté (moitié sur une vente scindée) ; l'admin voit le total versé.
+  const share = (sale: AgencySale, figures: ReturnType<typeof computeSale>) => (admin ? figures.agentCommission : agentShare(sale, figures))
+  const visibleCommission = sales.filter(visible).reduce((sum, sale) => sum + share(sale, computeSale(sale)), 0)
   const hidden = sales.length - sales.filter(visible).length
 
   return (
@@ -69,6 +75,9 @@ export function SalesTable({
             const seller = users?.get(sale.seller_id)
             const complete = visible(sale)
             const green = greenKinds(docs).length
+            const partner = sale.split_with ? users?.get(sale.split_with) : undefined
+            const splitLabel = sale.split_with ? (userId && sale.split_with === userId ? `scindée avec ${seller?.first_name ?? '…'}` : `scindée avec ${partner?.first_name ?? '…'}`) : null
+            const mine = admin || !userId || sale.seller_id === userId
             return (
               <tr key={sale.id} className="border-b border-line/70 last:border-0">
                 <td className={`${tdCls} whitespace-nowrap`}>{formatDay(sale.sold_at)}</td>
@@ -79,6 +88,7 @@ export function SalesTable({
                     {sale.plate ?? ''}
                     {sale.comment ? `${sale.plate ? ' · ' : ''}${sale.comment}` : ''}
                   </span>
+                  {splitLabel && <span className="block text-xs font-medium text-accent-ink">Vente {splitLabel}</span>}
                 </td>
                 <td className={`${tdCls} max-w-56`}>
                   {sale.vendor_name || buyerName(sale) ? (
@@ -125,7 +135,10 @@ export function SalesTable({
                 )}
                 <td className={`${tdRight} ${admin ? '' : 'text-accent-ink'}`}>
                   {complete ? (
-                    <Money value={figures.agentCommission} strong={!admin} />
+                    <>
+                      <Money value={share(sale, figures)} strong={!admin} />
+                      {sale.split_with && <span className="block text-xs font-normal text-muted">{admin ? 'à partager ½ / ½' : 'ma moitié'}</span>}
+                    </>
                   ) : (
                     <span className="whitespace-nowrap text-xs font-normal text-muted" title="La commission apparaît quand les six pièces du dossier sont au vert">
                       {green}/6 au vert
@@ -139,12 +152,12 @@ export function SalesTable({
                 )}
                 {actions && (
                   <td className={`${tdRight} whitespace-nowrap`}>
-                    {onEdit && (
+                    {onEdit && mine && (
                       <button type="button" onClick={() => onEdit(sale)} className={linkBtn}>
                         Modifier
                       </button>
                     )}
-                    {onRemove && (
+                    {onRemove && mine && (
                       <button type="button" onClick={() => onRemove(sale)} className="ml-3 text-red-600 underline-offset-2 hover:underline">
                         Supprimer
                       </button>
@@ -169,7 +182,7 @@ export function SalesTable({
             </td>
             <td className={tdRight}>{admin ? <Money value={totals.deductions + totals.cleaning} /> : <Money value={visibleTotals.warrantyMargin} />}</td>
             <td className={`${tdRight} ${admin ? '' : 'text-accent-ink'}`}>
-              <Money value={visibleTotals.agentCommission} />
+              <Money value={visibleCommission} />
             </td>
             {admin && (
               <td className={`${tdRight} text-accent-ink`}>

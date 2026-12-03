@@ -108,6 +108,8 @@ export interface AgencySale {
   vendor_address: string | null
   /** Vente de l'historique : aucun dossier de pièces exigé, pas de contrôle. */
   docs_exempt: boolean
+  /** Vente scindée : second commercial (entrée du mandat / sortie), commission partagée en deux. */
+  split_with: string | null
   created_at: string
   updated_at: string
 }
@@ -383,6 +385,11 @@ export function computeSale(sale: SaleAmounts): SaleFigures {
     agencyCommission,
     agencyNet: agencyCommission - cleaning,
   }
+}
+
+/** Part de commission d'un commercial sur une vente : la moitié si la vente est scindée. */
+export function agentShare(sale: Pick<AgencySale, 'split_with'>, figures: Pick<SaleFigures, 'agentCommission'>): number {
+  return sale.split_with ? figures.agentCommission / 2 : figures.agentCommission
 }
 
 /** Somme des chiffres d'un lot de ventes. */

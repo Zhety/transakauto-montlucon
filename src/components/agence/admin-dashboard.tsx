@@ -8,6 +8,8 @@ import {
   type AgencySaleDocument,
   type AgencyUser,
   agencyUserName,
+  agentShare,
+  computeSale,
   currentMonthKey,
   dossierValidated,
   formatEuros,
@@ -74,13 +76,21 @@ export function AdminDashboard({
 
   const perSeller = useMemo(() => {
     const groups = new Map<string, AgencySale[]>()
+    const shares = new Map<string, number>()
     for (const sale of monthSales) {
       const list = groups.get(sale.seller_id)
       if (list) list.push(sale)
       else groups.set(sale.seller_id, [sale])
+      // Vente scindée : chaque commercial touche la moitié de la commission.
+      const part = agentShare(sale, computeSale(sale))
+      shares.set(sale.seller_id, (shares.get(sale.seller_id) ?? 0) + part)
+      if (sale.split_with) {
+        shares.set(sale.split_with, (shares.get(sale.split_with) ?? 0) + part)
+        if (!groups.has(sale.split_with)) groups.set(sale.split_with, [])
+      }
     }
     return [...groups.entries()]
-      .map(([sellerId, list]) => ({ sellerId, name: byId.get(sellerId) ? agencyUserName(byId.get(sellerId)!) : 'Compte retiré', ...sumSales(list) }))
+      .map(([sellerId, list]) => ({ sellerId, name: byId.get(sellerId) ? agencyUserName(byId.get(sellerId)!) : 'Compte retiré', ...sumSales(list), agentCommission: shares.get(sellerId) ?? 0 }))
       .sort((a, b) => b.revenueHt - a.revenueHt)
   }, [monthSales, byId])
 
@@ -276,6 +286,7 @@ export function AdminDashboard({
           <SaleForm
             key={editing?.id ?? 'new'}
             sellers={sellers}
+            team={users}
             sellerId={sellers.some((item) => item.id === user.id) ? user.id : (sellers[0]?.id ?? user.id)}
             showAgency
             initial={editing}

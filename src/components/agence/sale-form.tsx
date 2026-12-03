@@ -10,8 +10,10 @@ import {
   DOCUMENT_KIND_LABEL,
   REQUIRED_KINDS,
   agencyUserName,
+  agentShare,
   computeSale,
   docsRequired,
+  formatEuros,
   documentOfKind,
   greenKinds,
   todayIso,
@@ -43,6 +45,8 @@ type Draft = {
   vendor_postal_code: string
   vendor_city: string
   docs_exempt: boolean
+  split: boolean
+  split_with: string
 }
 
 function emptyDraft(sellerId: string): Draft {
@@ -69,6 +73,8 @@ function emptyDraft(sellerId: string): Draft {
     vendor_postal_code: '',
     vendor_city: '',
     docs_exempt: false,
+    split: false,
+    split_with: '',
   }
 }
 
@@ -97,6 +103,8 @@ function fromSale(sale: AgencySale): Draft {
     vendor_postal_code: sale.vendor_postal_code ?? '',
     vendor_city: sale.vendor_city ?? '',
     docs_exempt: sale.docs_exempt,
+    split: Boolean(sale.split_with),
+    split_with: sale.split_with ?? '',
   }
 }
 
@@ -114,6 +122,7 @@ function amount(value: string): number {
  */
 export function SaleForm({
   sellers,
+  team = [],
   sellerId,
   showAgency,
   initial,
@@ -126,6 +135,8 @@ export function SaleForm({
 }: {
   /** Liste des commerciaux : affichée seulement s'il y a un choix (admin). */
   sellers: AgencyUser[]
+  /** Toute l'équipe, pour choisir avec qui la vente est scindée. */
+  team?: AgencyUser[]
   /** Commercial par défaut (la personne connectée). */
   sellerId: string
   /** Afficher la part agence (admins). */
@@ -211,6 +222,7 @@ export function SaleForm({
       vendor_city: draft.vendor_city.trim() || null,
       // Seul un admin peut exempter une vente de son dossier (la base le vérifie aussi).
       ...(showAgency ? { docs_exempt: draft.docs_exempt } : {}),
+      split_with: draft.split && draft.split_with && draft.split_with !== draft.seller_id ? draft.split_with : null,
     }),
     [draft, showAgency],
   )
@@ -226,6 +238,7 @@ export function SaleForm({
 
   const figures = useMemo(() => computeSale(payload), [payload])
   const pickSeller = sellers.length > 1
+  const partners = team.filter((member) => member.active && member.id !== draft.seller_id)
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -269,6 +282,10 @@ export function SaleForm({
         setError('Indiquez le net vendeur (prix du véhicule seul).')
         return
       }
+    }
+    if (draft.split && !payload.split_with) {
+      setError('Choisissez le commercial avec qui la vente est scindée.')
+      return
     }
     setSaving(true)
     setError(null)
@@ -477,6 +494,30 @@ export function SaleForm({
         </fieldset>
       </div>
 
+      {/* Vente scindée : entrée du mandat par l'un, sortie par l'autre, commission partagée. */}
+      <div className="mt-5 rounded-xl border border-line bg-paper/60 px-4 py-3">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={draft.split} onChange={(event) => setDraft((current) => ({ ...current, split: event.target.checked }))} />
+          Vente scindée <span className="font-normal text-muted">(commission partagée en deux avec un autre commercial)</span>
+        </label>
+        {draft.split && (
+          <div className="mt-3 sm:max-w-xs">
+            <label className={labelCls} htmlFor="split_with">
+              Avec
+            </label>
+            <select id="split_with" className={fieldCls} value={draft.split_with} onChange={set('split_with')}>
+              <option value="">Choisir un commercial…</option>
+              {partners.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {agencyUserName(member)}
+                </option>
+              ))}
+            </select>
+            {partners.length === 0 && <p className="mt-1 text-xs text-muted">Aucun autre commercial actif dans l&apos;équipe.</p>}
+          </div>
+        )}
+      </div>
+
       <div className="mt-5">
         <label className={labelCls} htmlFor="comment">
           Commentaire <span className="font-normal text-muted">(facultatif)</span>
@@ -524,7 +565,7 @@ export function SaleForm({
         {marginVisible ? (
           <>
             <Preview label="Marge garantie" value={figures.warrantyMargin} hint={figures.tca > 0 ? `TCA ${figures.tca.toFixed(2)} €` : undefined} />
-            <Preview label="Commission agent" value={figures.agentCommission} strong />
+            <Preview label={payload.split_with ? 'Commission agent (½ chacun)' : 'Commission agent'} value={agentShare(payload, figures)} strong hint={payload.split_with ? `${formatEuros(figures.agentCommission)} au total` : undefined} />
           </>
         ) : (
           <div className="sm:col-span-2">
