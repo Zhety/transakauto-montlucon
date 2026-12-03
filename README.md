@@ -352,7 +352,7 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
   [`/api/agence/documents`](src/app/api/agence/documents/route.ts)) et le nomme
   `AAAAMMJJ_IMMAT_MARQUE_MODELE_NOM DU DOC.pdf`. Le commercial peut enregistrer sans les pièces,
   mais sa commission et la marge garantie n'apparaissent que lorsque les six sont déposées. La
-  vente porte aussi le vendeur (propriétaire) et le net vendeur (prix du véhicule seul).
+  vente porte aussi le vendeur (propriétaire, nom et adresse en trois champs, migration `017_adresse_vendeur.sql`) et le net vendeur (prix du véhicule seul).
 - **Contrôles (admins).** Une ligne par véhicule vendu et un feu par pièce : vert = conforme à la
   saisie ou contrôlé, jaune = écart, doute (manuscrit incertain) ou illisible, rouge = pièce
   manquante, gris = en attente de l'agent. Clic sur un feu : aperçu, « Contrôlé », « Revérifier »,

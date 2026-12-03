@@ -51,7 +51,7 @@ export function SalesTable({
             <th className={thCls}>Date</th>
             {admin && <th className={thCls}>Commercial</th>}
             <th className={thCls}>Véhicule</th>
-            <th className={thCls}>Acheteur</th>
+            <th className={thCls}>Vendeur / Acheteur</th>
             <th className={thCls}>Dossier</th>
             <th className={thRight}>Total TTC</th>
             <th className={thRight}>CA HT</th>
@@ -81,10 +81,14 @@ export function SalesTable({
                   </span>
                 </td>
                 <td className={`${tdCls} max-w-56`}>
-                  {buyerName(sale) ? (
+                  {sale.vendor_name || buyerName(sale) ? (
                     <>
-                      <span className="font-medium">{buyerName(sale)}</span>
-                      {sale.buyer_address && <span className="block truncate text-xs text-muted" title={sale.buyer_address}>{sale.buyer_address}</span>}
+                      <span className="block truncate text-xs text-graphite" title={[sale.vendor_name, sale.vendor_address].filter(Boolean).join(' · ')}>
+                        <span className="text-muted">V.</span> {sale.vendor_name ?? '—'}
+                      </span>
+                      <span className="block truncate font-medium" title={[buyerName(sale), sale.buyer_address].filter(Boolean).join(' · ')}>
+                        <span className="text-xs font-normal text-muted">A.</span> {buyerName(sale) ?? '—'}
+                      </span>
                     </>
                   ) : (
                     <span className="text-muted">—</span>

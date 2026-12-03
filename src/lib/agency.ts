@@ -101,6 +101,11 @@ export interface AgencySale {
   net_seller_price: number | null
   /** Vendeur du véhicule (le propriétaire, pas le commercial). */
   vendor_name: string | null
+  vendor_street: string | null
+  vendor_postal_code: string | null
+  vendor_city: string | null
+  /** Calculée par la base : « rue, code postal ville ». */
+  vendor_address: string | null
   created_at: string
   updated_at: string
 }

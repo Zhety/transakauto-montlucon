@@ -38,6 +38,9 @@ type Draft = {
   buyer_city: string
   net_seller_price: string
   vendor_name: string
+  vendor_street: string
+  vendor_postal_code: string
+  vendor_city: string
 }
 
 function emptyDraft(sellerId: string): Draft {
@@ -60,6 +63,9 @@ function emptyDraft(sellerId: string): Draft {
     buyer_city: '',
     net_seller_price: '',
     vendor_name: '',
+    vendor_street: '',
+    vendor_postal_code: '',
+    vendor_city: '',
   }
 }
 
@@ -84,6 +90,9 @@ function fromSale(sale: AgencySale): Draft {
     buyer_city: sale.buyer_city ?? '',
     net_seller_price: sale.net_seller_price === null ? '' : String(sale.net_seller_price),
     vendor_name: sale.vendor_name ?? '',
+    vendor_street: sale.vendor_street ?? '',
+    vendor_postal_code: sale.vendor_postal_code ?? '',
+    vendor_city: sale.vendor_city ?? '',
   }
 }
 
@@ -193,6 +202,9 @@ export function SaleForm({
       buyer_city: draft.buyer_city.trim() || null,
       net_seller_price: draft.net_seller_price.trim() ? amount(draft.net_seller_price) : null,
       vendor_name: draft.vendor_name.trim() || null,
+      vendor_street: draft.vendor_street.trim() || null,
+      vendor_postal_code: draft.vendor_postal_code.replace(/\s+/g, '') || null,
+      vendor_city: draft.vendor_city.trim() || null,
     }),
     [draft],
   )
@@ -235,6 +247,14 @@ export function SaleForm({
       }
       if (!payload.vendor_name) {
         setError('Indiquez le nom du vendeur (le propriétaire du véhicule).')
+        return
+      }
+      if (!payload.vendor_street || !payload.vendor_postal_code || !payload.vendor_city) {
+        setError("Indiquez l'adresse du vendeur : numéro et rue, code postal, ville.")
+        return
+      }
+      if (!/^[0-9]{5}$/.test(payload.vendor_postal_code)) {
+        setError('Le code postal du vendeur doit comporter 5 chiffres.')
         return
       }
       if (payload.net_seller_price === null) {
@@ -339,6 +359,33 @@ export function SaleForm({
             <input id="vendor_name" autoComplete="off" placeholder="Nom et prénom" className={fieldCls} value={draft.vendor_name} onChange={set('vendor_name')} />
           </div>
           <AmountField id="net_seller_price" label="Net vendeur (prix du véhicule seul)" value={draft.net_seller_price} onChange={set('net_seller_price')} />
+          <div className="sm:col-span-2">
+            <label className={labelCls} htmlFor="vendor_street">
+              Numéro et rue
+            </label>
+            <input id="vendor_street" autoComplete="off" placeholder="8 avenue Marx Dormoy" className={fieldCls} value={draft.vendor_street} onChange={set('vendor_street')} />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="vendor_postal_code">
+              Code postal
+            </label>
+            <input
+              id="vendor_postal_code"
+              autoComplete="off"
+              inputMode="numeric"
+              maxLength={5}
+              placeholder="03100"
+              className={`${fieldCls} tabular-nums`}
+              value={draft.vendor_postal_code}
+              onChange={set('vendor_postal_code')}
+            />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="vendor_city">
+              Ville
+            </label>
+            <input id="vendor_city" autoComplete="off" placeholder="Montluçon" className={fieldCls} value={draft.vendor_city} onChange={set('vendor_city')} />
+          </div>
         </div>
       </fieldset>
 

@@ -46,7 +46,13 @@ export function saleSnapshot(sale: AgencySale, seller: Pick<AgencyUser, 'first_n
     totalTtc: Number(sale.road_fees_ttc) + Number(sale.intermediation_ttc),
     commentaire: sale.comment,
     netVendeur: sale.net_seller_price === null ? null : Number(sale.net_seller_price),
-    vendeur: sale.vendor_name,
+    vendeur: {
+      nom: sale.vendor_name,
+      rue: sale.vendor_street,
+      codePostal: sale.vendor_postal_code,
+      ville: sale.vendor_city,
+      adresse: sale.vendor_address,
+    },
     acheteur: {
       nom: sale.buyer_last_name,
       prenom: sale.buyer_first_name,
