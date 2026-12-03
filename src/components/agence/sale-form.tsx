@@ -42,6 +42,7 @@ type Draft = {
   vendor_street: string
   vendor_postal_code: string
   vendor_city: string
+  docs_exempt: boolean
 }
 
 function emptyDraft(sellerId: string): Draft {
@@ -67,6 +68,7 @@ function emptyDraft(sellerId: string): Draft {
     vendor_street: '',
     vendor_postal_code: '',
     vendor_city: '',
+    docs_exempt: false,
   }
 }
 
@@ -94,6 +96,7 @@ function fromSale(sale: AgencySale): Draft {
     vendor_street: sale.vendor_street ?? '',
     vendor_postal_code: sale.vendor_postal_code ?? '',
     vendor_city: sale.vendor_city ?? '',
+    docs_exempt: sale.docs_exempt,
   }
 }
 
@@ -206,14 +209,16 @@ export function SaleForm({
       vendor_street: draft.vendor_street.trim() || null,
       vendor_postal_code: draft.vendor_postal_code.replace(/\s+/g, '') || null,
       vendor_city: draft.vendor_city.trim() || null,
+      // Seul un admin peut exempter une vente de son dossier (la base le vérifie aussi).
+      ...(showAgency ? { docs_exempt: draft.docs_exempt } : {}),
     }),
-    [draft],
+    [draft, showAgency],
   )
 
   // Commission et marge visibles seulement quand les six pièces sont au vert
   // (conformes selon l'agent ou contrôlées par un admin).
   const presentKinds = new Set<DocumentKind>([...documents.map((doc) => doc.kind), ...pending.map((item) => item.kind)])
-  const required = docsRequired({ sold_at: payload.sold_at || todayIso() })
+  const required = docsRequired({ sold_at: payload.sold_at || todayIso(), docs_exempt: showAgency ? draft.docs_exempt : (initial?.docs_exempt ?? false) })
   const missing = required ? REQUIRED_KINDS.filter((kind) => !presentKinds.has(kind)) : []
   const green = new Set<DocumentKind>(greenKinds(documents))
   const notGreen = required ? REQUIRED_KINDS.filter((kind) => !green.has(kind)) : []
@@ -480,6 +485,12 @@ export function SaleForm({
       </div>
 
       <div className="mt-5">
+        {showAgency && (
+          <label className="mb-2 flex items-center gap-2 text-sm text-graphite">
+            <input type="checkbox" checked={draft.docs_exempt} onChange={(event) => setDraft((current) => ({ ...current, docs_exempt: event.target.checked }))} />
+            Vente de l&apos;historique : aucun dossier de pièces exigé, commission visible, pas de contrôle
+          </label>
+        )}
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className={labelCls}>Dossier de vente</p>
           <p className="text-xs text-muted">
@@ -489,7 +500,7 @@ export function SaleForm({
                 : notGreen.length
                   ? `${6 - notGreen.length}/6 pièces au vert · l'agent vérifie les autres`
                   : 'Dossier validé : six pièces au vert'
-              : 'Pièces facultatives'}
+              : 'Pièces facultatives (vente de l\'historique)'}
           </p>
         </div>
         <div className="mt-2">

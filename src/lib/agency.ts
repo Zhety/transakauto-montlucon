@@ -106,6 +106,8 @@ export interface AgencySale {
   vendor_city: string | null
   /** Calculée par la base : « rue, code postal ville ». */
   vendor_address: string | null
+  /** Vente de l'historique : aucun dossier de pièces exigé, pas de contrôle. */
+  docs_exempt: boolean
   created_at: string
   updated_at: string
 }
@@ -216,8 +218,10 @@ const DOCUMENT_KIND_FILE: Record<Exclude<DocumentKind, 'autre'>, string> = {
 /** Les six pièces sont exigées pour toutes les ventes saisies dans l'espace (ouvert en novembre 2026). */
 export const DOCS_REQUIRED_FROM = '2000-01-01'
 
-export function docsRequired(sale: Pick<AgencySale, 'sold_at'>): boolean {
-  return sale.sold_at >= DOCS_REQUIRED_FROM
+type DossierScope = Pick<AgencySale, 'sold_at' | 'docs_exempt'>
+
+export function docsRequired(sale: DossierScope): boolean {
+  return !sale.docs_exempt && sale.sold_at >= DOCS_REQUIRED_FROM
 }
 
 /** La pièce d'un type donné (la plus récente s'il y en a plusieurs). */
@@ -231,7 +235,7 @@ export function missingKinds(docs: AgencySaleDocument[] | undefined): Exclude<Do
 }
 
 /** Dossier complet : les six pièces déposées (ou vente antérieure à l'obligation). */
-export function dossierComplete(sale: Pick<AgencySale, 'sold_at'>, docs: AgencySaleDocument[] | undefined): boolean {
+export function dossierComplete(sale: DossierScope, docs: AgencySaleDocument[] | undefined): boolean {
   return !docsRequired(sale) || missingKinds(docs).length === 0
 }
 
@@ -241,7 +245,7 @@ export function greenKinds(docs: AgencySaleDocument[] | undefined): Exclude<Docu
 }
 
 /** Dossier validé : les six pièces au vert. La commission ne s'affiche qu'à ce moment-là. */
-export function dossierValidated(sale: Pick<AgencySale, 'sold_at'>, docs: AgencySaleDocument[] | undefined): boolean {
+export function dossierValidated(sale: DossierScope, docs: AgencySaleDocument[] | undefined): boolean {
   return !docsRequired(sale) || greenKinds(docs).length === REQUIRED_KINDS.length
 }
 
