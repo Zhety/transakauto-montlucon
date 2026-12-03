@@ -17,10 +17,9 @@ import {
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { DocumentPreview, useLiveDocuments } from './documents'
-import { MonthHistory } from './month-history'
 import { SaleForm } from './sale-form'
 import { SalesTable } from './sales-table'
-import { ErrorBanner, Kpi, Modal, Money, MonthPicker, cardCls, describeError, primaryBtn } from './ui'
+import { ErrorBanner, Kpi, Modal, cardCls, describeError, primaryBtn } from './ui'
 
 /** Mois proposés : du plus ancien avec une vente jusqu'au mois courant. */
 export function monthOptions(sales: { sold_at: string }[]): string[] {
@@ -56,53 +55,25 @@ export function useDocuments(initial: AgencySaleDocument[]) {
   return { documents, bySale, add, remove, dropSale, preview, setPreview }
 }
 
-/** Espace d'un commercial : ses ventes du mois, son chiffre en direct, l'historique. */
+/** Espace d'un commercial : ses ventes du mois en cours, son chiffre en direct, les pièces à fournir. L'historique est dans « Finances ». */
 export function SalesView({ initialSales, initialDocuments, user, users }: { initialSales: AgencySale[]; initialDocuments: AgencySaleDocument[]; user: AgencyUser; users: AgencyUser[] }) {
   const [sales, setSales] = useState(initialSales)
-  const [month, setMonth] = useState(currentMonthKey)
   const [modal, setModal] = useState<'closed' | 'new' | AgencySale>('closed')
   const [error, setError] = useState<string | null>(null)
   const docs = useDocuments(initialDocuments)
+  const month = currentMonthKey()
 
-  const options = useMemo(() => monthOptions(sales), [sales])
-  const marked = useMemo(() => new Set(sales.map((sale) => monthKey(sale.sold_at))), [sales])
   const byId = useMemo(() => new Map(users.map((item) => [item.id, item])), [users])
-  const myShare = (list: AgencySale[]) => list.reduce((sum, sale) => sum + agentShare(sale, computeSale(sale)), 0)
-  const byMonth = useCallback((key: string) => sales.filter((sale) => monthKey(sale.sold_at) === key).sort((a, b) => b.sold_at.localeCompare(a.sold_at)), [sales])
-  const monthSales = useMemo(() => byMonth(month), [byMonth, month])
+  const monthSales = useMemo(() => sales.filter((sale) => monthKey(sale.sold_at) === month).sort((a, b) => b.sold_at.localeCompare(a.sold_at)), [sales, month])
   const totals = useMemo(() => sumSales(monthSales), [monthSales])
-  // La commission n'est affichée que sur les dossiers validés (six pièces au vert).
+  // La commission n'est affichée que sur les dossiers validés (six pièces au vert), moitié si la vente est scindée.
   const complete = useCallback((sale: AgencySale) => dossierValidated(sale, docs.bySale.get(sale.id)), [docs.bySale])
   const incomplete = monthSales.filter((sale) => !complete(sale)).length
-  const commission = useMemo(() => myShare(monthSales.filter(complete)), [monthSales, complete])
-
-  const history = useMemo(
-    () =>
-      options
-        .map((key) => {
-          const list = byMonth(key)
-          return { key, ...sumSales(list), commission: myShare(list.filter(complete)), pending: list.filter((sale) => !complete(sale)).length }
-        })
-        .filter((row) => row.count > 0)
-        .map((row) => ({
-          key: row.key,
-          cells: [
-            row.count,
-            <Money key="ttc" value={row.totalTtc} />,
-            <Money key="ht" value={row.revenueHt} />,
-            <span key="com">
-              <Money value={row.commission} strong />
-              {row.pending > 0 && <span className="ml-1 text-xs font-normal text-muted">({row.pending} à valider)</span>}
-            </span>,
-          ],
-        })),
-    [options, byMonth, complete],
-  )
+  const commission = useMemo(() => monthSales.filter(complete).reduce((sum, sale) => sum + agentShare(sale, computeSale(sale)), 0), [monthSales, complete])
 
   function upsert(sale: AgencySale) {
     setSales((list) => (list.some((item) => item.id === sale.id) ? list.map((item) => (item.id === sale.id ? sale : item)) : [sale, ...list]))
     setModal('closed')
-    setMonth(monthKey(sale.sold_at))
   }
 
   async function remove(sale: AgencySale) {
@@ -120,22 +91,20 @@ export function SalesView({ initialSales, initialDocuments, user, users }: { ini
   const closeModal = useCallback(() => setModal('closed'), [])
   const closePreview = useCallback(() => docs.setPreview(null), [docs])
   const editing = modal !== 'closed' && modal !== 'new' ? modal : null
+  const outside = editing && monthKey(editing.sold_at) !== month
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <ErrorBanner message={error} onClose={() => setError(null)} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Mes ventes</h1>
-          <p className="text-sm text-muted">Bonjour {user.first_name}. Ajoutez vos ventes au fil du mois : votre chiffre se met à jour.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Mes ventes · {monthLabel(month)}</h1>
+          <p className="text-sm text-muted">Bonjour {user.first_name}. Ajoutez vos ventes et leurs pièces au fil du mois ; les mois passés sont dans « Finances ».</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <MonthPicker value={month} options={options} marked={marked} onChange={setMonth} />
-          <button type="button" onClick={() => setModal('new')} className={primaryBtn}>
-            + Vente
-          </button>
-        </div>
+        <button type="button" onClick={() => setModal('new')} className={primaryBtn}>
+          + Vente
+        </button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -151,7 +120,7 @@ export function SalesView({ initialSales, initialDocuments, user, users }: { ini
       </div>
 
       <section className={cardCls}>
-        <h2 className="text-lg font-semibold tracking-tight">{monthLabel(month)}</h2>
+        <h2 className="text-lg font-semibold tracking-tight">Ventes du mois et pièces à fournir</h2>
         <SalesTable
           sales={monthSales}
           mode="commercial"
@@ -165,19 +134,9 @@ export function SalesView({ initialSales, initialDocuments, user, users }: { ini
         />
       </section>
 
-      <MonthHistory
-        title="Historique"
-        columns={['Ventes', 'Total TTC', 'CA HT', 'Commission']}
-        rows={history}
-        renderDetails={(key) => <SalesTable sales={byMonth(key)} mode="commercial" users={byId} userId={user.id} documents={docs.bySale} onEdit={(sale) => setModal(sale)} onPreview={docs.setPreview} />}
-        onSelectMonth={(key) => {
-          setMonth(key)
-          window.scrollTo({ top: 0, behavior: 'smooth' })
-        }}
-      />
-
       {modal !== 'closed' && (
         <Modal title={editing ? 'Modifier la vente' : 'Ajouter une vente'} subtitle={editing ? editing.vehicle : 'Votre commission se calcule au fil de la saisie.'} onClose={closeModal}>
+          {outside && <p className="mb-3 text-xs text-muted">Cette vente est datée d'un autre mois : elle apparaît dans « Finances ».</p>}
           <SaleForm
             key={editing?.id ?? 'new'}
             sellers={[user]}

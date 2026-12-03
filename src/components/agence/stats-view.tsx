@@ -18,7 +18,9 @@ import {
   royaltyHt,
   sumSales,
 } from '@/lib/agency'
-import { groupDocuments, monthOptions } from './sales-view'
+import { DocumentPreview } from './documents'
+import { SalesTable } from './sales-table'
+import { monthOptions, useDocuments } from './sales-view'
 import { Kpi, Money, MonthPicker, cardCls, tdCls, tdRight, thCls, thRight } from './ui'
 
 const pct = (value: number) => `${Math.round(value * 100)} %`
@@ -65,7 +67,8 @@ export function StatsView({
   const options = useMemo(() => monthOptions(sales), [sales])
   const marked = useMemo(() => new Set(sales.map((sale) => monthKey(sale.sold_at))), [sales])
   const byId = useMemo(() => new Map(users.map((item) => [item.id, item])), [users])
-  const bySale = useMemo(() => groupDocuments(documents), [documents])
+  const docs = useDocuments(documents)
+  const bySale = docs.bySale
   // Commercial : sa part (moitié si scindée), seulement sur les dossiers validés.
   const myCommission = useCallback(
     (list: AgencySale[]) => {
@@ -153,6 +156,13 @@ export function StatsView({
         <Kpi label="Marge garantie" value={formatEuros(s.warrantyMargin)} hint={s.tca > 0 ? `TCA ${formatEuros(s.tca)}` : undefined} />
       </div>
 
+      {!admin && (
+        <section className={cardCls}>
+          <h2 className="text-lg font-semibold tracking-tight">Véhicules vendus en {monthLabel(month).toLowerCase()}</h2>
+          <SalesTable sales={monthSales} mode="commercial" users={byId} userId={user.id} documents={bySale} onPreview={docs.setPreview} emptyText="Aucune vente ce mois-là." />
+        </section>
+      )}
+
       {admin && (
       <section className={cardCls}>
         <h2 className="text-lg font-semibold tracking-tight">Par commercial</h2>
@@ -214,6 +224,7 @@ export function StatsView({
       </section>
       )}
 
+      {admin && (
       <section className={cardCls}>
         <h2 className="text-lg font-semibold tracking-tight">Mois par mois</h2>
         <div className="-mx-5 mt-2 overflow-x-auto px-5">
@@ -272,6 +283,9 @@ export function StatsView({
           </table>
         </div>
       </section>
+      )}
+
+      {docs.preview && <DocumentPreview doc={docs.preview} onClose={() => docs.setPreview(null)} />}
     </div>
   )
 }
