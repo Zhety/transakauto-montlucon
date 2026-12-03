@@ -342,7 +342,7 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
   modification d'une vente dans une fenêtre, sélecteur de mois avec calendrier, historique mois
   par mois dont chaque ligne se déplie sur le tableau des ventes du mois.
 - **Acheteur.** Chaque vente porte le nom, le prénom et l'adresse de l'acheteur (migration
-  `014_acheteur.sql`), obligatoires à la saisie ; l'agent compare le nom au document et signale
+  `014_acheteur.sql`, adresse en trois champs numéro et rue / code postal / ville depuis `016_adresse_acheteur.sql`), obligatoires à la saisie ; l'agent compare le nom au document et signale
   seulement si l'adresse est identique ou non, sans la recopier.
 - **Dossier de vente (depuis novembre 2026).** Six pièces par vente : bon de réservation,
   attestation de vente, informations relatives à la vente, certificat de cession, carte grise

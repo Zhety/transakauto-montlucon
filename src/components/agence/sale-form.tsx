@@ -33,7 +33,9 @@ type Draft = {
   comment: string
   buyer_last_name: string
   buyer_first_name: string
-  buyer_address: string
+  buyer_street: string
+  buyer_postal_code: string
+  buyer_city: string
   net_seller_price: string
   vendor_name: string
 }
@@ -53,7 +55,9 @@ function emptyDraft(sellerId: string): Draft {
     comment: '',
     buyer_last_name: '',
     buyer_first_name: '',
-    buyer_address: '',
+    buyer_street: '',
+    buyer_postal_code: '',
+    buyer_city: '',
     net_seller_price: '',
     vendor_name: '',
   }
@@ -75,7 +79,9 @@ function fromSale(sale: AgencySale): Draft {
     comment: sale.comment ?? '',
     buyer_last_name: sale.buyer_last_name ?? '',
     buyer_first_name: sale.buyer_first_name ?? '',
-    buyer_address: sale.buyer_address ?? '',
+    buyer_street: sale.buyer_street ?? '',
+    buyer_postal_code: sale.buyer_postal_code ?? '',
+    buyer_city: sale.buyer_city ?? '',
     net_seller_price: sale.net_seller_price === null ? '' : String(sale.net_seller_price),
     vendor_name: sale.vendor_name ?? '',
   }
@@ -182,7 +188,9 @@ export function SaleForm({
       comment: draft.comment.trim() || null,
       buyer_last_name: draft.buyer_last_name.trim() || null,
       buyer_first_name: draft.buyer_first_name.trim() || null,
-      buyer_address: draft.buyer_address.trim().replace(/\s*\n\s*/g, ', ') || null,
+      buyer_street: draft.buyer_street.trim() || null,
+      buyer_postal_code: draft.buyer_postal_code.replace(/\s+/g, '') || null,
+      buyer_city: draft.buyer_city.trim() || null,
       net_seller_price: draft.net_seller_price.trim() ? amount(draft.net_seller_price) : null,
       vendor_name: draft.vendor_name.trim() || null,
     }),
@@ -211,10 +219,18 @@ export function SaleForm({
     }
     // Vendeur, acheteur et net vendeur obligatoires ; les ventes saisies avant
     // l'ajout de ces champs restent modifiables sans eux.
-    const partiesWereKnown = Boolean(initial && (initial.buyer_last_name || initial.buyer_first_name || initial.buyer_address))
+    const partiesWereKnown = Boolean(initial && (initial.buyer_last_name || initial.buyer_first_name || initial.buyer_street))
     if (!initial || partiesWereKnown) {
-      if (!payload.buyer_last_name || !payload.buyer_first_name || !payload.buyer_address) {
-        setError("Indiquez le nom, le prénom et l'adresse de l'acheteur.")
+      if (!payload.buyer_last_name || !payload.buyer_first_name) {
+        setError("Indiquez le nom et le prénom de l'acheteur.")
+        return
+      }
+      if (!payload.buyer_street || !payload.buyer_postal_code || !payload.buyer_city) {
+        setError("Indiquez l'adresse de l'acheteur : numéro et rue, code postal, ville.")
+        return
+      }
+      if (!/^[0-9]{5}$/.test(payload.buyer_postal_code)) {
+        setError('Le code postal doit comporter 5 chiffres.')
         return
       }
       if (!payload.vendor_name) {
@@ -342,17 +358,31 @@ export function SaleForm({
             <input id="buyer_first_name" autoComplete="off" className={fieldCls} value={draft.buyer_first_name} onChange={set('buyer_first_name')} />
           </div>
           <div className="sm:col-span-2">
-            <label className={labelCls} htmlFor="buyer_address">
-              Adresse
+            <label className={labelCls} htmlFor="buyer_street">
+              Numéro et rue
+            </label>
+            <input id="buyer_street" autoComplete="off" placeholder="12 rue de la République" className={fieldCls} value={draft.buyer_street} onChange={set('buyer_street')} />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="buyer_postal_code">
+              Code postal
             </label>
             <input
-              id="buyer_address"
+              id="buyer_postal_code"
               autoComplete="off"
-              placeholder="12 rue de la République, 03100 Montluçon"
-              className={fieldCls}
-              value={draft.buyer_address}
-              onChange={set('buyer_address')}
+              inputMode="numeric"
+              maxLength={5}
+              placeholder="03100"
+              className={`${fieldCls} tabular-nums`}
+              value={draft.buyer_postal_code}
+              onChange={set('buyer_postal_code')}
             />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="buyer_city">
+              Ville
+            </label>
+            <input id="buyer_city" autoComplete="off" placeholder="Montluçon" className={fieldCls} value={draft.buyer_city} onChange={set('buyer_city')} />
           </div>
         </div>
       </fieldset>

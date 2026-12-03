@@ -91,6 +91,11 @@ export interface AgencySale {
   /** Acheteur du véhicule. */
   buyer_last_name: string | null
   buyer_first_name: string | null
+  /** Numéro et rue. */
+  buyer_street: string | null
+  buyer_postal_code: string | null
+  buyer_city: string | null
+  /** Calculée par la base : « rue, code postal ville ». */
   buyer_address: string | null
   /** Prix du véhicule seul, ce que touche le propriétaire (bon de réservation, attestation de vente). */
   net_seller_price: number | null

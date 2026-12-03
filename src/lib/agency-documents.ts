@@ -50,6 +50,9 @@ export function saleSnapshot(sale: AgencySale, seller: Pick<AgencyUser, 'first_n
     acheteur: {
       nom: sale.buyer_last_name,
       prenom: sale.buyer_first_name,
+      rue: sale.buyer_street,
+      codePostal: sale.buyer_postal_code,
+      ville: sale.buyer_city,
       adresse: sale.buyer_address,
     },
   }
