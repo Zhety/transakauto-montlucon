@@ -181,7 +181,7 @@ export function needsReview(doc: Pick<AgencySaleDocument, 'check_status' | 'revi
 
 export const REVIEW_STATUSES: CheckStatus[] = ['ecart', 'doute', 'illisible', 'erreur']
 
-/** Types de pièces du dossier de vente. Les six premiers sont obligatoires. */
+/** Types de pièces du dossier de vente. Les six premiers sont obligatoires (la garantie seulement si une garantie a été vendue). */
 export type DocumentKind = 'bon_reservation' | 'attestation_vente' | 'infos_vente' | 'cession' | 'carte_grise' | 'garantie' | 'autre'
 
 export const REQUIRED_KINDS: Exclude<DocumentKind, 'autre'>[] = ['bon_reservation', 'attestation_vente', 'infos_vente', 'cession', 'carte_grise', 'garantie']
@@ -220,10 +220,23 @@ const DOCUMENT_KIND_FILE: Record<Exclude<DocumentKind, 'autre'>, string> = {
 /** Les six pièces sont exigées pour toutes les ventes saisies dans l'espace (ouvert en novembre 2026). */
 export const DOCS_REQUIRED_FROM = '2000-01-01'
 
-type DossierScope = Pick<AgencySale, 'sold_at' | 'docs_exempt'>
+type WarrantyScope = Pick<AgencySale, 'warranty_extension' | 'warranty_cost'>
+type DossierScope = Pick<AgencySale, 'sold_at' | 'docs_exempt'> & WarrantyScope
 
-export function docsRequired(sale: DossierScope): boolean {
+export type RequiredKind = Exclude<DocumentKind, 'autre'>
+
+export function docsRequired(sale: Pick<AgencySale, 'sold_at' | 'docs_exempt'>): boolean {
   return !sale.docs_exempt && sale.sold_at >= DOCS_REQUIRED_FROM
+}
+
+/** Une garantie a été vendue : prix de vente et prix d'achat renseignés. Sinon la pièce « garantie » n'est pas demandée. */
+export function hasWarranty(sale: WarrantyScope): boolean {
+  return Number(sale.warranty_extension) > 0 && Number(sale.warranty_cost) > 0
+}
+
+/** Pièces exigées pour cette vente : les six, ou cinq sans la garantie quand aucune n'a été vendue. */
+export function requiredKinds(sale: WarrantyScope): RequiredKind[] {
+  return hasWarranty(sale) ? REQUIRED_KINDS : REQUIRED_KINDS.filter((kind) => kind !== 'garantie')
 }
 
 /** La pièce d'un type donné (la plus récente s'il y en a plusieurs). */
@@ -232,23 +245,23 @@ export function documentOfKind(docs: AgencySaleDocument[] | undefined, kind: Doc
   return found[0] ?? null
 }
 
-export function missingKinds(docs: AgencySaleDocument[] | undefined): Exclude<DocumentKind, 'autre'>[] {
-  return REQUIRED_KINDS.filter((kind) => !documentOfKind(docs, kind))
+export function missingKinds(sale: WarrantyScope, docs: AgencySaleDocument[] | undefined): RequiredKind[] {
+  return requiredKinds(sale).filter((kind) => !documentOfKind(docs, kind))
 }
 
-/** Dossier complet : les six pièces déposées (ou vente antérieure à l'obligation). */
+/** Dossier complet : toutes les pièces exigées déposées (ou vente antérieure à l'obligation). */
 export function dossierComplete(sale: DossierScope, docs: AgencySaleDocument[] | undefined): boolean {
-  return !docsRequired(sale) || missingKinds(docs).length === 0
+  return !docsRequired(sale) || missingKinds(sale, docs).length === 0
 }
 
-/** Pièces au vert : conformes selon l'agent, ou contrôlées par un admin. */
-export function greenKinds(docs: AgencySaleDocument[] | undefined): Exclude<DocumentKind, 'autre'>[] {
-  return REQUIRED_KINDS.filter((kind) => documentLight(documentOfKind(docs, kind)) === 'vert')
+/** Pièces exigées au vert : conformes selon l'agent, ou contrôlées par un admin. */
+export function greenKinds(sale: WarrantyScope, docs: AgencySaleDocument[] | undefined): RequiredKind[] {
+  return requiredKinds(sale).filter((kind) => documentLight(documentOfKind(docs, kind)) === 'vert')
 }
 
-/** Dossier validé : les six pièces au vert. La commission ne s'affiche qu'à ce moment-là. */
+/** Dossier validé : toutes les pièces exigées au vert. La commission ne s'affiche qu'à ce moment-là. */
 export function dossierValidated(sale: DossierScope, docs: AgencySaleDocument[] | undefined): boolean {
-  return !docsRequired(sale) || greenKinds(docs).length === REQUIRED_KINDS.length
+  return !docsRequired(sale) || greenKinds(sale, docs).length === requiredKinds(sale).length
 }
 
 /** Feu d'une pièce : vert = conforme ou contrôlée, jaune = à contrôler, rouge = absente, gris = en attente de l'agent. */

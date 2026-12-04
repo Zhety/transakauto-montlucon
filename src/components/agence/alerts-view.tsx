@@ -10,6 +10,7 @@ import {
   DOCUMENT_KIND_LABEL,
   DOCUMENT_KIND_SHORT,
   REQUIRED_KINDS,
+  requiredKinds,
   docsRequired,
   documentLight,
   documentOfKind,
@@ -75,7 +76,9 @@ export function AlertsView({
       .filter(docsRequired)
       .map((sale) => {
         const docs = bySale.get(sale.id) ?? []
-        const lights = REQUIRED_KINDS.map((kind) => documentLight(documentOfKind(docs, kind)))
+        // Sans garantie vendue, la colonne « garantie » n'est pas exigée (feu absent).
+        const kinds = requiredKinds(sale)
+        const lights = REQUIRED_KINDS.map((kind) => (kinds.includes(kind) ? documentLight(documentOfKind(docs, kind)) : null))
         const others = othersLight(docs)
         const attention = lights.some((light) => light === 'jaune' || light === 'rouge') || others.light === 'jaune'
         return { sale, docs, lights, others, attention }
@@ -85,7 +88,7 @@ export function AlertsView({
   }, [sales, bySale, filter])
 
   const toReview = documents.filter(needsReview).length
-  const incomplete = sales.filter((sale) => docsRequired(sale) && REQUIRED_KINDS.some((kind) => !documentOfKind(bySale.get(sale.id), kind))).length
+  const incomplete = sales.filter((sale) => docsRequired(sale) && requiredKinds(sale).some((kind) => !documentOfKind(bySale.get(sale.id), kind))).length
   const online = workerSeenAt ? Date.now() - new Date(workerSeenAt).getTime() < 3 * 60 * 1000 : false
 
   function replaceDoc(doc: AgencySaleDocument) {
@@ -211,6 +214,13 @@ export function AlertsView({
                       {REQUIRED_KINDS.map((kind, index) => {
                         const doc = documentOfKind(docs, kind)
                         const light = lights[index]
+                        if (!light && !doc) {
+                          return (
+                            <td key={kind} className={`${tdCls} text-center`}>
+                              <span className="text-xs text-muted" title="Aucune garantie vendue : pièce non demandée">—</span>
+                            </td>
+                          )
+                        }
                         return (
                           <td key={kind} className={`${tdCls} text-center`}>
                             <button
@@ -219,7 +229,7 @@ export function AlertsView({
                               className="rounded-full p-1 hover:bg-paper"
                               title={`${DOCUMENT_KIND_LABEL[kind]} · ${doc ? (doc.check_result?.summary ?? doc.check_error ?? '') : 'manquante, cliquer pour déposer'}`}
                             >
-                              <LightDot light={light} />
+                              <LightDot light={light ?? documentLight(doc)} />
                             </button>
                           </td>
                         )

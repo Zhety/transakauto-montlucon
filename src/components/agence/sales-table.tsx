@@ -1,6 +1,6 @@
 'use client'
 
-import { type AgencySale, type AgencySaleDocument, type AgencyUser, agentShare, buyerName, computeSale, docsRequired, dossierValidated, formatDay, formatEuros, greenKinds, sumSales } from '@/lib/agency'
+import { type AgencySale, type AgencySaleDocument, type AgencyUser, agentShare, buyerName, computeSale, docsRequired, dossierValidated, formatDay, formatEuros, greenKinds, requiredKinds, sumSales } from '@/lib/agency'
 import { DossierDots } from './documents'
 import { CheckChip, IconPaperclip, Money, linkBtn, tdCls, tdRight, thCls, thRight } from './ui'
 
@@ -40,7 +40,7 @@ export function SalesTable({
   if (sales.length === 0) return <p className="mt-3 text-sm text-muted">{emptyText}</p>
   const admin = mode === 'admin'
   const actions = Boolean(onEdit || onRemove)
-  // La commission du commercial n'apparaît (et n'est comptée) que sur les dossiers validés : six pièces au vert.
+  // La commission du commercial n'apparaît (et n'est comptée) que sur les dossiers validés : toutes les pièces exigées au vert.
   const visible = (sale: AgencySale) => dossierValidated(sale, documents.get(sale.id))
   const totals = sumSales(sales)
   const visibleTotals = sumSales(sales.filter(visible))
@@ -83,7 +83,8 @@ export function SalesTable({
             const lead = leadDocument(docs)
             const seller = users?.get(sale.seller_id)
             const complete = visible(sale)
-            const green = greenKinds(docs).length
+            const kinds = requiredKinds(sale).length
+            const green = greenKinds(sale, docs).length
             const partner = sale.split_with ? users?.get(sale.split_with) : undefined
             const splitLabel = sale.split_with ? (userId && sale.split_with === userId ? `scindée avec ${seller?.first_name ?? '…'}` : `scindée avec ${partner?.first_name ?? '…'}`) : null
             const mine = admin || !userId || sale.seller_id === userId
@@ -117,7 +118,7 @@ export function SalesTable({
                 </td>
                 <td className={`${tdCls} whitespace-nowrap`}>
                   {docsRequired(sale) ? (
-                    <DossierDots documents={docs} onPick={(kind, doc) => (doc ? onPreview(doc) : onEdit?.(sale))} />
+                    <DossierDots sale={sale} documents={docs} onPick={(kind, doc) => (doc ? onPreview(doc) : onEdit?.(sale))} />
                   ) : lead ? (
                     <button type="button" onClick={() => onPreview(lead)} className="inline-flex items-center gap-1.5" title={`${docs.length} pièce${docs.length > 1 ? 's' : ''} · aperçu`}>
                       <CheckChip status={lead.check_status} reviewed={Boolean(lead.reviewed_at)} />
@@ -152,8 +153,8 @@ export function SalesTable({
                       {sale.split_with && <span className="block text-xs font-normal text-muted">{admin ? 'à partager ½ / ½' : 'ma moitié'}</span>}
                     </>
                   ) : (
-                    <span className="whitespace-nowrap text-xs font-normal text-muted" title="La commission apparaît quand les six pièces du dossier sont au vert">
-                      {green}/6 au vert
+                    <span className="whitespace-nowrap text-xs font-normal text-muted" title="La commission apparaît quand toutes les pièces du dossier sont au vert">
+                      {green}/{kinds} au vert
                     </span>
                   )}
                 </td>

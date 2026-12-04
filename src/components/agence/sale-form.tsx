@@ -8,7 +8,7 @@ import {
   type DocumentKind,
   DEFAULT_CASH_SENTINEL,
   DOCUMENT_KIND_LABEL,
-  REQUIRED_KINDS,
+  requiredKinds,
   agencyUserName,
   agentShare,
   computeSale,
@@ -227,13 +227,15 @@ export function SaleForm({
     [draft, showAgency],
   )
 
-  // Commission et marge visibles seulement quand les six pièces sont au vert
-  // (conformes selon l'agent ou contrôlées par un admin).
+  // Commission et marge visibles seulement quand toutes les pièces exigées sont au vert
+  // (conformes selon l'agent ou contrôlées par un admin). Sans garantie vendue (0 € en vente
+  // ou en achat), la pièce « garantie » n'est pas demandée : cinq pièces au lieu de six.
   const presentKinds = new Set<DocumentKind>([...documents.map((doc) => doc.kind), ...pending.map((item) => item.kind)])
   const required = docsRequired({ sold_at: payload.sold_at || todayIso(), docs_exempt: showAgency ? draft.docs_exempt : (initial?.docs_exempt ?? false) })
-  const missing = required ? REQUIRED_KINDS.filter((kind) => !presentKinds.has(kind)) : []
-  const green = new Set<DocumentKind>(greenKinds(documents))
-  const notGreen = required ? REQUIRED_KINDS.filter((kind) => !green.has(kind)) : []
+  const kinds = requiredKinds(payload)
+  const missing = required ? kinds.filter((kind) => !presentKinds.has(kind)) : []
+  const green = new Set<DocumentKind>(greenKinds(payload, documents))
+  const notGreen = required ? kinds.filter((kind) => !green.has(kind)) : []
   const marginVisible = notGreen.length === 0
 
   const figures = useMemo(() => computeSale(payload), [payload])
@@ -537,15 +539,17 @@ export function SaleForm({
           <p className="text-xs text-muted">
             {required
               ? missing.length
-                ? `${6 - missing.length}/6 pièces · PDF ou photo (plusieurs photos = un PDF), converties en PDF et vérifiées par l'agent`
+                ? `${kinds.length - missing.length}/${kinds.length} pièces · PDF ou photo (plusieurs photos = un PDF), converties en PDF et vérifiées par l'agent`
                 : notGreen.length
-                  ? `${6 - notGreen.length}/6 pièces au vert · l'agent vérifie les autres`
-                  : 'Dossier validé : six pièces au vert'
+                  ? `${kinds.length - notGreen.length}/${kinds.length} pièces au vert · l'agent vérifie les autres`
+                  : `Dossier validé : ${kinds.length === 6 ? 'six' : 'cinq'} pièces au vert`
               : 'Pièces facultatives (vente de l\'historique)'}
           </p>
         </div>
         <div className="mt-2">
+          {required && !kinds.includes('garantie') && <p className="mb-2 text-xs text-muted">Aucune garantie vendue : la pièce « garantie » n&apos;est pas demandée.</p>}
           <DossierSlots
+            kinds={kinds}
             documents={documents}
             pending={pending}
             busy={uploading}
@@ -571,7 +575,7 @@ export function SaleForm({
           <div className="sm:col-span-2">
             <p className="text-xs uppercase tracking-wide text-muted">Commission</p>
             <p className="mt-0.5 text-sm text-graphite">
-              Visible quand les six pièces sont au vert
+              Visible quand les {kinds.length === 6 ? 'six' : 'cinq'} pièces sont au vert
               {missing.length > 0 && ` · manquantes : ${missing.map((kind) => DOCUMENT_KIND_LABEL[kind].toLowerCase()).join(', ')}`}
               {notGreen.length > missing.length && ` · en vérification ou à contrôler : ${notGreen.filter((kind) => !missing.includes(kind)).map((kind) => DOCUMENT_KIND_LABEL[kind].toLowerCase()).join(', ')}`}.
             </p>

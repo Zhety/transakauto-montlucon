@@ -10,9 +10,10 @@ import {
   DOCUMENT_KIND_LABEL,
   LIGHT_LABEL,
   REQUIRED_KINDS,
+  type RequiredKind,
+  requiredKinds,
   documentLight,
   documentOfKind,
-  missingKinds,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { CheckChip, IconPaperclip, Modal, linkBtn } from './ui'
@@ -162,11 +163,12 @@ export function LightDot({ light, title, size = 'md' }: { light: Light; title?: 
 }
 
 /** Les six feux d'un dossier, cliquables. */
-export function DossierDots({ documents, onPick }: { documents: AgencySaleDocument[] | undefined; onPick?: (kind: DocumentKind, doc: AgencySaleDocument | null) => void }) {
-  const missing = missingKinds(documents).length
+export function DossierDots({ sale, documents, onPick }: { sale: Pick<AgencySale, 'warranty_extension' | 'warranty_cost'>; documents: AgencySaleDocument[] | undefined; onPick?: (kind: DocumentKind, doc: AgencySaleDocument | null) => void }) {
+  const kinds = requiredKinds(sale)
+  const missing = kinds.filter((kind) => !documentOfKind(documents, kind)).length
   return (
-    <span className="inline-flex items-center gap-1.5" title={missing ? `${6 - missing}/6 pièces` : 'Dossier complet'}>
-      {REQUIRED_KINDS.map((kind) => {
+    <span className="inline-flex items-center gap-1.5" title={missing ? `${kinds.length - missing}/${kinds.length} pièces` : 'Dossier complet'}>
+      {kinds.map((kind) => {
         const doc = documentOfKind(documents, kind)
         const light = documentLight(doc)
         const title = `${DOCUMENT_KIND_LABEL[kind]} · ${LIGHT_LABEL[light]}`
@@ -178,7 +180,7 @@ export function DossierDots({ documents, onPick }: { documents: AgencySaleDocume
           <LightDot key={kind} light={light} title={title} size="sm" />
         )
       })}
-      <span className="ml-0.5 text-xs tabular-nums text-muted">{6 - missing}/6</span>
+      <span className="ml-0.5 text-xs tabular-nums text-muted">{kinds.length - missing}/{kinds.length}</span>
     </span>
   )
 }
@@ -297,8 +299,9 @@ export function DocumentSlot({
   )
 }
 
-/** Les six emplacements du dossier, puis les autres pièces libres. */
+/** Les emplacements du dossier (six, ou cinq sans garantie vendue), puis les autres pièces libres. */
 export function DossierSlots({
+  kinds,
   documents,
   pending = [],
   busy = false,
@@ -307,6 +310,7 @@ export function DossierSlots({
   onRemovePending,
   onPreview,
 }: {
+  kinds: RequiredKind[]
   documents: AgencySaleDocument[]
   pending?: PendingDocument[]
   busy?: boolean
@@ -318,9 +322,11 @@ export function DossierSlots({
   const others = documents.filter((doc) => doc.kind === 'autre')
   const pendingOthers = pending.filter((item) => item.kind === 'autre')
   const otherPicker = useRef<HTMLInputElement>(null)
+  // Une garantie déposée avant que le montant soit remis à zéro reste visible, pour pouvoir la retirer.
+  const shown = !kinds.includes('garantie') && documentOfKind(documents, 'garantie') ? REQUIRED_KINDS : kinds
   return (
     <div className="space-y-2">
-      {REQUIRED_KINDS.map((kind) => (
+      {shown.map((kind) => (
         <DocumentSlot
           key={kind}
           kind={kind}
