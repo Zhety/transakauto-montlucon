@@ -51,7 +51,7 @@ export function SalesTable({
 
   return (
     <div className="-mx-5 mt-3 overflow-x-auto px-5">
-      <table className={`w-full text-[13px] ${admin ? 'min-w-[1100px]' : 'min-w-[760px]'}`}>
+      <table className={`w-full text-[13px] ${admin ? 'min-w-[1300px]' : 'min-w-[980px]'}`}>
         <thead>
           <tr className="border-b border-line">
             <th className={thCls}>Date</th>
@@ -61,8 +61,11 @@ export function SalesTable({
             <th className={thCls}>Dossier</th>
             <th className={thRight}>Total TTC</th>
             <th className={thRight}>CA HT</th>
+            <th className={thRight} title="Prix de vente TTC de la garantie (marge + achat)">Garantie vendue</th>
+            <th className={thRight} title="Prix d'achat de la garantie">Achat garantie</th>
+            <th className={thRight} title="Taxe sur la garantie : 18 % de la marge (vente − achat)">TCA</th>
             {admin ? (
-              <th className={thRight} title="Retirés du CA HT avant partage : TCA (18 % de la marge garantie) + achat de la garantie + Cash Sentinel + nettoyage">
+              <th className={thRight} title="Retirés du CA HT avant partage : TCA + achat de la garantie + Cash Sentinel + nettoyage">
                 Coûts déduits
               </th>
             ) : (
@@ -132,6 +135,9 @@ export function SalesTable({
                 <td className={tdRight}>
                   <Money value={figures.revenueHt} />
                 </td>
+                <td className={tdRight}>{Number(sale.warranty_extension) > 0 ? <Money value={Number(sale.warranty_extension)} /> : <span className="text-muted">—</span>}</td>
+                <td className={`${tdRight} text-muted`}>{Number(sale.warranty_cost) > 0 ? <Money value={Number(sale.warranty_cost)} /> : '—'}</td>
+                <td className={`${tdRight} text-muted`}>{figures.tca > 0 ? <Money value={figures.tca} /> : '—'}</td>
                 {admin ? (
                   <td className={`${tdRight} text-muted`} title={`TCA ${formatEuros(figures.tca)} + garantie ${formatEuros(Number(sale.warranty_cost))} + Cash Sentinel ${formatEuros(figures.cashSentinel)} + nettoyage ${formatEuros(figures.cleaning)}`}>
                     <Money value={figures.deductions + figures.cleaning} />
@@ -185,6 +191,15 @@ export function SalesTable({
             </td>
             <td className={tdRight}>
               <Money value={totals.revenueHt} />
+            </td>
+            <td className={tdRight}>
+              <Money value={sales.reduce((sum, sale) => sum + Number(sale.warranty_extension), 0)} />
+            </td>
+            <td className={tdRight}>
+              <Money value={sales.reduce((sum, sale) => sum + Number(sale.warranty_cost), 0)} />
+            </td>
+            <td className={tdRight}>
+              <Money value={totals.tca} />
             </td>
             <td className={tdRight}>{admin ? <Money value={totals.deductions + totals.cleaning} /> : <Money value={visibleTotals.warrantyMargin} />}</td>
             <td className={`${tdRight} ${admin ? '' : 'text-accent-ink'}`}>
