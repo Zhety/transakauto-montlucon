@@ -66,7 +66,7 @@ export function AdminDashboard({
   const notValidated = monthSales.filter((sale) => !validated(sale)).length
   const charges = useMemo(() => monthCosts(costs, month), [costs, month])
   const chargesTotal = charges.reduce((sum, cost) => sum + Number(cost.amount_ht), 0)
-  const royalty = royaltyHt(totals.totalTtc)
+  const royalty = royaltyHt(totals.feesTtc)
   // Seuil du mois : charges fixes et ponctuelles + redevance (7 % du CA TTC, en HT).
   const threshold = chargesTotal + royalty
   const result = totals.agencyNet - threshold
@@ -135,7 +135,7 @@ export function AdminDashboard({
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         <Kpi label="Ventes" value={String(totals.count)} hint={monthLabel(month)} />
-        <Kpi label="Total TTC" value={formatEuros(totals.totalTtc)} hint="mise à la route + intermédiation" />
+        <Kpi label="Total TTC" value={formatEuros(totals.totalTtc)} hint="MAR + intermédiation + garantie vendue" />
         <Kpi label="CA HT" value={formatEuros(totals.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
         <Kpi label="Commissions agents" value={formatEuros(validatedCommission)} hint={notValidated > 0 ? `${notValidated} dossier${notValidated > 1 ? 's' : ''} à valider` : 'dossiers validés'} />
         <Kpi label="Net agence" value={formatEuros(totals.agencyNet)} hint="commission agence − nettoyage" tone="accent" />

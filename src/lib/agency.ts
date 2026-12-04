@@ -318,8 +318,10 @@ export type SaleAmounts = Pick<
 >
 
 export interface SaleFigures {
-  /** Frais de mise à la route TTC + intermédiation TTC. */
+  /** Facturé au client TTC : mise à la route + intermédiation + extension de garantie. */
   totalTtc: number
+  /** Mise à la route TTC + intermédiation TTC (base de la redevance). */
+  feesTtc: number
   intermediationHt: number
   roadFeesHt: number
   /** Extension de garantie − coût garantie ; 0 si aucune extension vendue. */
@@ -372,7 +374,8 @@ export function computeSale(sale: SaleAmounts): SaleFigures {
   const agencyCommission = revenueHt - agentCommission - deductions * (1 - AGENT_SHARE)
 
   return {
-    totalTtc: roadFeesTtc + intermediationTtc,
+    totalTtc: roadFeesTtc + intermediationTtc + warrantyExtension,
+    feesTtc: roadFeesTtc + intermediationTtc,
     intermediationHt,
     roadFeesHt,
     warrantyMargin,
@@ -397,6 +400,7 @@ export function sumSales(sales: SaleAmounts[]): SaleFigures & { count: number } 
   const total: SaleFigures & { count: number } = {
     count: sales.length,
     totalTtc: 0,
+    feesTtc: 0,
     intermediationHt: 0,
     roadFeesHt: 0,
     warrantyMargin: 0,

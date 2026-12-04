@@ -109,7 +109,7 @@ export function SalesView({ initialSales, initialDocuments, user, users }: { ini
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Ventes" value={String(totals.count)} hint={monthLabel(month)} />
-        <Kpi label="Total TTC" value={formatEuros(totals.totalTtc)} hint="mise à la route + intermédiation" />
+        <Kpi label="Total TTC" value={formatEuros(totals.totalTtc)} hint="MAR + intermédiation + garantie vendue" />
         <Kpi label="CA HT" value={formatEuros(totals.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
         <Kpi
           label="Ma commission"

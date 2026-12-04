@@ -1,6 +1,6 @@
 'use client'
 
-import { type AgencySale, type AgencySaleDocument, type AgencyUser, agentShare, buyerName, computeSale, docsRequired, dossierValidated, formatDay, greenKinds, sumSales } from '@/lib/agency'
+import { type AgencySale, type AgencySaleDocument, type AgencyUser, agentShare, buyerName, computeSale, docsRequired, dossierValidated, formatDay, formatEuros, greenKinds, sumSales } from '@/lib/agency'
 import { DossierDots } from './documents'
 import { CheckChip, IconPaperclip, Money, linkBtn, tdCls, tdRight, thCls, thRight } from './ui'
 
@@ -61,7 +61,13 @@ export function SalesTable({
             <th className={thCls}>Dossier</th>
             <th className={thRight}>Total TTC</th>
             <th className={thRight}>CA HT</th>
-            {admin ? <th className={thRight}>Coûts</th> : <th className={thRight}>Marge garantie</th>}
+            {admin ? (
+              <th className={thRight} title="Retirés du CA HT avant partage : TCA (18 % de la marge garantie) + achat de la garantie + Cash Sentinel + nettoyage">
+                Coûts déduits
+              </th>
+            ) : (
+              <th className={thRight}>Marge garantie</th>
+            )}
             <th className={thRight}>{admin ? 'Agent' : 'Commission'}</th>
             {admin && <th className={thRight}>Net agence</th>}
             {actions && <th className={thCls} />}
@@ -127,7 +133,7 @@ export function SalesTable({
                   <Money value={figures.revenueHt} />
                 </td>
                 {admin ? (
-                  <td className={`${tdRight} text-muted`} title="TCA + garantie + Cash Sentinel + nettoyage">
+                  <td className={`${tdRight} text-muted`} title={`TCA ${formatEuros(figures.tca)} + garantie ${formatEuros(Number(sale.warranty_cost))} + Cash Sentinel ${formatEuros(figures.cashSentinel)} + nettoyage ${formatEuros(figures.cleaning)}`}>
                     <Money value={figures.deductions + figures.cleaning} />
                   </td>
                 ) : (

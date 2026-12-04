@@ -85,7 +85,7 @@ export function StatsView({
   const s = useMemo(() => stats(monthSales), [monthSales])
   const mine = useMemo(() => myCommission(monthSales), [monthSales, myCommission])
   const chargesTotal = monthCosts(costs, month).reduce((sum, cost) => sum + Number(cost.amount_ht), 0)
-  const royalty = royaltyHt(s.totalTtc)
+  const royalty = royaltyHt(s.feesTtc)
   const result = s.agencyNet - chargesTotal - royalty
 
   const perSeller = useMemo(() => {
@@ -112,7 +112,7 @@ export function StatsView({
         .map((key) => {
           const row = stats(sales.filter((sale) => monthKey(sale.sold_at) === key))
           const chargesHt = monthCosts(costs, key).reduce((sum, cost) => sum + Number(cost.amount_ht), 0)
-          const royaltyMonth = royaltyHt(row.totalTtc)
+          const royaltyMonth = royaltyHt(row.feesTtc)
           const own = myCommission(sales.filter((sale) => monthKey(sale.sold_at) === key))
           return { key, ...row, chargesHt, royaltyMonth, result: row.agencyNet - chargesHt - royaltyMonth, mine: own.amount, pending: own.pending }
         })
@@ -133,7 +133,7 @@ export function StatsView({
       {admin ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
           <Kpi label="Ventes" value={String(s.count)} hint={monthLabel(month)} />
-          <Kpi label="CA TTC" value={formatEuros(s.totalTtc)} hint="mise à la route + intermédiation" />
+          <Kpi label="CA TTC" value={formatEuros(s.totalTtc)} hint="MAR + intermédiation + garantie vendue" />
           <Kpi label="CA HT" value={formatEuros(s.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
           <Kpi label="Commissions agents" value={formatEuros(s.agentCommission)} />
           <Kpi label="Net agence" value={formatEuros(s.agencyNet)} tone="accent" />
@@ -143,7 +143,7 @@ export function StatsView({
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Kpi label="Ventes" value={String(s.count)} hint={monthLabel(month)} />
-          <Kpi label="CA TTC" value={formatEuros(s.totalTtc)} hint="mise à la route + intermédiation" />
+          <Kpi label="CA TTC" value={formatEuros(s.totalTtc)} hint="MAR + intermédiation + garantie vendue" />
           <Kpi label="CA HT" value={formatEuros(s.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
           <Kpi label="Ma commission" value={formatEuros(mine.amount)} tone="accent" hint={mine.pending > 0 ? `${mine.pending} vente${mine.pending > 1 ? 's' : ''} en attente de validation des pièces` : 'dossiers validés'} />
         </div>
