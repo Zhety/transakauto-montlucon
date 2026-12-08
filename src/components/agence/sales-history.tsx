@@ -1,13 +1,13 @@
 'use client'
 
 import { useCallback, useMemo, useState } from 'react'
-import { type AgencySale, type AgencySaleDocument, type AgencyUser, buyerName, dossierComplete, formatEuros, monthKey, monthLabel, sumSales } from '@/lib/agency'
+import { type AgencySale, type AgencySaleDocument, type AgencyUser, addMonths, buyerName, currentMonthKey, dossierComplete, formatEuros, monthKey, monthLabel, sumSales } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { DocumentPreview } from './documents'
 import { SaleModal } from './sale-modal'
 import { SalesTable } from './sales-table'
-import { ErrorBanner, cardCls, describeError, primaryBtn } from './ui'
-import { useDocuments } from './use-documents'
+import { ErrorBanner, MonthPicker, cardCls, describeError, ghostBtn, primaryBtn } from './ui'
+import { monthOptions, useDocuments } from './use-documents'
 
 const select = 'rounded-full border border-line bg-white px-3.5 py-1.5 text-sm font-medium text-ink shadow-sm focus:border-ink focus:outline-none'
 
@@ -15,9 +15,11 @@ const select = 'rounded-full border border-line bg-white px-3.5 py-1.5 text-sm f
 const fold = (value: string | null | undefined) => (value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 /**
- * Onglet « Ventes » : tout l'historique, avec recherche, filtre par mois (et
- * par commercial pour l'admin), les pièces de chaque dossier accessibles d'un
- * clic, l'ajout et la modification des ventes.
+ * Onglet « Ventes » : les ventes d'un mois (le mois en cours par défaut, on
+ * navigue de mois en mois), la recherche sur tout l'historique, le filtre par
+ * commercial pour l'admin, les pièces de chaque dossier accessibles d'un clic,
+ * l'ajout et la modification des ventes. Un mois à la fois : la page reste
+ * légère même avec des centaines de ventes.
  */
 export function SalesHistory({ initialSales, initialDocuments, user, users }: { initialSales: AgencySale[]; initialDocuments: AgencySaleDocument[]; user: AgencyUser; users: AgencyUser[] }) {
   const admin = user.role === 'admin'
@@ -25,7 +27,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
   const [modal, setModal] = useState<'closed' | 'new' | AgencySale>('closed')
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [month, setMonth] = useState('')
+  const [month, setMonth] = useState(currentMonthKey)
   const [sellerId, setSellerId] = useState('')
   const [incompleteOnly, setIncompleteOnly] = useState(false)
   const [draftsOnly, setDraftsOnly] = useState(false)
@@ -33,12 +35,15 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
 
   const byId = useMemo(() => new Map(users.map((item) => [item.id, item])), [users])
   const sellers = useMemo(() => users.filter((item) => item.active), [users])
-  const months = useMemo(() => [...new Set(sales.map((sale) => monthKey(sale.sold_at)))].sort().reverse(), [sales])
+  const months = useMemo(() => monthOptions(sales), [sales])
+  const marked = useMemo(() => new Set(sales.map((sale) => monthKey(sale.sold_at))), [sales])
 
   const filtered = useMemo(() => {
     const needle = fold(query.trim())
+    // Une recherche ou le filtre « Brouillons » portent sur tout l'historique ; sinon, le mois choisi.
+    const allMonths = Boolean(needle) || draftsOnly
     return sales
-      .filter((sale) => !month || monthKey(sale.sold_at) === month)
+      .filter((sale) => allMonths || monthKey(sale.sold_at) === month)
       .filter((sale) => !sellerId || sale.seller_id === sellerId || sale.split_with === sellerId)
       .filter((sale) => !incompleteOnly || !dossierComplete(sale, docs.bySale.get(sale.id)))
       .filter((sale) => !draftsOnly || sale.draft)
@@ -52,6 +57,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
   function upsert(sale: AgencySale) {
     setSales((list) => (list.some((item) => item.id === sale.id) ? list.map((item) => (item.id === sale.id ? sale : item)) : [sale, ...list]))
     setModal('closed')
+    if (!query.trim() && !draftsOnly) setMonth(monthKey(sale.sold_at))
   }
 
   async function remove(sale: AgencySale) {
@@ -79,7 +85,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{admin ? 'Ventes' : 'Mes ventes'}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{admin ? 'Ventes' : 'Mes ventes'} · {monthLabel(month)}</h1>
           <p className="text-sm text-muted">
             Agence de Montluçon · {plural(sales.length - drafts, 'vente')} depuis le début
             {drafts > 0 && ` · ${plural(drafts, 'brouillon')} à valider`}
@@ -100,14 +106,15 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
           aria-label="Rechercher"
           className="w-full min-w-0 rounded-full border border-line bg-white px-4 py-1.5 text-sm text-ink placeholder:text-muted/70 focus:border-ink focus:outline-none sm:w-80"
         />
-        <select aria-label="Mois" value={month} onChange={(event) => setMonth(event.target.value)} className={select}>
-          <option value="">Tous les mois</option>
-          {months.map((key) => (
-            <option key={key} value={key}>
-              {monthLabel(key)}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => setMonth((key) => addMonths(key, -1))} className={`${ghostBtn} px-3`} aria-label="Mois précédent">
+            ‹
+          </button>
+          <MonthPicker value={month} options={months} marked={marked} onChange={setMonth} />
+          <button type="button" onClick={() => setMonth((key) => addMonths(key, 1))} disabled={month >= currentMonthKey()} className={`${ghostBtn} px-3`} aria-label="Mois suivant">
+            ›
+          </button>
+        </div>
         {admin && (
           <select aria-label="Commercial" value={sellerId} onChange={(event) => setSellerId(event.target.value)} className={select}>
             <option value="">Tous les commerciaux</option>
@@ -127,7 +134,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
           Brouillons
         </label>
         <span className="text-sm text-muted">
-          {plural(filtered.length, 'ligne')} · {formatEuros(totals.totalTtc)} TTC hors brouillons
+          {plural(filtered.length, 'ligne')} · {formatEuros(totals.totalTtc)} TTC hors brouillons{query.trim() || draftsOnly ? ' · tout l’historique' : ''}
         </span>
       </div>
 
@@ -141,7 +148,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
           onEdit={(sale) => setModal(sale)}
           onRemove={(sale) => void remove(sale)}
           onPreview={docs.setPreview}
-          emptyText={sales.length === 0 ? 'Aucune vente pour l’instant. Ajoutez la première avec « + Vente ».' : 'Aucune vente ne correspond à ces filtres.'}
+          emptyText={sales.length === 0 ? 'Aucune vente pour l’instant. Ajoutez la première avec « + Vente ».' : query.trim() || draftsOnly ? 'Aucune vente ne correspond à ces filtres.' : `Aucune vente en ${monthLabel(month).toLowerCase()}.`}
         />
       </section>
 
