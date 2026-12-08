@@ -110,6 +110,8 @@ export interface AgencySale {
   docs_exempt: boolean
   /** Vente scindée : second commercial (entrée du mandat / sortie), commission partagée en deux. */
   split_with: string | null
+  /** Brouillon : saisie commencée, comptée nulle part, pièces vérifiées à la validation. */
+  draft: boolean
   created_at: string
   updated_at: string
 }

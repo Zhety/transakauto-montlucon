@@ -43,7 +43,7 @@ export function PeriodPicker({ value, months, onChange }: { value: Period; month
       <button type="button" onClick={() => onChange(thisYear)} className={samePeriod(value, thisYear) ? chipOn : chipOff}>
         Cette année
       </button>
-      <select aria-label="Un mois" value={value.kind === 'month' && !samePeriod(value, thisMonth) ? value.month : ''} onChange={(event) => event.target.value && onChange({ kind: 'month', month: event.target.value })} className={select}>
+      <select aria-label="Un mois" value={value.kind === 'month' ? value.month : ''} onChange={(event) => event.target.value && onChange({ kind: 'month', month: event.target.value })} className={select}>
         <option value="">Un mois…</option>
         {months.map((key) => (
           <option key={key} value={key}>
@@ -51,7 +51,7 @@ export function PeriodPicker({ value, months, onChange }: { value: Period; month
           </option>
         ))}
       </select>
-      <select aria-label="Une année" value={value.kind === 'year' && !samePeriod(value, thisYear) ? String(value.year) : ''} onChange={(event) => event.target.value && onChange({ kind: 'year', year: Number(event.target.value) })} className={select}>
+      <select aria-label="Une année" value={value.kind === 'year' ? String(value.year) : ''} onChange={(event) => event.target.value && onChange({ kind: 'year', year: Number(event.target.value) })} className={select}>
         <option value="">Une année…</option>
         {years.map((year) => (
           <option key={year} value={year}>

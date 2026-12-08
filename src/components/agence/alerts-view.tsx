@@ -73,7 +73,7 @@ export function AlertsView({
 
   const rows = useMemo(() => {
     return sales
-      .filter(docsRequired)
+      .filter((sale) => docsRequired(sale) && !sale.draft)
       .map((sale) => {
         const docs = bySale.get(sale.id) ?? []
         // Sans garantie vendue, la colonne « garantie » n'est pas exigée (feu absent).
@@ -88,7 +88,7 @@ export function AlertsView({
   }, [sales, bySale, filter])
 
   const toReview = documents.filter(needsReview).length
-  const incomplete = sales.filter((sale) => docsRequired(sale) && requiredKinds(sale).some((kind) => !documentOfKind(bySale.get(sale.id), kind))).length
+  const incomplete = sales.filter((sale) => docsRequired(sale) && !sale.draft && requiredKinds(sale).some((kind) => !documentOfKind(bySale.get(sale.id), kind))).length
   const online = workerSeenAt ? Date.now() - new Date(workerSeenAt).getTime() < 3 * 60 * 1000 : false
 
   function replaceDoc(doc: AgencySaleDocument) {

@@ -54,8 +54,10 @@ export async function GET(request: Request) {
     await releaseStale(admin)
     const { data: next, error: nextError } = await admin
       .from('agency_sale_documents')
-      .select('id')
+      .select('id, agency_sales!inner(draft)')
       .eq('check_status', 'en_attente')
+      // Les pièces d'un brouillon attendent la validation de la vente.
+      .eq('agency_sales.draft', false)
       .order('created_at', { ascending: true })
       .limit(1)
       .maybeSingle()

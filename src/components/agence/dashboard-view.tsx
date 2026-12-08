@@ -23,8 +23,9 @@ import { agencyHref } from '@/lib/agency-path'
 import { ChartCard, MonthBars, countTick, euroTick } from './charts'
 import { DocumentPreview } from './documents'
 import { PeriodPicker } from './period-picker'
+import { SaleModal } from './sale-modal'
 import { SalesTable } from './sales-table'
-import { Kpi, Money, cardCls, tdCls, tdRight, thCls, thRight } from './ui'
+import { Kpi, Money, cardCls, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
 import { monthOptions, useDocuments } from './use-documents'
 
 const pct = (value: number) => `${Math.round(value * 100)} %`
@@ -62,14 +63,14 @@ const sumCosts = (costs: AgencyCost[], months: string[]) => months.reduce((sum, 
  */
 export function DashboardView({
   user,
-  sales,
+  initialSales,
   users,
   costs,
   documents,
   base,
 }: {
   user: AgencyUser
-  sales: AgencySale[]
+  initialSales: AgencySale[]
   users: AgencyUser[]
   costs: AgencyCost[]
   documents: AgencySaleDocument[]
@@ -77,6 +78,11 @@ export function DashboardView({
 }) {
   const admin = user.role === 'admin'
   const [period, setPeriod] = useState<Period>(currentMonthPeriod)
+  const [allSales, setAllSales] = useState(initialSales)
+  const [modal, setModal] = useState<'closed' | 'new' | AgencySale>('closed')
+  // Les brouillons ne comptent dans aucun chiffre.
+  const sales = useMemo(() => allSales.filter((sale) => !sale.draft), [allSales])
+  const drafts = allSales.length - sales.length
   const options = useMemo(() => monthOptions(sales), [sales])
   const byId = useMemo(() => new Map(users.map((item) => [item.id, item])), [users])
   const docs = useDocuments(documents)
@@ -153,16 +159,16 @@ export function DashboardView({
             {!admin && ` · Bonjour ${user.first_name}`}
           </p>
         </div>
-        <Link href={agencyHref(base, 'ventes')} className="rounded-full border border-line px-4 py-2 text-sm font-medium text-graphite transition-colors hover:border-ink hover:text-ink">
-          {admin ? 'Toutes les ventes' : 'Mes ventes et pièces'}
-        </Link>
+        <button type="button" onClick={() => setModal('new')} className={primaryBtn}>
+          + Vente
+        </button>
       </div>
 
       <PeriodPicker value={period} months={options} onChange={setPeriod} />
 
       {admin ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-          <Kpi label="Ventes" value={String(s.count)} hint={label} />
+          <Kpi label="Ventes" value={String(s.count)} hint={drafts > 0 ? `${label} · ${plural(drafts, 'brouillon')} non compté${drafts > 1 ? 's' : ''}` : label} />
           <Kpi label="CA TTC" value={euros(s.totalTtc)} hint="MAR + intermédiation + garantie vendue" />
           <Kpi label="CA HT" value={euros(s.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
           <Kpi label="Commissions agents" value={euros(s.agentCommission)} />
@@ -172,7 +178,7 @@ export function DashboardView({
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Kpi label="Ventes" value={String(s.count)} hint={label} />
+          <Kpi label="Ventes" value={String(s.count)} hint={drafts > 0 ? `${label} · ${plural(drafts, 'brouillon')} non compté${drafts > 1 ? 's' : ''}` : label} />
           <Kpi label="CA TTC" value={euros(s.totalTtc)} hint="MAR + intermédiation + garantie vendue" />
           <Kpi label="CA HT" value={euros(s.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
           <Kpi label="Ma commission" value={euros(mine.amount)} tone="accent" hint={mine.pending > 0 ? `${plural(mine.pending, 'vente')} en attente de validation des pièces` : 'dossiers validés'} />
@@ -378,8 +384,22 @@ export function DashboardView({
 
       <section className={cardCls}>
         <h2 className="text-lg font-semibold tracking-tight">Véhicules vendus · {label.charAt(0).toLowerCase() + label.slice(1)}</h2>
-        <SalesTable sales={periodSales} mode={admin ? 'admin' : 'commercial'} users={byId} userId={user.id} documents={bySale} onPreview={docs.setPreview} emptyText="Aucune vente sur cette période." />
+        <SalesTable sales={periodSales} mode={admin ? 'admin' : 'commercial'} users={byId} userId={user.id} documents={bySale} onEdit={(sale) => setModal(sale)} onPreview={docs.setPreview} emptyText="Aucune vente sur cette période." />
       </section>
+
+      {modal !== 'closed' && (
+        <SaleModal
+          editing={modal === 'new' ? null : modal}
+          user={user}
+          users={users}
+          docs={docs}
+          onSaved={(sale) => {
+            setAllSales((list) => (list.some((item) => item.id === sale.id) ? list.map((item) => (item.id === sale.id ? sale : item)) : [sale, ...list]))
+            setModal('closed')
+          }}
+          onClose={() => setModal('closed')}
+        />
+      )}
 
       {docs.preview && <DocumentPreview doc={docs.preview} onClose={() => docs.setPreview(null)} />}
     </div>

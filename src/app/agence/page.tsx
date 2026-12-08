@@ -32,7 +32,7 @@ export default async function AgencyHomePage() {
     <AgencyShell user={user} base={base} alerts={alerts}>
       <DashboardView
         user={user}
-        sales={(sales ?? []) as AgencySale[]}
+        initialSales={(sales ?? []) as AgencySale[]}
         users={(users ?? []) as AgencyUser[]}
         costs={(costs ?? []) as AgencyCost[]}
         documents={(documents ?? []) as AgencySaleDocument[]}

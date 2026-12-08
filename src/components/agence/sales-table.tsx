@@ -41,13 +41,16 @@ export function SalesTable({
   const admin = mode === 'admin'
   const actions = Boolean(onEdit || onRemove)
   // La commission du commercial n'apparaît (et n'est comptée) que sur les dossiers validés : toutes les pièces exigées au vert.
-  const visible = (sale: AgencySale) => dossierValidated(sale, documents.get(sale.id))
-  const totals = sumSales(sales)
+  // Les brouillons ne comptent dans aucun total.
+  const counted = sales.filter((sale) => !sale.draft)
+  const drafts = sales.length - counted.length
+  const visible = (sale: AgencySale) => !sale.draft && dossierValidated(sale, documents.get(sale.id))
+  const totals = sumSales(counted)
   const visibleTotals = sumSales(sales.filter(visible))
   // Part du commercial connecté (moitié sur une vente scindée) ; l'admin voit le total versé.
   const share = (sale: AgencySale, figures: ReturnType<typeof computeSale>) => (admin ? figures.agentCommission : agentShare(sale, figures))
   const visibleCommission = sales.filter(visible).reduce((sum, sale) => sum + share(sale, computeSale(sale)), 0)
-  const hidden = sales.length - sales.filter(visible).length
+  const hidden = counted.length - sales.filter(visible).length
 
   return (
     <div className="-mx-5 mt-3 overflow-x-auto px-5">
@@ -89,8 +92,11 @@ export function SalesTable({
             const splitLabel = sale.split_with ? (userId && sale.split_with === userId ? `scindée avec ${seller?.first_name ?? '…'}` : `scindée avec ${partner?.first_name ?? '…'}`) : null
             const mine = admin || !userId || sale.seller_id === userId
             return (
-              <tr key={sale.id} className="border-b border-line/70 last:border-0">
-                <td className={`${tdCls} whitespace-nowrap`}>{formatDay(sale.sold_at)}</td>
+              <tr key={sale.id} className={`border-b border-line/70 last:border-0 ${sale.draft ? 'bg-amber-50/40' : ''}`}>
+                <td className={`${tdCls} whitespace-nowrap`}>
+                  {formatDay(sale.sold_at)}
+                  {sale.draft && <span className="block text-[10px] font-semibold uppercase tracking-wide text-amber-700">Brouillon</span>}
+                </td>
                 {admin && <td className={`${tdCls} whitespace-nowrap`}>{seller ? seller.first_name : '—'}</td>}
                 <td className={`${tdCls} max-w-64`}>
                   <span className="block truncate font-medium" title={sale.vehicle}>{sale.vehicle}</span>
@@ -147,7 +153,9 @@ export function SalesTable({
                   <td className={tdRight}>{complete ? <Money value={figures.warrantyMargin} /> : <span className="text-muted">—</span>}</td>
                 )}
                 <td className={`${tdRight} ${admin ? '' : 'text-accent-ink'}`}>
-                  {complete ? (
+                  {sale.draft ? (
+                    <span className="text-xs font-normal text-muted" title="Brouillon : à compléter puis valider">à valider</span>
+                  ) : complete ? (
                     <>
                       <Money value={share(sale, figures)} strong={!admin} />
                       {sale.split_with && <span className="block text-xs font-normal text-muted">{admin ? 'à partager ½ / ½' : 'ma moitié'}</span>}
@@ -184,7 +192,8 @@ export function SalesTable({
         <tfoot>
           <tr className="border-t border-line font-semibold">
             <td className={tdCls} colSpan={admin ? 5 : 4}>
-              Total · {sales.length} vente{sales.length > 1 ? 's' : ''}
+              Total · {counted.length} vente{counted.length > 1 ? 's' : ''}
+              {drafts > 0 && <span className="ml-2 text-xs font-normal text-muted">+ {drafts} brouillon{drafts > 1 ? 's' : ''} non compté{drafts > 1 ? 's' : ''}</span>}
               {hidden > 0 && <span className="ml-2 text-xs font-normal text-muted">commission hors {hidden} dossier{hidden > 1 ? 's' : ''} non validé{hidden > 1 ? 's' : ''}</span>}
             </td>
             <td className={tdRight}>
@@ -194,10 +203,10 @@ export function SalesTable({
               <Money value={totals.revenueHt} />
             </td>
             <td className={tdRight}>
-              <Money value={sales.reduce((sum, sale) => sum + Number(sale.warranty_extension), 0)} />
+              <Money value={counted.reduce((sum, sale) => sum + Number(sale.warranty_extension), 0)} />
             </td>
             <td className={tdRight}>
-              <Money value={sales.reduce((sum, sale) => sum + Number(sale.warranty_cost), 0)} />
+              <Money value={counted.reduce((sum, sale) => sum + Number(sale.warranty_cost), 0)} />
             </td>
             <td className={tdRight}>
               <Money value={totals.tca} />

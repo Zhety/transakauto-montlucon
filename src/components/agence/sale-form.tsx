@@ -242,8 +242,10 @@ export function SaleForm({
   const pickSeller = sellers.length > 1
   const partners = team.filter((member) => member.active && member.id !== draft.seller_id)
 
-  async function submit(event: React.FormEvent) {
+  /** `asDraft` : brouillon, enregistré sans contrôle des champs (le commercial complète plus tard, photos depuis le téléphone). */
+  async function submit(event: React.SyntheticEvent, asDraft = false) {
     event.preventDefault()
+    if (asDraft) return save(true)
     if (!payload.vehicle) {
       setError('Indiquez la marque et le modèle du véhicule.')
       return
@@ -289,13 +291,18 @@ export function SaleForm({
       setError('Choisissez le commercial avec qui la vente est scindée.')
       return
     }
+    return save(false)
+  }
+
+  async function save(asDraft: boolean) {
+    const body = { ...payload, draft: asDraft, vehicle: payload.vehicle || 'Véhicule à préciser', sold_at: payload.sold_at || todayIso() }
     setSaving(true)
     setError(null)
     try {
       const supabase = createBrowserSupabase()
       const query = initial
-        ? supabase.from('agency_sales').update(payload).eq('id', initial.id)
-        : supabase.from('agency_sales').insert(payload)
+        ? supabase.from('agency_sales').update(body).eq('id', initial.id)
+        : supabase.from('agency_sales').insert(body)
       // `select` : une écriture refusée par RLS répond « ok » sans ligne.
       const { data, error: dbError } = await query.select('*').single()
       if (dbError) throw dbError
@@ -315,7 +322,7 @@ export function SaleForm({
         setUploading(false)
         setPending([])
       }
-      if (failed.length) window.alert(`Vente enregistrée, mais ${failed.length} pièce(s) n'ont pas pu être déposées : ${failed.join(', ')}. Rouvrez la vente pour réessayer.`)
+      if (failed.length) window.alert(`${asDraft ? 'Brouillon' : 'Vente'} enregistré${asDraft ? '' : 'e'}, mais ${failed.length} pièce(s) n'ont pas pu être déposées : ${failed.join(', ')}. Rouvrez la vente pour réessayer.`)
       onSaved(saved)
       if (!initial) setDraft(emptyDraft(draft.seller_id))
     } catch (cause) {
@@ -596,10 +603,20 @@ export function SaleForm({
             Annuler
           </button>
         )}
+        {(!initial || initial.draft) && (
+          <button type="button" onClick={(event) => void submit(event, true)} disabled={saving || uploading} className={ghostBtn} title="Enregistrer sans contrôle des champs ; à compléter et valider plus tard">
+            {initial ? 'Enregistrer le brouillon' : 'Enregistrer en brouillon'}
+          </button>
+        )}
         <button type="submit" disabled={saving || uploading} className={primaryBtn}>
-          {saving ? 'Enregistrement…' : initial ? 'Enregistrer' : 'Ajouter la vente'}
+          {saving ? 'Enregistrement…' : initial ? (initial.draft ? 'Valider la vente' : 'Enregistrer') : 'Ajouter la vente'}
         </button>
       </div>
+      {(!initial || initial.draft) && (
+        <p className="mt-2 text-right text-xs text-muted">
+          Un brouillon ne compte dans aucun chiffre. Reprenez-le depuis « Ventes », sur l&apos;ordinateur ou le téléphone, pour ajouter les photos des pièces puis valider.
+        </p>
+      )}
     </form>
   )
 }
