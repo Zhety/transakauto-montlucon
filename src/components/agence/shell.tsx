@@ -15,15 +15,6 @@ const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeL
 const NAV: NavItem[] = [
   {
     page: '',
-    label: 'Ventes',
-    icon: (
-      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
-        <path d="M3 16h14M5 13V9m4 4V5m4 8v-3m4 3V7" />
-      </svg>
-    ),
-  },
-  {
-    page: 'stats',
     label: 'Finances',
     commercial: true,
     icon: (
@@ -33,12 +24,21 @@ const NAV: NavItem[] = [
     ),
   },
   {
-    page: 'stats',
-    label: 'Statistiques',
+    page: '',
+    label: 'Tableau de bord',
     admin: true,
     icon: (
       <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
         <circle cx="10" cy="10" r="7" /><path d="M10 3v7h7M10 10l-5 5" />
+      </svg>
+    ),
+  },
+  {
+    page: 'ventes',
+    label: 'Ventes',
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <path d="M3 16h14M5 13V9m4 4V5m4 8v-3m4 3V7" />
       </svg>
     ),
   },
@@ -77,7 +77,7 @@ const NAV: NavItem[] = [
 /**
  * Cadre commun : menu latéral fixe (barre haute repliable sur mobile),
  * navigation selon le rôle, déconnexion. `alerts` : pièces à contrôler, affiché
- * en pastille sur « Alertes » pour les administrateurs.
+ * en pastille sur « Contrôles » pour les administrateurs.
  */
 export function AgencyShell({
   user,
@@ -115,7 +115,7 @@ export function AgencyShell({
         const active = isActive(item)
         return (
           <Link
-            key={item.page}
+            key={item.label}
             href={agencyHref(base, item.page)}
             aria-current={active ? 'page' : undefined}
             className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
@@ -144,10 +144,12 @@ export function AgencyShell({
   )
 
   const logo = (
-    <div className="flex items-baseline gap-1">
-      <span className="text-[15px] font-semibold tracking-[0.18em]">TRANSAK</span>
-      <span className="text-[15px] font-light tracking-[0.18em] text-accent">AUTO</span>
-      <span className="ml-2 text-sm text-muted">Agence</span>
+    <div>
+      <div className="flex items-baseline gap-1">
+        <span className="text-[15px] font-semibold tracking-[0.18em]">TRANSAK</span>
+        <span className="text-[15px] font-light tracking-[0.18em] text-accent">AUTO</span>
+      </div>
+      <p className="text-xs text-muted">Agence de Montluçon</p>
     </div>
   )
 

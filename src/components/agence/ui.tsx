@@ -13,7 +13,7 @@ export const ghostBtn =
 export const cardCls = 'rounded-2xl border border-line bg-card p-5 shadow-sm'
 export const linkBtn = 'text-graphite underline-offset-2 hover:text-ink hover:underline'
 
-/** Grand chiffre du tableau de bord. */
+/** Grand chiffre du tableau de bord. Le libellé réserve deux lignes : les chiffres d'une même rangée restent alignés. */
 export function Kpi({
   label,
   value,
@@ -29,8 +29,8 @@ export function Kpi({
     tone === 'accent' ? 'text-accent-ink' : tone === 'good' ? 'text-emerald-700' : tone === 'bad' ? 'text-red-700' : 'text-ink'
   return (
     <div className="rounded-2xl border border-line bg-card px-4 py-3.5">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums tracking-tight ${color}`}>{value}</p>
+      <p className="min-h-8 text-xs font-medium uppercase leading-4 tracking-wide text-muted">{label}</p>
+      <p className={`mt-1 text-2xl font-semibold tracking-tight ${color}`}>{value}</p>
       {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
     </div>
   )
