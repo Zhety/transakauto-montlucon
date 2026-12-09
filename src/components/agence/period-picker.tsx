@@ -19,11 +19,15 @@ export function PeriodPicker({ value, months, onChange }: { value: Period; month
   const [from, setFrom] = useState(value.kind === 'range' ? bounds.from : '')
   const [to, setTo] = useState(value.kind === 'range' ? bounds.to : '')
   useEffect(() => {
+    // Un mois ou une année choisi ailleurs efface les dates en cours de saisie ; une période déjà « du … au » les garde.
     if (value.kind !== 'range') {
       setFrom('')
       setTo('')
+    } else {
+      setFrom(bounds.from)
+      setTo(bounds.to)
     }
-  }, [value])
+  }, [value, bounds.from, bounds.to])
 
   const years = [...new Set(months.map((key) => Number(key.slice(0, 4))))].sort((a, b) => b - a)
   const thisMonth = currentMonthPeriod()
@@ -59,12 +63,17 @@ export function PeriodPicker({ value, months, onChange }: { value: Period; month
           </option>
         ))}
       </select>
-      <label className={`flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-sm ${value.kind === 'range' ? 'border-ink' : 'border-line'}`}>
-        <span className="pl-1 text-muted">Du</span>
-        <input type="date" aria-label="Début de période" value={from} max={to || undefined} onChange={(event) => range(event.target.value, to)} className={dateInput} />
-        <span className="text-muted">au</span>
-        <input type="date" aria-label="Fin de période" value={to} min={from || undefined} onChange={(event) => range(from, event.target.value)} className={dateInput} />
-      </label>
+      {/* Pas de <label> autour des deux champs : sur téléphone, un tap sur « au » pourrait ouvrir le premier calendrier et changer la mauvaise date. */}
+      <div role="group" aria-label="Période entre deux dates" className={`flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-sm ${value.kind === 'range' ? 'border-ink' : 'border-line'}`}>
+        <label htmlFor="period-from" className="pl-1 text-muted">
+          Du
+        </label>
+        <input id="period-from" type="date" value={from} max={to || undefined} onChange={(event) => range(event.target.value, to)} className={dateInput} />
+        <label htmlFor="period-to" className="text-muted">
+          au
+        </label>
+        <input id="period-to" type="date" value={to} min={from || undefined} onChange={(event) => range(from, event.target.value)} className={dateInput} />
+      </div>
     </div>
   )
 }
