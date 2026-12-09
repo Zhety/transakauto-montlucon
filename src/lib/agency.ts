@@ -97,7 +97,7 @@ export interface AgencySale {
   buyer_city: string | null
   /** Calculée par la base : « rue, code postal ville ». */
   buyer_address: string | null
-  /** Prix du véhicule seul, ce que touche le propriétaire (bon de réservation, attestation de vente). */
+  /** Ce que touche le propriétaire : le prix de l'attestation de vente. Sur le bon de réservation, « prix du véhicule seul » = net vendeur + intermédiation TTC, et « frais d'agence » = mise à la route. */
   net_seller_price: number | null
   /** Vendeur du véhicule (le propriétaire, pas le commercial). */
   vendor_name: string | null

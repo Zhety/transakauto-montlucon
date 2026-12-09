@@ -283,7 +283,7 @@ export function SaleForm({
         return
       }
       if (payload.net_seller_price === null) {
-        setError('Indiquez le net vendeur (prix du véhicule seul).')
+        setError('Indiquez le net vendeur (le prix inscrit sur l’attestation de vente).')
         return
       }
     }
@@ -392,7 +392,7 @@ export function SaleForm({
             </label>
             <input id="vendor_name" autoComplete="off" placeholder="Nom et prénom" className={fieldCls} value={draft.vendor_name} onChange={set('vendor_name')} />
           </div>
-          <AmountField id="net_seller_price" label="Net vendeur (prix du véhicule seul)" value={draft.net_seller_price} onChange={set('net_seller_price')} />
+          <AmountField id="net_seller_price" label="Net vendeur (prix de l’attestation de vente)" value={draft.net_seller_price} onChange={set('net_seller_price')} />
           <div className="sm:col-span-2">
             <label className={labelCls} htmlFor="vendor_street">
               Numéro et rue
