@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { type AgencyCost, type AgencySale, addMonths, costAppliesTo, currentMonthKey, formatEuros, monthKey, monthLabel, monthRange, monthStart, royaltyHt } from '@/lib/agency'
+import { type AgencyAppointment, type AgencyCost, type AgencySale, addMonths, appointmentMonth, callCenterCost, costAppliesTo, currentMonthKey, formatEuros, monthKey, monthLabel, monthRange, monthStart, royaltyHt } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { ErrorBanner, Kpi, Money, MonthPicker, cardCls, describeError, fieldCls, labelCls, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
 
@@ -10,7 +10,7 @@ type Draft = { label: string; amount: string; recurring: 'fixe' | 'ponctuelle'; 
 type SaleTtc = Pick<AgencySale, 'sold_at' | 'road_fees_ttc' | 'intermediation_ttc'>
 
 /** Charges de l'agence : fixes mensuelles (loyer, Leboncoin…), ponctuelles, plus la redevance calculée sur les ventes. */
-export function CostsManager({ initialCosts, sales = [] }: { initialCosts: AgencyCost[]; sales?: SaleTtc[] }) {
+export function CostsManager({ initialCosts, sales = [], appointments = [], rdvPrice = 0 }: { initialCosts: AgencyCost[]; sales?: SaleTtc[]; appointments?: Pick<AgencyAppointment, 'scheduled_at'>[]; rdvPrice?: number }) {
   const current = currentMonthKey()
   const [costs, setCosts] = useState(initialCosts)
   const [month, setMonth] = useState(current)
@@ -28,6 +28,8 @@ export function CostsManager({ initialCosts, sales = [] }: { initialCosts: Agenc
   const fixed = applicable.filter((cost) => cost.recurring)
   const oneOff = applicable.filter((cost) => !cost.recurring)
   const total = applicable.reduce((sum, cost) => sum + Number(cost.amount_ht), 0)
+  // Part agence (60 %) des rendez-vous call center du mois : une charge automatique.
+  const callCenter = useMemo(() => callCenterCost(appointments.filter((item) => appointmentMonth(item) === month).length, rdvPrice), [appointments, month, rdvPrice])
   const royalty = useMemo(() => {
     const ttc = sales.filter((sale) => monthKey(sale.sold_at) === month).reduce((sum, sale) => sum + Number(sale.road_fees_ttc) + Number(sale.intermediation_ttc), 0)
     return royaltyHt(ttc)
@@ -90,11 +92,12 @@ export function CostsManager({ initialCosts, sales = [] }: { initialCosts: Agenc
         <MonthPicker value={month} options={options} onChange={setMonth} />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Seuil de rentabilité HT" value={formatEuros(total + royalty)} hint={`${monthLabel(month)} · charges + redevance`} tone="accent" />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <Kpi label="Seuil de rentabilité HT" value={formatEuros(total + callCenter.agency + royalty)} hint={`${monthLabel(month)} · charges + call center + redevance`} tone="accent" />
         <Kpi label="Charges fixes" value={formatEuros(fixed.reduce((sum, cost) => sum + Number(cost.amount_ht), 0))} hint={`${fixed.length} ligne${fixed.length > 1 ? 's' : ''}`} />
         <Kpi label="Ponctuelles" value={formatEuros(oneOff.reduce((sum, cost) => sum + Number(cost.amount_ht), 0))} hint={`${oneOff.length} ligne${oneOff.length > 1 ? 's' : ''}`} />
         <Kpi label="Redevance HT" value={formatEuros(royalty)} hint="7 % du CA TTC du mois ÷ 1,2 · calculée automatiquement" />
+        <Kpi label="Call center HT" value={formatEuros(callCenter.agency)} hint={callCenter.count > 0 ? `${callCenter.count} RDV × ${formatEuros(rdvPrice, true)} × 60 % · part agence` : 'aucun RDV ce mois-ci'} />
       </div>
 
       <form onSubmit={add} className={cardCls}>

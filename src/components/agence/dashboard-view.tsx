@@ -3,12 +3,16 @@
 import Link from 'next/link'
 import { useCallback, useMemo, useState } from 'react'
 import {
+  type AgencyAppointment,
   type AgencyCost,
   type AgencySale,
   type AgencySaleDocument,
+  type AgencySettings,
   type AgencyUser,
   agencyUserName,
   agentShare,
+  appointmentMonth,
+  callCenterCost,
   computeSale,
   dossierValidated,
   formatEuros,
@@ -67,6 +71,8 @@ export function DashboardView({
   users,
   costs,
   documents,
+  appointments = [],
+  settings = { call_center_rdv_price_ht: 0 },
   base,
 }: {
   user: AgencyUser
@@ -74,6 +80,9 @@ export function DashboardView({
   users: AgencyUser[]
   costs: AgencyCost[]
   documents: AgencySaleDocument[]
+  /** Rendez-vous call center (les siens pour un commercial, tous pour l'admin). */
+  appointments?: AgencyAppointment[]
+  settings?: AgencySettings
   base: string
 }) {
   const admin = user.role === 'admin'
@@ -102,7 +111,11 @@ export function DashboardView({
   const covered = useMemo(() => periodMonths(period), [period])
   const s = useMemo(() => stats(periodSales), [periodSales])
   const mine = useMemo(() => myCommission(periodSales), [periodSales, myCommission])
-  const chargesTotal = useMemo(() => sumCosts(costs, covered), [costs, covered])
+  // Call center : 40 % des RDV du mois pour le commercial (déduit de sa facture), 60 % en charge pour l'agence.
+  const callCenter = useCallback((months: string[]) => callCenterCost(appointments.filter((item) => months.includes(appointmentMonth(item))).length, settings.call_center_rdv_price_ht), [appointments, settings])
+  const cc = useMemo(() => callCenter(covered), [callCenter, covered])
+  const costsOnly = useMemo(() => sumCosts(costs, covered), [costs, covered])
+  const chargesTotal = costsOnly + cc.agency
   const royalty = royaltyHt(s.feesTtc)
   const threshold = chargesTotal + royalty
   const result = s.agencyNet - threshold
@@ -115,19 +128,20 @@ export function DashboardView({
     (key: string) => {
       const list = sales.filter((sale) => monthKey(sale.sold_at) === key)
       const row = stats(list)
-      const chargesHt = sumCosts(costs, [key])
+      const ccMonth = callCenter([key])
+      const chargesHt = sumCosts(costs, [key]) + ccMonth.agency
       const royaltyMonth = royaltyHt(row.feesTtc)
       const own = myCommission(list)
-      return { key, ...row, chargesHt, royaltyMonth, result: row.agencyNet - chargesHt - royaltyMonth, mine: own.amount, pending: own.pending }
+      return { key, ...row, chargesHt, royaltyMonth, result: row.agencyNet - chargesHt - royaltyMonth, mine: own.amount, pending: own.pending, ccCount: ccMonth.count, ccAgent: ccMonth.agent, ccAgency: ccMonth.agency }
     },
-    [sales, costs, myCommission],
+    [sales, costs, myCommission, callCenter],
   )
   const chart = useMemo(() => {
     const active = new Set(covered)
     return chartMonths(period).map((key) => ({ ...monthRow(key), active: active.has(key) }))
   }, [period, covered, monthRow])
   const points = (pick: (row: (typeof chart)[number]) => number) => chart.map((row) => ({ month: row.key, value: pick(row), active: row.active }))
-  const history = useMemo(() => options.map(monthRow).filter((row) => row.count > 0 || row.chargesHt > 0), [options, monthRow])
+  const history = useMemo(() => options.map(monthRow).filter((row) => row.count > 0 || row.chargesHt > 0 || row.ccCount > 0), [options, monthRow])
 
   const perSeller = useMemo(() => {
     const own = new Map<string, AgencySale[]>()
@@ -173,15 +187,16 @@ export function DashboardView({
           <Kpi label="CA HT" value={euros(s.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
           <Kpi label="Commissions agents" value={euros(s.agentCommission)} />
           <Kpi label="Net agence" value={euros(s.agencyNet)} tone="accent" hint="commission agence − nettoyage" />
-          <Kpi label="Charges + redevance" value={euros(threshold)} hint={`${euros(chargesTotal)} + ${euros(royalty)}`} />
+          <Kpi label="Charges + redevance" value={euros(threshold)} hint={`${euros(costsOnly)} charges${cc.agency > 0 ? ` + ${euros(cc.agency)} call center` : ''} + ${euros(royalty)} redevance`} />
           <Kpi label="Résultat HT" value={euros(result)} tone={profitable ? 'good' : 'bad'} hint={profitable ? 'Rentable' : 'Sous le seuil'} />
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Kpi label="Ventes" value={String(s.count)} hint={drafts > 0 ? `${label} · ${plural(drafts, 'brouillon')} non compté${drafts > 1 ? 's' : ''}` : label} />
           <Kpi label="CA TTC" value={euros(s.totalTtc)} hint="MAR + intermédiation + garantie vendue" />
           <Kpi label="CA HT" value={euros(s.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
           <Kpi label="Ma commission" value={euros(mine.amount)} tone="accent" hint={mine.pending > 0 ? `${plural(mine.pending, 'vente')} en attente de validation des pièces` : 'dossiers validés'} />
+          <Kpi label="Call center à déduire" value={cc.agent > 0 ? `− ${euros(cc.agent)}` : euros(0)} hint={cc.count > 0 ? `${plural(cc.count, 'RDV')} × 40 % · net à facturer ${euros(mine.amount - cc.agent)}` : 'aucun RDV sur la période'} />
         </div>
       )}
 
@@ -228,7 +243,7 @@ export function DashboardView({
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-lg font-semibold tracking-tight">Seuil de rentabilité HT</h2>
             <p className="text-sm text-muted">
-              Seuil : <strong className="text-ink">{euros(threshold)}</strong> de net agence à dégager sur la période ({euros(chargesTotal)} de charges + {euros(royalty)} de redevance, 7 % du CA TTC en HT).
+              Seuil : <strong className="text-ink">{euros(threshold)}</strong> de net agence à dégager sur la période ({euros(chargesTotal)} de charges{cc.agency > 0 ? ` dont ${euros(cc.agency)} de call center` : ''} + {euros(royalty)} de redevance, 7 % du CA TTC en HT).
             </p>
           </div>
           <div className="mt-4 h-3 overflow-hidden rounded-full bg-paper">
@@ -334,12 +349,15 @@ export function DashboardView({
                   <>
                     <th className={thRight}>Commissions</th>
                     <th className={thRight}>Net agence</th>
-                    <th className={thRight}>Charges HT</th>
+                    <th className={thRight} title="Charges saisies + part agence du call center (60 % des RDV)">Charges HT</th>
                     <th className={thRight}>Redevance</th>
                     <th className={thRight}>Résultat HT</th>
                   </>
                 ) : (
-                  <th className={thRight}>Ma commission</th>
+                  <>
+                    <th className={thRight}>Ma commission</th>
+                    <th className={thRight} title="40 % des RDV call center du mois, déduits de la facture">Call center</th>
+                  </>
                 )}
               </tr>
             </thead>
@@ -370,10 +388,15 @@ export function DashboardView({
                       <td className={`${tdRight} font-semibold ${row.result >= 0 ? 'text-emerald-700' : 'text-red-700'}`}><Money value={row.result} /></td>
                     </>
                   ) : (
-                    <td className={`${tdRight} font-semibold text-accent-ink`}>
-                      <Money value={row.mine} />
-                      {row.pending > 0 && <span className="ml-1 text-xs font-normal text-muted">({row.pending} à valider)</span>}
-                    </td>
+                    <>
+                      <td className={`${tdRight} font-semibold text-accent-ink`}>
+                        <Money value={row.mine} />
+                        {row.pending > 0 && <span className="ml-1 text-xs font-normal text-muted">({row.pending} à valider)</span>}
+                      </td>
+                      <td className={tdRight}>
+                        {row.ccCount > 0 ? <>− <Money value={row.ccAgent} /> <span className="text-xs text-muted">({row.ccCount} RDV)</span></> : '—'}
+                      </td>
+                    </>
                   )}
                 </tr>
               ))}

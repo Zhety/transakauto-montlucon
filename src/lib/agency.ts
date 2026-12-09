@@ -313,6 +313,50 @@ export interface AgencyCost {
   created_at: string
 }
 
+/** Rendez-vous pris par le call center pour un commercial. */
+export interface AgencyAppointment {
+  id: string
+  seller_id: string
+  /** Date et heure du rendez-vous (ISO). */
+  scheduled_at: string
+  prospect_name: string
+  phone: string | null
+  vehicle: string | null
+  /** null = pas encore renseigné, true = venu, false = pas venu. */
+  came: boolean | null
+  comment: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** Réglages de l'agence (table `agency_settings`, clé / valeur). */
+export interface AgencySettings {
+  /** Prix HT facturé par le call center pour un rendez-vous. */
+  call_center_rdv_price_ht: number
+}
+
+export const SETTINGS_DEFAULTS: AgencySettings = { call_center_rdv_price_ht: 0 }
+
+export function parseSettings(rows: { key: string; value: string }[] | null | undefined): AgencySettings {
+  const map = new Map((rows ?? []).map((row) => [row.key, row.value]))
+  const price = Number(map.get('call_center_rdv_price_ht'))
+  return { call_center_rdv_price_ht: Number.isFinite(price) && price >= 0 ? price : 0 }
+}
+
+/** Part du commercial sur un rendez-vous call center (le reste est une charge de l'agence). */
+export const CALL_CENTER_AGENT_SHARE = 0.4
+
+/** Mois `AAAA-MM` d'un rendez-vous, en heure locale. */
+export function appointmentMonth(appointment: Pick<AgencyAppointment, 'scheduled_at'>): string {
+  return monthKey(new Date(appointment.scheduled_at))
+}
+
+/** Facturation call center d'un lot de rendez-vous : total HT, part commerciaux (40 %), part agence (60 %). */
+export function callCenterCost(count: number, priceHt: number): { count: number; total: number; agent: number; agency: number } {
+  const total = count * priceHt
+  return { count, total, agent: total * CALL_CENTER_AGENT_SHARE, agency: total * (1 - CALL_CENTER_AGENT_SHARE) }
+}
+
 /** Taux et constantes de l'agence. */
 export const VAT = 1.2
 export const AGENT_SHARE = 0.4

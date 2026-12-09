@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { DashboardView } from '@/components/agence/dashboard-view'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
-import type { AgencyCost, AgencySale, AgencySaleDocument, AgencyUser } from '@/lib/agency'
+import { type AgencyAppointment, type AgencyCost, type AgencySale, type AgencySaleDocument, type AgencyUser, parseSettings } from '@/lib/agency'
 import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import { createServerSupabase } from '@/lib/supabase'
@@ -20,11 +20,13 @@ export default async function AgencyHomePage() {
   const isAdmin = user.role === 'admin'
   // Lectures soumises à RLS : un commercial ne reçoit que ses ventes (et celles scindées avec lui).
   const supabase = createServerSupabase(await cookies())
-  const [{ data: sales }, { data: users }, { data: costs }, { data: documents }, alerts] = await Promise.all([
+  const [{ data: sales }, { data: users }, { data: costs }, { data: documents }, { data: appointments }, { data: settings }, alerts] = await Promise.all([
     supabase.from('agency_sales').select('*').order('sold_at', { ascending: false }),
     supabase.from('agency_users').select('*').order('first_name'),
     isAdmin ? supabase.from('agency_costs').select('*').order('month') : Promise.resolve({ data: [] as AgencyCost[] }),
     supabase.from('agency_sale_documents').select('*').order('created_at', { ascending: false }),
+    supabase.from('agency_appointments').select('*'),
+    supabase.from('agency_settings').select('key, value'),
     isAdmin ? countAlerts() : Promise.resolve(0),
   ])
 
@@ -36,6 +38,8 @@ export default async function AgencyHomePage() {
         users={(users ?? []) as AgencyUser[]}
         costs={(costs ?? []) as AgencyCost[]}
         documents={(documents ?? []) as AgencySaleDocument[]}
+        appointments={(appointments ?? []) as AgencyAppointment[]}
+        settings={parseSettings(settings)}
         base={base}
       />
     </AgencyShell>

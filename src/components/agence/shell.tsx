@@ -43,6 +43,26 @@ const NAV: NavItem[] = [
     ),
   },
   {
+    page: 'prospection',
+    label: 'Prospection',
+    commercial: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <path d="M4 4h3l1.5 3.5L6.7 9a9 9 0 004.3 4.3l1.5-1.8L16 13v3a1 1 0 01-1 1A12 12 0 013 5a1 1 0 011-1z" />
+      </svg>
+    ),
+  },
+  {
+    page: 'prospection',
+    label: 'Retour call center',
+    admin: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <path d="M4 4h3l1.5 3.5L6.7 9a9 9 0 004.3 4.3l1.5-1.8L16 13v3a1 1 0 01-1 1A12 12 0 013 5a1 1 0 011-1z" />
+      </svg>
+    ),
+  },
+  {
     page: 'alertes',
     label: 'Contrôles',
     admin: true,
