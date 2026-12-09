@@ -112,8 +112,75 @@ export interface AgencySale {
   split_with: string | null
   /** Brouillon : saisie commencée, comptée nulle part, pièces vérifiées à la validation. */
   draft: boolean
+  /** Avis Google du vendeur (propriétaire) : étoiles 1 à 5, commentaire recopié, date de saisie. */
+  vendor_review_stars: number | null
+  vendor_review_text: string | null
+  vendor_review_at: string | null
+  /** Avis Google de l'acheteur. */
+  buyer_review_stars: number | null
+  buyer_review_text: string | null
+  buyer_review_at: string | null
   created_at: string
   updated_at: string
+}
+
+// --- Avis Google et objectifs ----------------------------------------------
+
+export type ReviewParty = 'vendor' | 'buyer'
+export const REVIEW_PARTIES: ReviewParty[] = ['vendor', 'buyer']
+export const REVIEW_PARTY_LABEL: Record<ReviewParty, string> = { vendor: 'Vendeur', buyer: 'Acheteur' }
+/** Objectif : la moitié des avis possibles (deux par vente : vendeur et acheteur). */
+export const REVIEW_TARGET = 0.5
+export const REVIEWS_PER_SALE = 2
+
+export type ReviewFields = Pick<AgencySale, 'vendor_review_stars' | 'vendor_review_text' | 'vendor_review_at' | 'buyer_review_stars' | 'buyer_review_text' | 'buyer_review_at'>
+
+export function reviewOf(sale: ReviewFields, party: ReviewParty): { stars: number; text: string | null; at: string | null } | null {
+  const stars = party === 'vendor' ? sale.vendor_review_stars : sale.buyer_review_stars
+  if (!stars) return null
+  return { stars, text: party === 'vendor' ? sale.vendor_review_text : sale.buyer_review_text, at: party === 'vendor' ? sale.vendor_review_at : sale.buyer_review_at }
+}
+
+/** Nombre d'avis obtenus sur une vente : 0, 1 ou 2. */
+export function reviewCount(sale: ReviewFields): number {
+  return REVIEW_PARTIES.filter((party) => reviewOf(sale, party)).length
+}
+
+export interface RatioStat {
+  /** Numérateur (obtenu). */
+  count: number
+  /** Dénominateur (possible). */
+  total: number
+  /** 0–1, ou null sans dénominateur. */
+  rate: number | null
+}
+
+function ratio(count: number, total: number): RatioStat {
+  return { count, total, rate: total > 0 ? count / total : null }
+}
+
+/** Avis Google : obtenus sur deux par vente (brouillons exclus). */
+export function reviewStat(sales: (ReviewFields & Pick<AgencySale, 'draft'>)[]): RatioStat & { target: number; averageStars: number | null } {
+  const counted = sales.filter((sale) => !sale.draft)
+  const stars = counted.flatMap((sale) => REVIEW_PARTIES.map((party) => reviewOf(sale, party)?.stars ?? 0).filter(Boolean))
+  const stat = ratio(counted.reduce((sum, sale) => sum + reviewCount(sale), 0), counted.length * REVIEWS_PER_SALE)
+  return { ...stat, target: Math.ceil(stat.total * REVIEW_TARGET), averageStars: stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : null }
+}
+
+/** Ventes avec une garantie vendue (prix de garantie > 0), sur les ventes comptées. */
+export function warrantyStat(sales: Pick<AgencySale, 'warranty_extension' | 'draft'>[]): RatioStat {
+  const counted = sales.filter((sale) => !sale.draft)
+  return ratio(counted.filter((sale) => Number(sale.warranty_extension) > 0).length, counted.length)
+}
+
+/** Entrées en mandat sur les RDV call center dont l'issue est connue (oui ou non). */
+export function mandateStat(appointments: Pick<AgencyAppointment, 'mandate'>[]): RatioStat & { pending: number } {
+  const decided = appointments.filter((item) => item.mandate !== null)
+  return { ...ratio(decided.filter((item) => item.mandate === true).length, decided.length), pending: appointments.length - decided.length }
+}
+
+export function formatRate(rate: number | null): string {
+  return rate === null ? '—' : `${Math.round(rate * 100)} %`
 }
 
 /** « Prénom NOM » de l'acheteur, ou null si rien n'est renseigné. */

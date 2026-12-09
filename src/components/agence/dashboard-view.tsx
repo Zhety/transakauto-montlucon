@@ -28,6 +28,7 @@ import { ChartCard, MonthBars, countTick, euroTick } from './charts'
 import { DocumentPreview } from './documents'
 import { PeriodPicker } from './period-picker'
 import { RemindersCard } from './reminders-card'
+import { ReviewModal } from './review-modal'
 import { SaleModal } from './sale-modal'
 import { SalesTable } from './sales-table'
 import { Kpi, Money, cardCls, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
@@ -91,6 +92,7 @@ export function DashboardView({
   const [allSales, setAllSales] = useState(initialSales)
   const [rdvs, setRdvs] = useState(appointments)
   const [modal, setModal] = useState<'closed' | 'new' | AgencySale>('closed')
+  const [reviewing, setReviewing] = useState<AgencySale | null>(null)
   // Les brouillons ne comptent dans aucun chiffre.
   const sales = useMemo(() => allSales.filter((sale) => !sale.draft), [allSales])
   const drafts = allSales.length - sales.length
@@ -411,7 +413,17 @@ export function DashboardView({
 
       <section className={cardCls}>
         <h2 className="text-lg font-semibold tracking-tight">Véhicules vendus · {label.charAt(0).toLowerCase() + label.slice(1)}</h2>
-        <SalesTable sales={periodSales} mode={admin ? 'admin' : 'commercial'} users={byId} userId={user.id} documents={bySale} onEdit={(sale) => setModal(sale)} onPreview={docs.setPreview} emptyText="Aucune vente sur cette période." />
+        <SalesTable sales={periodSales} mode={admin ? 'admin' : 'commercial'} users={byId} userId={user.id} documents={bySale} onEdit={(sale) => setModal(sale)} onReview={setReviewing} onPreview={docs.setPreview} emptyText="Aucune vente sur cette période." />
+        {reviewing && (
+          <ReviewModal
+            sale={reviewing}
+            onSaved={(sale) => {
+              setAllSales((list) => list.map((item) => (item.id === sale.id ? sale : item)))
+              setReviewing(null)
+            }}
+            onClose={() => setReviewing(null)}
+          />
+        )}
       </section>
 
       {modal !== 'closed' && (

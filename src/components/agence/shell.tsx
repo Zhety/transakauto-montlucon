@@ -43,6 +43,15 @@ const NAV: NavItem[] = [
     ),
   },
   {
+    page: 'objectifs',
+    label: 'Objectifs',
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <circle cx="10" cy="10" r="7" /><circle cx="10" cy="10" r="3.5" /><path d="M10 10h.01" />
+      </svg>
+    ),
+  },
+  {
     page: 'prospection',
     label: 'Prospection',
     commercial: true,

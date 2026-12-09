@@ -2,6 +2,7 @@
 
 import { type AgencySale, type AgencySaleDocument, type AgencyUser, agentShare, buyerName, computeSale, docsRequired, dossierValidated, formatDay, formatEuros, greenKinds, requiredKinds, sumSales } from '@/lib/agency'
 import { DossierDots } from './documents'
+import { ReviewCell } from './review-modal'
 import { CheckChip, IconPaperclip, Money, linkBtn, tdCls, tdRight, thCls, thRight } from './ui'
 
 /** La pièce la plus parlante d'une vente : un écart avant un conforme, le plus récent sinon. */
@@ -23,6 +24,7 @@ export function SalesTable({
   documents,
   onEdit,
   onRemove,
+  onReview,
   onPreview,
   emptyText = 'Aucune vente.',
 }: {
@@ -34,6 +36,8 @@ export function SalesTable({
   documents: Map<string, AgencySaleDocument[]>
   onEdit?: (sale: AgencySale) => void
   onRemove?: (sale: AgencySale) => void
+  /** Saisie des avis Google (vendeur, acheteur) de la vente. */
+  onReview?: (sale: AgencySale) => void
   onPreview: (doc: AgencySaleDocument) => void
   emptyText?: string
 }) {
@@ -54,7 +58,7 @@ export function SalesTable({
 
   return (
     <div className="-mx-5 mt-3 overflow-x-auto px-5">
-      <table className={`w-full text-[13px] ${admin ? 'min-w-[1300px]' : 'min-w-[980px]'}`}>
+      <table className={`w-full text-[13px] ${admin ? 'min-w-[1400px]' : 'min-w-[1080px]'}`}>
         <thead>
           <tr className="border-b border-line">
             <th className={thCls}>Date</th>
@@ -62,6 +66,7 @@ export function SalesTable({
             <th className={thCls}>Véhicule</th>
             <th className={thCls}>Vendeur / Acheteur</th>
             <th className={thCls}>Dossier</th>
+            <th className={thCls} title="Avis Google du vendeur (V) et de l'acheteur (A)">Avis</th>
             <th className={thRight}>Total TTC</th>
             <th className={thRight}>CA HT</th>
             <th className={thRight} title="Prix de vente TTC de la garantie (marge + achat)">Garantie vendue</th>
@@ -136,6 +141,7 @@ export function SalesTable({
                     </span>
                   )}
                 </td>
+                <td className={`${tdCls} whitespace-nowrap`}>{sale.draft ? <span className="text-xs text-muted">—</span> : <ReviewCell sale={sale} onClick={onReview && mine ? () => onReview(sale) : undefined} />}</td>
                 <td className={tdRight}>
                   <Money value={figures.totalTtc} />
                 </td>
@@ -191,7 +197,7 @@ export function SalesTable({
         </tbody>
         <tfoot>
           <tr className="border-t border-line font-semibold">
-            <td className={tdCls} colSpan={admin ? 5 : 4}>
+            <td className={tdCls} colSpan={admin ? 6 : 5}>
               Total · {counted.length} vente{counted.length > 1 ? 's' : ''}
               {drafts > 0 && <span className="ml-2 text-xs font-normal text-muted">+ {drafts} brouillon{drafts > 1 ? 's' : ''} non compté{drafts > 1 ? 's' : ''}</span>}
               {hidden > 0 && <span className="ml-2 text-xs font-normal text-muted">commission hors {hidden} dossier{hidden > 1 ? 's' : ''} non validé{hidden > 1 ? 's' : ''}</span>}

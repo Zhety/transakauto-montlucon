@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { type AgencySale, type AgencySaleDocument, type AgencyUser, addMonths, buyerName, currentMonthKey, dossierComplete, formatEuros, monthKey, monthLabel, sumSales } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { DocumentPreview } from './documents'
+import { ReviewModal } from './review-modal'
 import { SaleModal } from './sale-modal'
 import { SalesTable } from './sales-table'
 import { ErrorBanner, MonthPicker, cardCls, describeError, ghostBtn, primaryBtn } from './ui'
@@ -25,6 +26,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
   const admin = user.role === 'admin'
   const [sales, setSales] = useState(initialSales)
   const [modal, setModal] = useState<'closed' | 'new' | AgencySale>('closed')
+  const [reviewing, setReviewing] = useState<AgencySale | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [month, setMonth] = useState(currentMonthKey)
@@ -147,11 +149,22 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
           documents={docs.bySale}
           onEdit={(sale) => setModal(sale)}
           onRemove={(sale) => void remove(sale)}
+          onReview={setReviewing}
           onPreview={docs.setPreview}
           emptyText={sales.length === 0 ? 'Aucune vente pour l’instant. Ajoutez la première avec « + Vente ».' : query.trim() || draftsOnly ? 'Aucune vente ne correspond à ces filtres.' : `Aucune vente en ${monthLabel(month).toLowerCase()}.`}
         />
       </section>
 
+      {reviewing && (
+        <ReviewModal
+          sale={reviewing}
+          onSaved={(sale) => {
+            setSales((list) => list.map((item) => (item.id === sale.id ? sale : item)))
+            setReviewing(null)
+          }}
+          onClose={() => setReviewing(null)}
+        />
+      )}
       {modal !== 'closed' && <SaleModal editing={editing} user={user} users={users} docs={docs} onSaved={upsert} onClose={closeModal} />}
 
       {docs.preview && <DocumentPreview doc={docs.preview} subtitle={previewSubtitle} onClose={closePreview} />}
