@@ -325,11 +325,10 @@ export interface AgencyAppointment {
   /** Entré mandat : null = pas encore renseigné, true = oui, false = non (un rappel est alors fixé). */
   mandate: boolean | null
   comment: string | null
-  /** Date du rappel du prospect quand il n'est pas entré mandat ; poussée dans l'agenda Google de l'agence. */
+  /** Date du rappel du prospect quand il n'est pas entré mandat ; affichée sur les tableaux de bord. */
   callback_at: string | null
-  calendar_event_id: string | null
-  calendar_synced_at: string | null
-  calendar_error: string | null
+  /** Rappel effectué (le commercial l'a coché). */
+  callback_done_at: string | null
   created_at: string
   updated_at: string
 }
@@ -348,38 +347,25 @@ export function parseSettings(rows: { key: string; value: string }[] | null | un
   return { call_center_rdv_price_ht: Number.isFinite(price) && price >= 0 ? price : 0 }
 }
 
-/**
- * Identifiant d'un agenda Google à partir de ce que l'admin colle : son adresse
- * (agence@gmail.com, xxx@group.calendar.google.com), un lien d'intégration
- * (`…?src=…`), un lien iCal (`…/ical/<id>/…`) ou un lien de partage (`…?cid=<base64>`).
- * Vide si rien d'exploitable.
- */
-export function calendarIdFromInput(input: string): string {
-  const value = input.trim()
-  if (!value) return ''
-  const decode = (part: string) => {
-    try {
-      return decodeURIComponent(part)
-    } catch {
-      return part
-    }
-  }
-  const src = value.match(/[?&]src=([^&#]+)/i)
-  if (src) return decode(src[1])
-  const ical = value.match(/\/ical\/([^/]+)\//i)
-  if (ical) return decode(ical[1])
-  const cid = value.match(/[?&]cid=([^&#]+)/i)
-  if (cid) {
-    try {
-      const decoded = typeof atob === 'function' ? atob(decode(cid[1]).replace(/-/g, '+').replace(/_/g, '/')) : ''
-      if (decoded.includes('@')) return decoded
-    } catch {
-      // lien de partage illisible : on tente le reste
-    }
-  }
-  const mail = value.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i)
-  return mail ? mail[0] : ''
+/** Rappels à faire : prospects pas entrés mandat, avec une date, pas encore rappelés ; du plus urgent au plus lointain. */
+export function pendingCallbacks<T extends Pick<AgencyAppointment, 'mandate' | 'callback_at' | 'callback_done_at'>>(appointments: T[]): T[] {
+  return appointments.filter((item) => item.mandate === false && item.callback_at && !item.callback_done_at).sort((a, b) => a.callback_at!.localeCompare(b.callback_at!))
 }
+
+export type CallbackUrgency = 'retard' | 'aujourdhui' | 'bientot' | 'plus_tard'
+
+/** Urgence d'un rappel par rapport à maintenant : en retard, aujourd'hui, dans la semaine, plus tard. */
+export function callbackUrgency(iso: string, now = new Date()): CallbackUrgency {
+  const when = new Date(iso)
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const endOfToday = new Date(startOfToday.getTime() + 24 * 60 * 60 * 1000)
+  if (when < startOfToday) return 'retard'
+  if (when < endOfToday) return 'aujourdhui'
+  if (when < new Date(startOfToday.getTime() + 7 * 24 * 60 * 60 * 1000)) return 'bientot'
+  return 'plus_tard'
+}
+
+export const CALLBACK_URGENCY_LABEL: Record<CallbackUrgency, string> = { retard: 'En retard', aujourdhui: "Aujourd'hui", bientot: 'Cette semaine', plus_tard: 'Plus tard' }
 
 /** Part du commercial sur un rendez-vous call center (le reste est une charge de l'agence). */
 export const CALL_CENTER_AGENT_SHARE = 0.4

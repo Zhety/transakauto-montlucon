@@ -27,6 +27,7 @@ import { agencyHref } from '@/lib/agency-path'
 import { ChartCard, MonthBars, countTick, euroTick } from './charts'
 import { DocumentPreview } from './documents'
 import { PeriodPicker } from './period-picker'
+import { RemindersCard } from './reminders-card'
 import { SaleModal } from './sale-modal'
 import { SalesTable } from './sales-table'
 import { Kpi, Money, cardCls, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
@@ -88,6 +89,7 @@ export function DashboardView({
   const admin = user.role === 'admin'
   const [period, setPeriod] = useState<Period>(currentMonthPeriod)
   const [allSales, setAllSales] = useState(initialSales)
+  const [rdvs, setRdvs] = useState(appointments)
   const [modal, setModal] = useState<'closed' | 'new' | AgencySale>('closed')
   // Les brouillons ne comptent dans aucun chiffre.
   const sales = useMemo(() => allSales.filter((sale) => !sale.draft), [allSales])
@@ -112,7 +114,7 @@ export function DashboardView({
   const s = useMemo(() => stats(periodSales), [periodSales])
   const mine = useMemo(() => myCommission(periodSales), [periodSales, myCommission])
   // Call center : 40 % des RDV du mois pour le commercial (déduit de sa facture), 60 % en charge pour l'agence.
-  const callCenter = useCallback((months: string[]) => callCenterCost(appointments.filter((item) => months.includes(appointmentMonth(item))).length, settings.call_center_rdv_price_ht), [appointments, settings])
+  const callCenter = useCallback((months: string[]) => callCenterCost(rdvs.filter((item) => months.includes(appointmentMonth(item))).length, settings.call_center_rdv_price_ht), [rdvs, settings])
   const cc = useMemo(() => callCenter(covered), [callCenter, covered])
   const costsOnly = useMemo(() => sumCosts(costs, covered), [costs, covered])
   const chargesTotal = costsOnly + cc.agency
@@ -177,6 +179,8 @@ export function DashboardView({
           + Vente
         </button>
       </div>
+
+      <RemindersCard appointments={rdvs} users={byId} admin={admin} prospectionHref={agencyHref(base, 'prospection')} onChange={(item) => setRdvs((list) => list.map((entry) => (entry.id === item.id ? item : entry)))} />
 
       <PeriodPicker value={period} months={options} onChange={setPeriod} />
 

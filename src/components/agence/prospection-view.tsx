@@ -10,7 +10,8 @@ import {
   agencyUserName,
   appointmentMonth,
   callCenterCost,
-  calendarIdFromInput,
+  callbackUrgency,
+  CALLBACK_URGENCY_LABEL,
   currentMonthKey,
   formatEuros,
   monthLabel,
@@ -61,29 +62,19 @@ function fromAppointment(item: AgencyAppointment): Draft {
   }
 }
 
-/** Pousse le rappel dans l'agenda de l'agence (ou l'en retire) ; renvoie le rendez-vous mis à jour. */
-async function syncAgenda(id: string): Promise<{ appointment: AgencyAppointment; error: string | null; mode: string }> {
-  const response = await fetch('/api/agence/prospection/agenda', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })
-  const json = (await response.json().catch(() => ({}))) as { appointment?: AgencyAppointment; error?: string | null; mode?: string }
-  if (!response.ok || !json.appointment) throw new Error(json.error ?? 'Agenda injoignable.')
-  return { appointment: json.appointment, error: json.error ?? null, mode: json.mode ?? 'none' }
-}
-
 /**
  * Onglet « Prospection » (commerciaux) / « Retour call center » (admins) :
  * les rendez-vous pris par le call center, mois par mois. Pour chaque RDV le
  * commercial indique si le prospect est entré mandat ; sinon il fixe une date
- * de rappel, poussée dans l'agenda Google de l'agence. Chaque RDV coûte un prix
+ * de rappel, affichée sur les tableaux de bord jusqu'à ce qu'il la coche « fait ». Chaque RDV coûte un prix
  * HT : 40 % pour le commercial (déduit de sa facture), 60 % pour l'agence.
  */
-export function ProspectionView({ user, users, initialAppointments, initialSettings }: { user: AgencyUser; users: AgencyUser[]; initialAppointments: AgencyAppointment[]; initialSettings: AgencySettings & { google_calendar_id?: string; google_service_account?: string } }) {
+export function ProspectionView({ user, users, initialAppointments, initialSettings }: { user: AgencyUser; users: AgencyUser[]; initialAppointments: AgencyAppointment[]; initialSettings: AgencySettings }) {
   const admin = user.role === 'admin'
   const current = currentMonthKey()
   const [appointments, setAppointments] = useState(initialAppointments)
   const [settings, setSettings] = useState(initialSettings)
   const [priceDraft, setPriceDraft] = useState(String(initialSettings.call_center_rdv_price_ht || ''))
-  const [calendarDraft, setCalendarDraft] = useState(initialSettings.google_calendar_id ?? '')
-  const [calendarStatus, setCalendarStatus] = useState<string | null>(null)
   const [month, setMonth] = useState(current)
   const [sellerId, setSellerId] = useState('')
   const [modal, setModal] = useState<'closed' | 'new' | AgencyAppointment>('closed')
@@ -134,19 +125,6 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
     setAppointments((list) => (list.some((item) => item.id === saved.id) ? list.map((item) => (item.id === saved.id ? saved : item)) : [saved, ...list]))
   }
 
-  /** Après enregistrement : l'agenda suit (rappel créé, déplacé ou retiré). */
-  async function pushAgenda(saved: AgencyAppointment) {
-    if (saved.mandate !== false && !saved.calendar_event_id) return
-    try {
-      const result = await syncAgenda(saved.id)
-      replace(result.appointment)
-      if (result.error) setError(`Rendez-vous enregistré, mais le rappel n'est pas dans l'agenda : ${result.error}`)
-      else if (saved.mandate === false) setNotice(result.mode === 'email' ? "Rappel envoyé à l'agenda de l'agence (invitation e-mail)." : "Rappel ajouté à l'agenda Google de l'agence.")
-    } catch (cause) {
-      setError(`Rendez-vous enregistré, mais l'agenda n'a pas répondu : ${cause instanceof Error ? cause.message : String(cause)}`)
-    }
-  }
-
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (!draft.prospect_name.trim()) return setError('Indiquez le nom du prospect.')
@@ -182,7 +160,6 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
     replace(saved)
     setMonth(appointmentMonth(saved))
     setModal('closed')
-    void pushAgenda(saved)
   }
 
   /** « Oui » se coche d'un clic ; « Non » ouvre la fiche, la date de rappel est obligatoire. */
@@ -195,7 +172,15 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
       setAppointments(previous)
       return setError(describeError(dbError ?? "la base n'a rien enregistré"))
     }
-    void pushAgenda(data as AgencyAppointment)
+    replace(data as AgencyAppointment)
+  }
+
+  /** Rappel effectué (ou à refaire si on le décoche). */
+  async function markCallbackDone(item: AgencyAppointment) {
+    const value = item.callback_done_at ? null : new Date().toISOString()
+    const { data, error: dbError } = await createBrowserSupabase().from('agency_appointments').update({ callback_done_at: value }).eq('id', item.id).select('*').single()
+    if (dbError || !data) return setError(describeError(dbError ?? "la base n'a rien enregistré"))
+    replace(data as AgencyAppointment)
   }
 
   async function remove(item: AgencyAppointment) {
@@ -227,21 +212,6 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
     }
   }
 
-  async function saveCalendar(event: React.FormEvent) {
-    event.preventDefault()
-    setCalendarStatus(null)
-    const id = calendarIdFromInput(calendarDraft)
-    if (calendarDraft.trim() && !id) return setError("Je ne retrouve pas l'adresse de l'agenda dans ce lien. Collez le lien « Intégrer l'agenda », l'adresse iCal, ou directement l'adresse du compte Google de l'agence.")
-    try {
-      await saveSetting('google_calendar_id', calendarDraft.trim())
-      const response = await fetch('/api/agence/prospection/agenda?action=test')
-      const json = (await response.json()) as { mode: string; detail: string }
-      setCalendarStatus(`${json.mode === 'google' ? '✓' : json.mode === 'email' ? '≈' : '✗'} ${json.detail}`)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
-    }
-  }
-
   const mine = (item: AgencyAppointment) => admin || item.seller_id === user.id
   const shareLabel = `${Math.round(CALL_CENTER_AGENT_SHARE * 100)} %`
 
@@ -261,7 +231,7 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{admin ? 'Retour call center' : 'Prospection'} · {monthLabel(month)}</h1>
           <p className="text-sm text-muted">
-            Agence de Montluçon · rendez-vous pris par le call center{admin ? '' : ' pour vous'}. Chaque RDV est facturé {formatEuros(price, true)} HT : {shareLabel} pour le commercial, le reste pour l&apos;agence. Sans mandat, fixez la date de rappel : elle part dans l&apos;agenda de l&apos;agence.
+            Agence de Montluçon · rendez-vous pris par le call center{admin ? '' : ' pour vous'}. Chaque RDV est facturé {formatEuros(price, true)} HT : {shareLabel} pour le commercial, le reste pour l&apos;agence. Sans mandat, fixez la date de rappel : elle s&apos;affiche sur votre tableau de bord jusqu&apos;à ce que vous la cochiez.
           </p>
         </div>
         <button type="button" onClick={() => open('new')} className={primaryBtn}>
@@ -400,9 +370,18 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
                     </td>
                     <td className={`${tdCls} whitespace-nowrap`}>
                       {item.mandate === false && item.callback_at ? (
-                        <span className="inline-flex items-center gap-1.5" title={item.calendar_error ?? (item.calendar_synced_at ? "Dans l'agenda de l'agence" : 'Pas encore envoyé à l’agenda')}>
+                        <span className="inline-flex items-center gap-1.5">
                           {formatWhen(item.callback_at)}
-                          <span className={`text-xs ${item.calendar_error ? 'text-red-600' : item.calendar_synced_at ? 'text-emerald-700' : 'text-muted'}`}>{item.calendar_error ? '✗ agenda' : item.calendar_synced_at ? '✓ agenda' : '… agenda'}</span>
+                          {item.callback_done_at ? (
+                            <span className="text-xs text-emerald-700">✓ fait</span>
+                          ) : (
+                            <span className={`text-xs ${callbackUrgency(item.callback_at) === 'retard' ? 'font-medium text-red-700' : callbackUrgency(item.callback_at) === 'aujourdhui' ? 'font-medium text-accent-ink' : 'text-muted'}`}>{CALLBACK_URGENCY_LABEL[callbackUrgency(item.callback_at)].toLowerCase()}</span>
+                          )}
+                          {mine(item) && (
+                            <button type="button" onClick={() => void markCallbackDone(item)} className="rounded-full border border-line px-2 py-0.5 text-xs text-graphite hover:border-ink hover:text-ink">
+                              {item.callback_done_at ? 'Annuler' : 'Fait'}
+                            </button>
+                          )}
                         </span>
                       ) : (
                         '—'
@@ -432,30 +411,6 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
           </div>
         )}
       </section>
-
-      {admin && (
-        <details className={cardCls}>
-          <summary className="cursor-pointer text-lg font-semibold tracking-tight">Agenda Google de l&apos;agence</summary>
-          <p className="mt-2 text-sm text-muted">
-            Les rappels de prospects (pas entrés mandat) sont envoyés à cet agenda sous forme d&apos;invitation, sans compte de service ni Google Cloud. Collez le lien de l&apos;agenda principal du compte Google de l&apos;agence (Google Agenda → Paramètres de l&apos;agenda → « Intégrer l&apos;agenda » ou « Adresse iCal ») ou simplement son adresse Gmail. Puis, dans Google Agenda → Paramètres → « Invitations à des événements », choisissez « Ajouter les invitations à mon agenda : de tout le monde ».
-          </p>
-          <form onSubmit={(event) => void saveCalendar(event)} className="mt-3 space-y-3">
-            <div>
-              <label className={labelCls} htmlFor="cal-id">
-                Lien ou adresse de l&apos;agenda
-              </label>
-              <input id="cal-id" value={calendarDraft} onChange={(event) => setCalendarDraft(event.target.value)} className={fieldCls} placeholder="https://calendar.google.com/calendar/embed?src=agence%40gmail.com… ou agence@gmail.com" />
-              {calendarDraft.trim() && <p className="mt-1 text-xs text-muted">{calendarIdFromInput(calendarDraft) ? `Agenda reconnu : ${calendarIdFromInput(calendarDraft)}` : 'Adresse non reconnue dans ce lien.'}</p>}
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <button type="submit" className={primaryBtn}>
-                Enregistrer et tester
-              </button>
-              {calendarStatus && <span className="text-sm text-graphite">{calendarStatus}</span>}
-            </div>
-          </form>
-        </details>
-      )}
 
       {modal !== 'closed' && (
         <Modal title={modal === 'new' ? 'Nouveau rendez-vous' : 'Modifier le rendez-vous'} subtitle="Rendez-vous pris par le call center" onClose={() => setModal('closed')} width="max-w-xl">
@@ -523,7 +478,7 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
             {draft.mandate === 'non' && (
               <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
                 <p className="text-sm font-medium text-amber-900">Pas entré mandat : quand le rappeler ?</p>
-                <p className="text-xs text-amber-800">Obligatoire. Le rappel est ajouté à l&apos;agenda Google de l&apos;agence.</p>
+                <p className="text-xs text-amber-800">Obligatoire. Le rappel s&apos;affiche sur les tableaux de bord jusqu&apos;à ce qu&apos;il soit fait.</p>
                 <div className="mt-2 grid gap-3 sm:grid-cols-2">
                   <div>
                     <label className={labelCls} htmlFor="rdv-cb-date">
