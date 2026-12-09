@@ -348,6 +348,39 @@ export function parseSettings(rows: { key: string; value: string }[] | null | un
   return { call_center_rdv_price_ht: Number.isFinite(price) && price >= 0 ? price : 0 }
 }
 
+/**
+ * Identifiant d'un agenda Google à partir de ce que l'admin colle : son adresse
+ * (agence@gmail.com, xxx@group.calendar.google.com), un lien d'intégration
+ * (`…?src=…`), un lien iCal (`…/ical/<id>/…`) ou un lien de partage (`…?cid=<base64>`).
+ * Vide si rien d'exploitable.
+ */
+export function calendarIdFromInput(input: string): string {
+  const value = input.trim()
+  if (!value) return ''
+  const decode = (part: string) => {
+    try {
+      return decodeURIComponent(part)
+    } catch {
+      return part
+    }
+  }
+  const src = value.match(/[?&]src=([^&#]+)/i)
+  if (src) return decode(src[1])
+  const ical = value.match(/\/ical\/([^/]+)\//i)
+  if (ical) return decode(ical[1])
+  const cid = value.match(/[?&]cid=([^&#]+)/i)
+  if (cid) {
+    try {
+      const decoded = typeof atob === 'function' ? atob(decode(cid[1]).replace(/-/g, '+').replace(/_/g, '/')) : ''
+      if (decoded.includes('@')) return decoded
+    } catch {
+      // lien de partage illisible : on tente le reste
+    }
+  }
+  const mail = value.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i)
+  return mail ? mail[0] : ''
+}
+
 /** Part du commercial sur un rendez-vous call center (le reste est une charge de l'agence). */
 export const CALL_CENTER_AGENT_SHARE = 0.4
 

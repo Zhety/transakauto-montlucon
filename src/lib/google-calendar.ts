@@ -8,8 +8,8 @@
  * Module serveur uniquement (clé privée, SMTP).
  */
 import { createSign } from 'node:crypto'
-import type { AgencyAppointment, AgencyUser } from './agency'
-import { isSmtpConfigured, sendCalendarInvite } from './mail'
+import { type AgencyAppointment, type AgencyUser, calendarIdFromInput } from './agency'
+import { isSmtpConfigured, mailFromAddress, sendCalendarInvite } from './mail'
 import { createAdminSupabase } from './supabase'
 
 type ServiceAccount = { client_email: string; private_key: string }
@@ -29,7 +29,7 @@ export async function loadCalendarConfig(): Promise<CalendarConfig> {
       account = null
     }
   }
-  return { calendarId: map.get('google_calendar_id')?.trim() || null, account }
+  return { calendarId: calendarIdFromInput(map.get('google_calendar_id') ?? '') || null, account }
 }
 
 const b64url = (input: Buffer | string) => Buffer.from(input).toString('base64url')
@@ -72,8 +72,9 @@ export async function testCalendar(config: CalendarConfig): Promise<{ mode: 'goo
     const calendar = await calendarApi(config.account, 'GET', `calendars/${encodeURIComponent(config.calendarId)}`)
     return { mode: 'google', detail: `Agenda « ${String(calendar.summary ?? config.calendarId)} » accessible par ${config.account.client_email}.` }
   }
-  if (isSmtpConfigured && config.calendarId.includes('@')) return { mode: 'email', detail: `Pas de compte de service : les rappels partiront en invitation e-mail à ${config.calendarId}.` }
-  return { mode: 'none', detail: "Ni compte de service, ni e-mail possible : l'agenda n'est pas connecté." }
+  if (config.calendarId.endsWith('@group.calendar.google.com')) return { mode: 'none', detail: `« ${config.calendarId} » est un agenda secondaire : il ne reçoit pas d'invitations. Collez plutôt le lien ou l'adresse de l'agenda principal du compte Google de l'agence.` }
+  if (isSmtpConfigured) return { mode: 'email', detail: `Agenda connecté : les rappels partent en invitation à ${config.calendarId} depuis ${mailFromAddress ?? 'le site'}. Dans Google Agenda → Paramètres → « Invitations à des événements », choisissez « Ajouter les invitations à mon agenda : de tout le monde » (ou ajoutez ${mailFromAddress ?? 'cette adresse'} à vos contacts).` }
+  return { mode: 'none', detail: "L'envoi d'e-mails n'est pas configuré sur le site : l'agenda ne peut pas être alimenté." }
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -137,7 +138,7 @@ export async function syncAppointment(appointment: AgencyAppointment, seller: Pi
       const created = await calendarApi(config.account, 'POST', base, body)
       return { mode: 'google', eventId: String(created.id), error: null }
     }
-    if (config.calendarId && config.calendarId.includes('@') && isSmtpConfigured) {
+    if (config.calendarId && !config.calendarId.endsWith('@group.calendar.google.com') && isSmtpConfigured) {
       if (!wanted) return { mode: 'email', eventId: appointment.calendar_event_id, error: null }
       const payload = eventPayload(appointment, seller)
       const uid = `rappel-${appointment.id}@agence.transakautomontlucon.com`
@@ -145,12 +146,13 @@ export async function syncAppointment(appointment: AgencyAppointment, seller: Pi
         'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TransakAuto Montluçon//Prospection//FR', 'METHOD:REQUEST',
         'BEGIN:VEVENT', `UID:${uid}`, `SEQUENCE:${Math.floor(Date.now() / 1000) % 100000}`, `DTSTAMP:${icsDate(new Date().toISOString())}`,
         `DTSTART:${icsDate(payload.startIso)}`, `DTEND:${icsDate(payload.endIso)}`, `SUMMARY:${icsText(payload.summary)}`, `DESCRIPTION:${icsText(payload.description)}`,
-        `ATTENDEE;ROLE=REQ-PARTICIPANT;RSVP=FALSE:mailto:${config.calendarId}`, 'END:VEVENT', 'END:VCALENDAR',
+        ...(mailFromAddress ? [`ORGANIZER;CN=TransakAuto Montluçon:mailto:${mailFromAddress}`] : []),
+        `ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;RSVP=FALSE:mailto:${config.calendarId}`, 'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR',
       ].join('\r\n')
       await sendCalendarInvite({ to: config.calendarId, subject: payload.summary, text: payload.description, ics })
       return { mode: 'email', eventId: uid, error: null }
     }
-    return { mode: 'none', eventId: appointment.calendar_event_id, error: "Agenda Google non connecté : demandez à un administrateur de le configurer dans « Retour call center »." }
+    return { mode: 'none', eventId: appointment.calendar_event_id, error: "Agenda Google non connecté : un administrateur doit coller le lien de l'agenda dans « Retour call center »." }
   } catch (cause) {
     return { mode: config.account ? 'google' : 'email', eventId: appointment.calendar_event_id, error: cause instanceof Error ? cause.message : String(cause) }
   }

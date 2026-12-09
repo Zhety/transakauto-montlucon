@@ -10,6 +10,7 @@ import {
   agencyUserName,
   appointmentMonth,
   callCenterCost,
+  calendarIdFromInput,
   currentMonthKey,
   formatEuros,
   monthLabel,
@@ -81,7 +82,7 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
   const [appointments, setAppointments] = useState(initialAppointments)
   const [settings, setSettings] = useState(initialSettings)
   const [priceDraft, setPriceDraft] = useState(String(initialSettings.call_center_rdv_price_ht || ''))
-  const [calendarDraft, setCalendarDraft] = useState({ id: initialSettings.google_calendar_id ?? '', account: initialSettings.google_service_account ?? '' })
+  const [calendarDraft, setCalendarDraft] = useState(initialSettings.google_calendar_id ?? '')
   const [calendarStatus, setCalendarStatus] = useState<string | null>(null)
   const [month, setMonth] = useState(current)
   const [sellerId, setSellerId] = useState('')
@@ -229,18 +230,10 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
   async function saveCalendar(event: React.FormEvent) {
     event.preventDefault()
     setCalendarStatus(null)
-    const account = calendarDraft.account.trim()
-    if (account) {
-      try {
-        const parsed = JSON.parse(account) as { client_email?: string; private_key?: string }
-        if (!parsed.client_email || !parsed.private_key) throw new Error('clé incomplète')
-      } catch {
-        return setError('La clé du compte de service doit être le fichier JSON téléchargé depuis Google Cloud (avec client_email et private_key).')
-      }
-    }
+    const id = calendarIdFromInput(calendarDraft)
+    if (calendarDraft.trim() && !id) return setError("Je ne retrouve pas l'adresse de l'agenda dans ce lien. Collez le lien « Intégrer l'agenda », l'adresse iCal, ou directement l'adresse du compte Google de l'agence.")
     try {
-      await saveSetting('google_calendar_id', calendarDraft.id.trim())
-      await saveSetting('google_service_account', account)
+      await saveSetting('google_calendar_id', calendarDraft.trim())
       const response = await fetch('/api/agence/prospection/agenda?action=test')
       const json = (await response.json()) as { mode: string; detail: string }
       setCalendarStatus(`${json.mode === 'google' ? '✓' : json.mode === 'email' ? '≈' : '✗'} ${json.detail}`)
@@ -444,20 +437,15 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
         <details className={cardCls}>
           <summary className="cursor-pointer text-lg font-semibold tracking-tight">Agenda Google de l&apos;agence</summary>
           <p className="mt-2 text-sm text-muted">
-            Les rappels de prospects (pas entrés mandat) sont ajoutés à cet agenda. Deux réglages : l&apos;identifiant de l&apos;agenda (son adresse, visible dans Google Agenda → Paramètres de l&apos;agenda → « ID de l&apos;agenda ») et la clé JSON d&apos;un compte de service Google Cloud avec lequel l&apos;agenda est partagé (droit « Modifier les événements »). Sans clé, les rappels partent en invitation e-mail à l&apos;adresse de l&apos;agenda.
+            Les rappels de prospects (pas entrés mandat) sont envoyés à cet agenda sous forme d&apos;invitation, sans compte de service ni Google Cloud. Collez le lien de l&apos;agenda principal du compte Google de l&apos;agence (Google Agenda → Paramètres de l&apos;agenda → « Intégrer l&apos;agenda » ou « Adresse iCal ») ou simplement son adresse Gmail. Puis, dans Google Agenda → Paramètres → « Invitations à des événements », choisissez « Ajouter les invitations à mon agenda : de tout le monde ».
           </p>
           <form onSubmit={(event) => void saveCalendar(event)} className="mt-3 space-y-3">
             <div>
               <label className={labelCls} htmlFor="cal-id">
-                Identifiant de l&apos;agenda
+                Lien ou adresse de l&apos;agenda
               </label>
-              <input id="cal-id" value={calendarDraft.id} onChange={(event) => setCalendarDraft((value) => ({ ...value, id: event.target.value }))} className={fieldCls} placeholder="agence@gmail.com ou xxxx@group.calendar.google.com" />
-            </div>
-            <div>
-              <label className={labelCls} htmlFor="cal-key">
-                Clé JSON du compte de service (facultatif)
-              </label>
-              <textarea id="cal-key" value={calendarDraft.account} onChange={(event) => setCalendarDraft((value) => ({ ...value, account: event.target.value }))} className={`${fieldCls} min-h-24 font-mono text-xs`} placeholder='{"type": "service_account", "client_email": "…", "private_key": "…"}' />
+              <input id="cal-id" value={calendarDraft} onChange={(event) => setCalendarDraft(event.target.value)} className={fieldCls} placeholder="https://calendar.google.com/calendar/embed?src=agence%40gmail.com… ou agence@gmail.com" />
+              {calendarDraft.trim() && <p className="mt-1 text-xs text-muted">{calendarIdFromInput(calendarDraft) ? `Agenda reconnu : ${calendarIdFromInput(calendarDraft)}` : 'Adresse non reconnue dans ce lien.'}</p>}
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <button type="submit" className={primaryBtn}>

@@ -130,6 +130,8 @@ export async function sendLeadEmails(lead: LeadInput): Promise<{ sent: boolean; 
 
 /** SMTP utilisable (sans exiger l'adresse de notification des leads). */
 export const isSmtpConfigured = Boolean(host && user && pass)
+/** Adresse qui envoie les invitations d'agenda : à connaître pour que Google l'accepte comme expéditeur. */
+export const mailFromAddress = notifyFrom ?? null
 
 /**
  * Invitation d'agenda (.ics, METHOD:REQUEST) envoyée à une adresse : Google
