@@ -110,6 +110,11 @@ export function SalesTable({
                     {sale.comment ? `${sale.plate ? ' · ' : ''}${sale.comment}` : ''}
                   </span>
                   {splitLabel && <span className="block text-xs font-medium text-accent-ink">Vente {splitLabel}</span>}
+                  {sale.eplaque && (
+                    <span className={`block text-xs ${sale.eplaque_done_at ? 'text-muted' : 'text-amber-800'}`} title={sale.eplaque_done_at ? 'Dossier Eplaque terminé, carte grise reçue' : 'Dossier Eplaque en cours'}>
+                      Eplaque {sale.eplaque_ref ? `n° ${sale.eplaque_ref}` : 'sans n° de dossier'} · {sale.eplaque_done_at ? 'terminé' : 'en cours'}
+                    </span>
+                  )}
                 </td>
                 <td className={`${tdCls} max-w-56`}>
                   {sale.vendor_name || buyerName(sale) ? (

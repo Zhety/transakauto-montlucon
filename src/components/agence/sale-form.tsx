@@ -47,6 +47,9 @@ type Draft = {
   docs_exempt: boolean
   split: boolean
   split_with: string
+  eplaque: boolean
+  eplaque_ref: string
+  eplaque_done: boolean
 }
 
 function emptyDraft(sellerId: string): Draft {
@@ -75,6 +78,9 @@ function emptyDraft(sellerId: string): Draft {
     docs_exempt: false,
     split: false,
     split_with: '',
+    eplaque: false,
+    eplaque_ref: '',
+    eplaque_done: false,
   }
 }
 
@@ -105,6 +111,9 @@ function fromSale(sale: AgencySale): Draft {
     docs_exempt: sale.docs_exempt,
     split: Boolean(sale.split_with),
     split_with: sale.split_with ?? '',
+    eplaque: sale.eplaque,
+    eplaque_ref: sale.eplaque_ref ?? '',
+    eplaque_done: Boolean(sale.eplaque_done_at),
   }
 }
 
@@ -223,8 +232,12 @@ export function SaleForm({
       // Seul un admin peut exempter une vente de son dossier (la base le vérifie aussi).
       ...(showAgency ? { docs_exempt: draft.docs_exempt } : {}),
       split_with: draft.split && draft.split_with && draft.split_with !== draft.seller_id ? draft.split_with : null,
+      eplaque: draft.eplaque,
+      eplaque_ref: draft.eplaque ? draft.eplaque_ref.trim() || null : null,
+      // Date de clôture : celle déjà enregistrée si rien ne change, maintenant si on coche, rien si on décoche.
+      eplaque_done_at: draft.eplaque && draft.eplaque_done ? initial?.eplaque_done_at ?? new Date().toISOString() : null,
     }),
-    [draft, showAgency],
+    [draft, showAgency, initial],
   )
 
   // Commission et marge visibles seulement quand toutes les pièces exigées sont au vert
@@ -523,6 +536,28 @@ export function SaleForm({
               ))}
             </select>
             {partners.length === 0 && <p className="mt-1 text-xs text-muted">Aucun autre commercial actif dans l&apos;équipe.</p>}
+          </div>
+        )}
+      </div>
+
+      {/* Carte grise via Eplaque : numéro de dossier pour le suivi, clôture quand la carte grise est reçue. */}
+      <div className="mt-5 rounded-xl border border-line bg-paper/60 px-4 py-3">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={draft.eplaque} onChange={(event) => setDraft((current) => ({ ...current, eplaque: event.target.checked }))} />
+          Carte grise via Eplaque <span className="font-normal text-muted">(le numéro de dossier peut être ajouté plus tard)</span>
+        </label>
+        {draft.eplaque && (
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className={labelCls} htmlFor="eplaque_ref">
+                N° de dossier Eplaque
+              </label>
+              <input id="eplaque_ref" autoComplete="off" className={`${fieldCls} tabular-nums`} value={draft.eplaque_ref} onChange={set('eplaque_ref')} placeholder="Numéro du dossier" />
+            </div>
+            <label className="flex items-center gap-2 self-end pb-2.5 text-sm text-graphite">
+              <input type="checkbox" checked={draft.eplaque_done} onChange={(event) => setDraft((current) => ({ ...current, eplaque_done: event.target.checked }))} />
+              Dossier terminé (carte grise reçue)
+            </label>
           </div>
         )}
       </div>

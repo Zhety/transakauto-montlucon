@@ -11,6 +11,7 @@ import {
   REVIEW_TARGET,
   type RatioStat,
   buyerName,
+  eplaqueStat,
   formatDay,
   formatRate,
   mandateStat,
@@ -83,7 +84,7 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
   }, [admin, users, user, periodSales, periodRdvs])
 
   const mine = admin ? null : rows[0]
-  const stats = (row: Pick<Row, 'sales' | 'rdvs'>) => ({ mandate: mandateStat(row.rdvs), warranty: warrantyStat(row.sales), reviews: reviewStat(row.sales) })
+  const stats = (row: Pick<Row, 'sales' | 'rdvs'>) => ({ mandate: mandateStat(row.rdvs), warranty: warrantyStat(row.sales), reviews: reviewStat(row.sales), eplaque: eplaqueStat(row.sales) })
   const total = stats({ sales: periodSales, rdvs: periodRdvs })
   const ms = mine ? stats(mine) : null
 
@@ -102,6 +103,7 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
             <th className={thCls}>Date</th>
             <th className={thCls}>Véhicule</th>
             <th className={thCls}>Garantie</th>
+            <th className={thCls}>Eplaque</th>
             {REVIEW_PARTIES.map((party) => (
               <th key={party} className={thCls}>
                 Avis {REVIEW_PARTY_LABEL[party].toLowerCase()}
@@ -121,6 +123,7 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
                   <span className="block truncate text-xs text-muted">{[sale.vendor_name && `V. ${sale.vendor_name}`, buyerName(sale) && `A. ${buyerName(sale)}`].filter(Boolean).join(' · ')}</span>
                 </td>
                 <td className={tdCls}>{Number(sale.warranty_extension) > 0 ? <span className="text-emerald-700">Oui</span> : <span className="text-muted">Non</span>}</td>
+                <td className={`${tdCls} whitespace-nowrap`}>{sale.eplaque ? <span className={sale.eplaque_done_at ? 'text-muted' : 'text-amber-800'}>{sale.eplaque_ref ? `n° ${sale.eplaque_ref}` : 'sans n°'} · {sale.eplaque_done_at ? 'terminé' : 'en cours'}</span> : <span className="text-muted">—</span>}</td>
                 {REVIEW_PARTIES.map((party) => {
                   const review = reviewOf(sale, party)
                   return (
@@ -161,7 +164,7 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{admin ? 'Objectifs de l’équipe' : 'Mes objectifs'} · {periodLabel(period)}</h1>
           <p className="text-sm text-muted">
-            Agence de Montluçon · entrées en mandat depuis le call center, garanties vendues, avis Google (objectif {Math.round(REVIEW_TARGET * 100)} % des deux avis possibles par vente).
+            Agence de Montluçon · entrées en mandat depuis le call center, garanties vendues, avis Google (objectif {Math.round(REVIEW_TARGET * 100)} % des deux avis possibles par vente), dossiers Eplaque.
           </p>
         </div>
       </div>
@@ -170,7 +173,7 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
 
       {mine && ms && (
         <>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <Gauge label="Entrées en mandat" stat={ms.mandate} hint={`${ms.mandate.count} mandat${ms.mandate.count > 1 ? 's' : ''} sur ${ms.mandate.total} RDV call center avec réponse${ms.mandate.pending ? ` · ${ms.mandate.pending} sans réponse` : ''}`} />
             <Gauge label="Garanties vendues" stat={ms.warranty} hint={`${ms.warranty.count} vente${ms.warranty.count > 1 ? 's' : ''} avec garantie sur ${ms.warranty.total}`} />
             <Gauge
@@ -179,6 +182,7 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
               target={REVIEW_TARGET}
               hint={`${ms.reviews.count} avis obtenu${ms.reviews.count > 1 ? 's' : ''} sur ${ms.reviews.total} possibles · objectif ${ms.reviews.target}${ms.reviews.averageStars !== null ? ` · moyenne ${ms.reviews.averageStars.toFixed(1)} ★` : ''}`}
             />
+            <Gauge label="Dossiers Eplaque" stat={ms.eplaque} hint={`${ms.eplaque.count} dossier${ms.eplaque.count > 1 ? 's' : ''} sur ${ms.eplaque.total} vente${ms.eplaque.total > 1 ? 's' : ''}${ms.eplaque.open ? ` · ${ms.eplaque.open} en cours` : ''}${ms.eplaque.done ? ` · ${ms.eplaque.done} terminé${ms.eplaque.done > 1 ? 's' : ''}` : ''}`} />
           </div>
 
           <section className={cardCls}>
@@ -207,17 +211,18 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
 
       {admin && (
         <>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <Gauge label="Entrées en mandat · agence" stat={total.mandate} hint={`${total.mandate.count} mandats sur ${total.mandate.total} RDV call center avec réponse${total.mandate.pending ? ` · ${total.mandate.pending} sans réponse` : ''}`} />
             <Gauge label="Garanties vendues · agence" stat={total.warranty} hint={`${total.warranty.count} ventes avec garantie sur ${total.warranty.total}`} />
             <Gauge label="Avis Google · agence" stat={total.reviews} target={REVIEW_TARGET} hint={`${total.reviews.count} avis sur ${total.reviews.total} possibles · objectif ${total.reviews.target}${total.reviews.averageStars !== null ? ` · moyenne ${total.reviews.averageStars.toFixed(1)} ★` : ''}`} />
+            <Gauge label="Dossiers Eplaque · agence" stat={total.eplaque} hint={`${total.eplaque.count} dossier${total.eplaque.count > 1 ? 's' : ''} sur ${total.eplaque.total} vente${total.eplaque.total > 1 ? 's' : ''}${total.eplaque.open ? ` · ${total.eplaque.open} en cours` : ''}${total.eplaque.done ? ` · ${total.eplaque.done} terminé${total.eplaque.done > 1 ? 's' : ''}` : ''}`} />
           </div>
 
           <section className={cardCls}>
             <h2 className="text-lg font-semibold tracking-tight">Par commercial</h2>
             <p className="mt-1 text-sm text-muted">Cliquez sur un commercial pour voir ses ventes, garanties et avis sur la période. Avis en vert quand l&apos;objectif est atteint.</p>
             <div className="-mx-5 mt-3 overflow-x-auto px-5">
-              <table className="w-full min-w-[760px] text-[13px]">
+              <table className="w-full min-w-[900px] text-[13px]">
                 <thead>
                   <tr className="border-b border-line">
                     <th className={thCls}>Commercial</th>
@@ -227,6 +232,7 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
                     <th className={thRight}>Garanties</th>
                     <th className={thRight} title="Avis obtenus sur deux par vente">Avis Google</th>
                     <th className={thRight}>Objectif avis</th>
+                    <th className={thRight} title="Ventes avec carte grise via Eplaque (en cours / terminés)">Eplaque</th>
                     <th className={thCls} />
                   </tr>
                 </thead>
@@ -254,13 +260,16 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
                             {rate(s.reviews)} <span className="text-xs text-muted">{frac(s.reviews)}</span>
                           </td>
                           <td className={`${tdRight} text-muted`}>{s.reviews.total ? `${s.reviews.target} avis` : '—'}</td>
+                          <td className={tdRight}>
+                            {rate(s.eplaque)} <span className="text-xs text-muted">{s.eplaque.count ? `${s.eplaque.open} en cours · ${s.eplaque.done} terminé${s.eplaque.done > 1 ? 's' : ''}` : frac(s.eplaque)}</span>
+                          </td>
                           <td className={`${tdRight} text-muted`}>
                             <IconChevron direction={isOpen ? 'up' : 'down'} className="inline h-4 w-4" />
                           </td>
                         </tr>
                         {isOpen && (
                           <tr className="border-b border-line/70 bg-paper/40">
-                            <td colSpan={8} className="px-2.5 py-3">
+                            <td colSpan={9} className="px-2.5 py-3">
                               {row.sales.length === 0 ? <p className="text-sm text-muted">Aucune vente sur cette période.</p> : <SaleRows list={row.sales} />}
                               {row.rdvs.length > 0 && (
                                 <p className="mt-3 text-xs text-muted">
@@ -287,6 +296,7 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
                     <td className={tdRight}>{rate(total.warranty)}</td>
                     <td className={tdRight}>{rate(total.reviews)}</td>
                     <td className={`${tdRight} text-muted`}>{total.reviews.total ? `${total.reviews.target} avis` : '—'}</td>
+                    <td className={tdRight}>{rate(total.eplaque)}</td>
                     <td />
                   </tr>
                 </tfoot>

@@ -120,6 +120,10 @@ export interface AgencySale {
   buyer_review_stars: number | null
   buyer_review_text: string | null
   buyer_review_at: string | null
+  /** Carte grise faite via Eplaque : numéro de dossier pour le suivi, date de clôture (carte grise reçue). */
+  eplaque: boolean
+  eplaque_ref: string | null
+  eplaque_done_at: string | null
   created_at: string
   updated_at: string
 }
@@ -171,6 +175,14 @@ export function reviewStat(sales: (ReviewFields & Pick<AgencySale, 'draft'>)[]):
 export function warrantyStat(sales: Pick<AgencySale, 'warranty_extension' | 'draft'>[]): RatioStat {
   const counted = sales.filter((sale) => !sale.draft)
   return ratio(counted.filter((sale) => Number(sale.warranty_extension) > 0).length, counted.length)
+}
+
+/** Dossiers Eplaque (carte grise via Eplaque) sur les ventes comptées : nombre, part, en cours / terminés. */
+export function eplaqueStat(sales: Pick<AgencySale, 'eplaque' | 'eplaque_done_at' | 'draft'>[]): RatioStat & { done: number; open: number } {
+  const counted = sales.filter((sale) => !sale.draft)
+  const dossiers = counted.filter((sale) => sale.eplaque)
+  const done = dossiers.filter((sale) => sale.eplaque_done_at).length
+  return { ...ratio(dossiers.length, counted.length), done, open: dossiers.length - done }
 }
 
 /** Entrées en mandat sur les RDV call center dont l'issue est connue (oui ou non). */
