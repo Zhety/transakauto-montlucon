@@ -20,7 +20,9 @@ export function periodBounds(period: Period): Bounds {
   if (period.kind === 'month') return { from: `${period.month}-01`, to: monthEnd(period.month) }
   if (period.kind === 'year') return { from: `${period.year}-01-01`, to: `${period.year}-12-31` }
   const [from, to] = period.from <= period.to ? [period.from, period.to] : [period.to, period.from]
-  return { from, to }
+  // Garde-fou : une année tapée à moitié (« 0002 ») ne doit pas faire parcourir des milliers de mois.
+  const floor = `${Math.max(2000, Number(to.slice(0, 4)) - 20)}-01-01`
+  return { from: from < floor ? floor : from, to }
 }
 
 export function inPeriod(sale: { sold_at: string }, bounds: Bounds): boolean {

@@ -8,6 +8,9 @@ const chip = 'rounded-full border px-3.5 py-1.5 text-sm font-medium transition-c
 const chipOn = `${chip} border-ink bg-ink text-white`
 const chipOff = `${chip} border-line bg-white text-graphite hover:border-ink hover:text-ink`
 const select = 'rounded-full border border-line bg-white px-3.5 py-1.5 text-sm font-medium text-ink shadow-sm focus:border-ink focus:outline-none'
+/** Date ISO complète dont l'année est vraisemblable (2000 à 2099). */
+const plausibleDay = (value: string) => /^20\d\d-\d\d-\d\d$/.test(value)
+
 const dateInput = 'rounded-full border border-line bg-white px-3 py-1 text-sm text-ink focus:border-ink focus:outline-none'
 
 /**
@@ -36,7 +39,8 @@ export function PeriodPicker({ value, months, onChange }: { value: Period; month
   function range(nextFrom: string, nextTo: string) {
     setFrom(nextFrom)
     setTo(nextTo)
-    if (nextFrom && nextTo) onChange({ kind: 'range', from: nextFrom, to: nextTo })
+    // Au clavier, le navigateur envoie l'année chiffre par chiffre (« 0002 », « 0020 »…) : on attend deux dates plausibles.
+    if (plausibleDay(nextFrom) && plausibleDay(nextTo)) onChange({ kind: 'range', from: nextFrom, to: nextTo })
   }
 
   return (
