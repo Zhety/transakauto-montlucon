@@ -92,6 +92,8 @@ export async function GET(request: Request) {
         sizeBytes: doc.size_bytes,
         kind: doc.kind,
         kindLabel: DOCUMENT_KIND_LABEL[doc.kind as keyof typeof DOCUMENT_KIND_LABEL] ?? 'Autre pièce',
+        // Précision laissée par un admin après une mauvaise lecture : l'agent en tient compte.
+        hint: doc.check_hint ?? null,
         // Nom normalisé pour la copie conservée sur le Mac.
         mirrorName: documentFilename(sale as AgencySale, doc.kind, doc.filename),
       },

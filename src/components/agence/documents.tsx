@@ -404,12 +404,15 @@ export function DocumentPreview({
   sale,
   subtitle,
   actions,
+  children,
   onClose,
 }: {
   doc: AgencySaleDocument
   sale?: Pick<AgencySale, 'vehicle' | 'plate'> | null
   subtitle?: string
   actions?: ReactNode
+  /** Bloc libre sous les actions (formulaire de précision pour l'agent, par exemple). */
+  children?: ReactNode
   onClose: () => void
 }) {
   const result = doc.check_result
@@ -428,6 +431,7 @@ export function DocumentPreview({
           </div>
           <p className="break-all text-xs text-muted">{doc.filename} · {formatSize(doc.size_bytes)}</p>
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+          {children}
           {doc.check_error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-800">{doc.check_error}</p>}
           {result && (
             <>
@@ -445,6 +449,12 @@ export function DocumentPreview({
                 </details>
               )}
             </>
+          )}
+          {doc.check_hint && !children && (
+            <p className="rounded-xl bg-paper px-3 py-2 text-xs text-graphite">
+              <span className="font-medium">Précision donnée à l&apos;agent : </span>
+              {doc.check_hint}
+            </p>
           )}
           {doc.review_note && (
             <p className="rounded-xl bg-paper px-3 py-2 text-xs text-graphite">

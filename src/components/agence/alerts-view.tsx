@@ -19,7 +19,7 @@ import {
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { DocumentPreview, DocumentSlot, LightDot, deleteDocument, uploadDocument, useLiveDocuments } from './documents'
-import { ErrorBanner, Modal, cardCls, describeError, ghostBtn, linkBtn, primaryBtn, tdCls, thCls } from './ui'
+import { ErrorBanner, Modal, cardCls, describeError, fieldCls, ghostBtn, linkBtn, primaryBtn, tdCls, thCls } from './ui'
 
 /**
  * Page « Contrôles » des administrateurs : une ligne par véhicule vendu (à
@@ -110,6 +110,9 @@ export function AlertsView({
   }
   const reopen = (doc: AgencySaleDocument) => void update(doc, { reviewed_at: null, reviewed_by: null, review_note: null })
   const recheck = (doc: AgencySaleDocument) => void update(doc, { check_status: 'en_attente', check_error: null, reviewed_at: null, reviewed_by: null, review_note: null })
+  /** Explique à l'agent pourquoi il lit mal la pièce, et la lui renvoie : mieux que « Contrôlé » pour dire « c'est bon ». */
+  const recheckWithHint = (doc: AgencySaleDocument, hint: string) =>
+    update(doc, { check_hint: hint.trim() || null, check_status: 'en_attente', check_error: null, reviewed_at: null, reviewed_by: null, review_note: null })
 
   async function remove(doc: AgencySaleDocument) {
     if (!window.confirm(`Retirer la pièce « ${doc.filename} » ?`)) return
@@ -278,8 +281,8 @@ export function AlertsView({
                   Rouvrir
                 </button>
               )}
-              {preview.check_status !== 'en_attente' && preview.check_status !== 'en_cours' && (
-                <button type="button" onClick={() => recheck(preview)} className={ghostBtn} title="Renvoyer la pièce à l'agent">
+              {preview.check_status !== 'en_attente' && preview.check_status !== 'en_cours' && !preview.check_hint && (
+                <button type="button" onClick={() => recheck(preview)} className={ghostBtn} title="Renvoyer la pièce à l'agent, sans précision">
                   Revérifier
                 </button>
               )}
@@ -305,8 +308,44 @@ export function AlertsView({
               />
             </>
           }
-        />
+        >
+          <HintForm key={preview.id} doc={preview} onSend={(hint) => void recheckWithHint(preview, hint)} />
+        </DocumentPreview>
       )}
+    </div>
+  )
+}
+
+/**
+ * Précision pour l'agent : quand il lit mal une pièce, l'admin explique
+ * pourquoi (« le total du bon inclut la garantie », « la date est en haut à
+ * droite ») et la pièce repart en vérification avec cette consigne, qui reste
+ * attachée à la pièce pour les contrôles suivants.
+ */
+function HintForm({ doc, onSend }: { doc: AgencySaleDocument; onSend: (hint: string) => void }) {
+  const [hint, setHint] = useState(doc.check_hint ?? '')
+  const busy = doc.check_status === 'en_attente' || doc.check_status === 'en_cours'
+  const changed = hint.trim() !== (doc.check_hint ?? '')
+  return (
+    <div className="rounded-xl border border-dashed border-line bg-paper/60 px-3 py-2.5">
+      <label htmlFor="check-hint" className="block text-xs font-medium text-graphite">
+        Précision pour l&apos;agent
+      </label>
+      <p className="mt-0.5 text-xs text-muted">Si l&apos;agent se trompe, dites-lui pourquoi plutôt que de marquer « Contrôlé » : il relit la pièce avec cette consigne, et la garde pour les prochains contrôles.</p>
+      <textarea
+        id="check-hint"
+        rows={3}
+        value={hint}
+        onChange={(event) => setHint(event.target.value)}
+        placeholder="Ex. : le montant TTC du bon inclut la garantie ; la date est celle écrite en haut à droite ; l'acheteur figure page 2."
+        className={`${fieldCls} mt-1.5 text-sm`}
+      />
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-muted">{busy ? 'Vérification en cours…' : doc.check_hint && !changed ? 'Précision enregistrée sur cette pièce.' : ''}</span>
+        <button type="button" disabled={busy || !hint.trim()} onClick={() => onSend(hint)} className={primaryBtn}>
+          {doc.check_hint ? 'Revérifier avec cette précision' : 'Envoyer et revérifier'}
+        </button>
+      </div>
     </div>
   )
 }

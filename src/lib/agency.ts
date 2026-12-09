@@ -167,7 +167,7 @@ export function reviewStat(sales: (ReviewFields & Pick<AgencySale, 'draft'>)[]):
   return { ...stat, target: Math.ceil(stat.total * REVIEW_TARGET), averageStars: stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : null }
 }
 
-/** Ventes avec une garantie vendue (prix de garantie > 0), sur les ventes comptées. */
+/** Ventes avec une extension de garantie vendue (case « Extension de garantie » renseignée, > 0), sur les ventes comptées. */
 export function warrantyStat(sales: Pick<AgencySale, 'warranty_extension' | 'draft'>[]): RatioStat {
   const counted = sales.filter((sale) => !sale.draft)
   return ratio(counted.filter((sale) => Number(sale.warranty_extension) > 0).length, counted.length)
@@ -241,6 +241,8 @@ export interface AgencySaleDocument {
   reviewed_at: string | null
   reviewed_by: string | null
   review_note: string | null
+  /** Précision d'un admin pour l'agent (pourquoi il lit mal la pièce), reprise à chaque vérification. */
+  check_hint: string | null
 }
 
 /** Une pièce demande l'œil d'un admin : écart, doute, illisible, erreur, et pas encore vue. */
