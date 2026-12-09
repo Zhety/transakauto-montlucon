@@ -127,3 +127,22 @@ export async function sendLeadEmails(lead: LeadInput): Promise<{ sent: boolean; 
     return { sent: false, error: error instanceof Error ? error.message : 'unknown' }
   }
 }
+
+/** SMTP utilisable (sans exiger l'adresse de notification des leads). */
+export const isSmtpConfigured = Boolean(host && user && pass)
+
+/**
+ * Invitation d'agenda (.ics, METHOD:REQUEST) envoyée à une adresse : Google
+ * Agenda l'ajoute au calendrier du compte destinataire. Solution de repli quand
+ * aucun compte de service Google n'est configuré.
+ */
+export async function sendCalendarInvite(options: { to: string; subject: string; text: string; ics: string }): Promise<void> {
+  if (!isSmtpConfigured) throw new Error('SMTP non configuré')
+  await transporter().sendMail({
+    from: notifyFrom,
+    to: options.to,
+    subject: options.subject,
+    text: options.text,
+    icalEvent: { method: 'REQUEST', content: options.ics },
+  })
+}

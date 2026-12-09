@@ -322,9 +322,14 @@ export interface AgencyAppointment {
   prospect_name: string
   phone: string | null
   vehicle: string | null
-  /** null = pas encore renseigné, true = venu, false = pas venu. */
-  came: boolean | null
+  /** Entré mandat : null = pas encore renseigné, true = oui, false = non (un rappel est alors fixé). */
+  mandate: boolean | null
   comment: string | null
+  /** Date du rappel du prospect quand il n'est pas entré mandat ; poussée dans l'agenda Google de l'agence. */
+  callback_at: string | null
+  calendar_event_id: string | null
+  calendar_synced_at: string | null
+  calendar_error: string | null
   created_at: string
   updated_at: string
 }

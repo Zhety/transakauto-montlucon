@@ -28,7 +28,17 @@ export default async function AgencyProspectionPage() {
 
   return (
     <AgencyShell user={user} base={base} alerts={alerts}>
-      <ProspectionView user={user} users={(users ?? []) as AgencyUser[]} initialAppointments={(appointments ?? []) as AgencyAppointment[]} initialSettings={parseSettings(settings)} />
+      <ProspectionView
+        user={user}
+        users={(users ?? []) as AgencyUser[]}
+        initialAppointments={(appointments ?? []) as AgencyAppointment[]}
+        initialSettings={{
+          ...parseSettings(settings),
+          // Réglages Google : la RLS ne les renvoie qu'aux admins.
+          google_calendar_id: (settings ?? []).find((row) => row.key === 'google_calendar_id')?.value,
+          google_service_account: (settings ?? []).find((row) => row.key === 'google_service_account')?.value,
+        }}
+      />
     </AgencyShell>
   )
 }
