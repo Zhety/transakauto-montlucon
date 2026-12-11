@@ -361,6 +361,13 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
   saisie ou contrôlé, jaune = écart, doute (manuscrit incertain) ou illisible, rouge = pièce
   manquante, gris = en attente de l'agent. Clic sur un feu : aperçu, « Contrôlé », « Revérifier »,
   « Remplacer », ou dépôt direct si la pièce manque.
+- **Historique des dépôts.** Une pièce typée remplacée ou retirée n'est jamais effacée (migration
+  [`028_historique_pieces.sql`](supabase/migrations/028_historique_pieces.sql) : `version`,
+  `replaced_at`, `replaced_by`). Chaque nouveau dépôt du même type porte le numéro suivant ; dès le
+  deuxième, le feu passe au jaune avec un badge « ×N » dans Contrôles et la commission du
+  commercial reste masquée jusqu'au « Contrôlé » d'un admin. L'aperçu liste les versions
+  précédentes (date, déposant, verdict de l'agent) et permet de les ouvrir. Seules les « autres
+  pièces » sont réellement supprimées.
 - **Justificatifs et agent factures.** Dans la fenêtre de vente, le commercial glisse la facture
   ou le bon de commande (PDF, 20 Mo max). Le fichier va dans le bucket privé `agency-docs` via
   [`/api/agence/documents`](src/app/api/agence/documents/route.ts) (dépôt, aperçu par lien
