@@ -50,7 +50,7 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
       </section>
 
       <section className="mx-auto max-w-7xl px-5">
-        <div className="-mt-7 flex flex-wrap items-center justify-center gap-2 rounded-full border border-line bg-white px-6 py-3 text-sm shadow-sm">
+        <div className="-mt-7 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-3xl border border-line bg-white px-6 py-3 text-center text-sm shadow-sm sm:rounded-full">
           <span>Vous avez un modèle en particulier en tête ?</span>
           <strong>Transakauto recherche pour vous !</strong>
           <a href={`tel:${SITE.phone.replace(/\s/g, '')}`} className="font-semibold text-accent-ink underline-offset-2 hover:underline">
@@ -68,8 +68,8 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
           />
         </div>
 
-        <div className="mt-8 flex items-baseline justify-between gap-4">
-          <h2 className="text-lg font-semibold">
+        <div className="mt-8 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="whitespace-nowrap text-lg font-semibold">
             {shown.length} véhicule{shown.length > 1 ? 's' : ''}
             {active && all.length !== shown.length ? ` sur ${all.length}` : ''}
           </h2>

@@ -13,6 +13,8 @@ export async function fetchActiveListings(): Promise<Listing[]> {
     .select('*')
     .eq('status', 'active')
     .order('first_seen_at', { ascending: false })
+    // Même instant d'import pour tout le stock initial : second critère stable.
+    .order('source_ref', { ascending: false })
   if (error) throw new Error(`Annonces indisponibles : ${error.message}`)
   return (data ?? []) as Listing[]
 }
