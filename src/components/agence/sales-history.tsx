@@ -167,7 +167,17 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
       )}
       {modal !== 'closed' && <SaleModal editing={editing} user={user} users={users} docs={docs} onSaved={upsert} onClose={closeModal} />}
 
-      {docs.preview && <DocumentPreview doc={docs.preview} subtitle={previewSubtitle} onClose={closePreview} />}
+      {docs.preview && (
+        <DocumentPreview
+          doc={docs.preview}
+          subtitle={previewSubtitle}
+          history={docs.previewHistory}
+          current={docs.previewCurrent}
+          uploaderName={(doc) => (doc.uploaded_by ? byId.get(doc.uploaded_by)?.first_name ?? '' : '')}
+          onOpen={docs.setPreview}
+          onClose={closePreview}
+        />
+      )}
     </div>
   )
 }

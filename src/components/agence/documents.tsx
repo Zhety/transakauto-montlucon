@@ -12,6 +12,7 @@ import {
   REQUIRED_KINDS,
   type RequiredKind,
   requiredKinds,
+  documentHistory,
   documentLight,
   documentOfKind,
   formatDay,
@@ -206,6 +207,7 @@ function pickFiles(list: FileList | null): File[] {
 export function DocumentSlot({
   kind,
   doc,
+  history = [],
   pending,
   busy = false,
   onFiles,
@@ -215,6 +217,8 @@ export function DocumentSlot({
 }: {
   kind: DocumentKind
   doc: AgencySaleDocument | null
+  /** Versions précédentes (remplacées ou retirées), consultables depuis l'aperçu. */
+  history?: AgencySaleDocument[]
   pending?: File[]
   busy?: boolean
   onFiles: (files: File[]) => void
@@ -256,6 +260,11 @@ export function DocumentSlot({
           </p>
         ) : (
           <p className="text-xs text-muted">Manquant · PDF ou photo, glissez ici</p>
+        )}
+        {history.length > 0 && onPreview && (
+          <button type="button" onClick={() => onPreview(history[0])} className="text-xs text-amber-800 underline-offset-2 hover:underline" title="Ouvrir la dernière version précédente">
+            {history.length} version{history.length > 1 ? 's' : ''} précédente{history.length > 1 ? 's' : ''} · voir
+          </button>
         )}
       </div>
       {doc && <CheckChip status={doc.check_status} reviewed={Boolean(doc.reviewed_at)} />}
@@ -328,6 +337,7 @@ export function DossierSlots({
   onPreview?: (doc: AgencySaleDocument) => void
 }) {
   const others = documents.filter((doc) => doc.kind === 'autre')
+  const saleId = documents[0]?.sale_id
   const pendingOthers = pending.filter((item) => item.kind === 'autre')
   const otherPicker = useRef<HTMLInputElement>(null)
   // Une garantie déposée avant que le montant soit remis à zéro reste visible, pour pouvoir la retirer.
@@ -339,6 +349,7 @@ export function DossierSlots({
           key={kind}
           kind={kind}
           doc={documentOfKind(documents, kind)}
+          history={saleId ? documentHistory(documents, saleId, kind) : []}
           pending={pending.find((item) => item.kind === kind)?.files}
           busy={busy}
           onFiles={(files) => onFiles(kind, files)}

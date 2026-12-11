@@ -440,7 +440,16 @@ export function DashboardView({
         />
       )}
 
-      {docs.preview && <DocumentPreview doc={docs.preview} onClose={() => docs.setPreview(null)} />}
+      {docs.preview && (
+        <DocumentPreview
+          doc={docs.preview}
+          history={docs.previewHistory}
+          current={docs.previewCurrent}
+          uploaderName={(doc) => (doc.uploaded_by ? byId.get(doc.uploaded_by)?.first_name ?? '' : '')}
+          onOpen={docs.setPreview}
+          onClose={() => docs.setPreview(null)}
+        />
+      )}
     </div>
   )
 }

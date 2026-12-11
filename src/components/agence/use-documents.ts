@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useMemo, useState } from 'react'
-import { type AgencySaleDocument, currentMonthKey, monthKey, monthRange } from '@/lib/agency'
+import { type AgencySaleDocument, currentMonthKey, documentHistory, documentOfKind, isCurrent, monthKey, monthRange } from '@/lib/agency'
 import { useLiveDocuments } from './documents'
 
 /** Mois proposés : du plus ancien avec une vente jusqu'au mois courant, du plus récent au plus ancien. */
@@ -35,5 +35,8 @@ export function useDocuments(initial: AgencySaleDocument[]) {
     setPreview((current) => (current ? list.find((item) => item.id === current.id) ?? current : current))
   }, [])
   useLiveDocuments(documents, replace)
-  return { documents, bySale, add, remove, dropSale, preview, setPreview }
+  // Versions précédentes de la pièce affichée, et pièce courante quand on regarde une ancienne version.
+  const previewHistory = useMemo(() => (preview ? documentHistory(documents, preview.sale_id, preview.kind).filter((item) => item.id !== preview.id) : []), [documents, preview])
+  const previewCurrent = useMemo(() => (preview && !isCurrent(preview) ? documentOfKind(bySale.get(preview.sale_id), preview.kind) : null), [bySale, preview])
+  return { documents, bySale, add, remove, dropSale, preview, setPreview, previewHistory, previewCurrent }
 }
