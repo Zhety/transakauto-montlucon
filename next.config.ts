@@ -27,6 +27,14 @@ const nextConfig: NextConfig = {
       // /estimation et /reprise eux-mêmes : boucle de redirection infinie.
       { source: "/estimation/:path+", destination: "/estimation", permanent: false },
       { source: "/reprise/:path+", destination: "/reprise", permanent: false },
+      // Les annonces vivent sur leur sous-domaine : le même chemin sur le
+      // domaine principal y renvoie (pas de contenu en double pour Google).
+      {
+        source: "/annonces/:path*",
+        has: [{ type: "host", value: "transakautomontlucon.com" }],
+        destination: "https://annonces.transakautomontlucon.com/:path*",
+        permanent: true,
+      },
       {
         source: "/:path*",
         has: [{ type: "host", value: "www.transakautomontlucon.com" }],
