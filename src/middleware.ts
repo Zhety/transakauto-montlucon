@@ -6,11 +6,13 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
 /**
  * Sous-domaines servis par le même déploiement que le site public :
- * `leads.` → /board (tableau des leads), `agence.` → /agence (ventes et pilotage).
+ * `leads.` → /board (tableau des leads), `agence.` → /agence (ventes et pilotage),
+ * `annonces.` → /annonces (voitures en vente, pages publiques).
  */
 const SUBDOMAINS: { prefix: string; path: string }[] = [
   { prefix: 'leads.', path: '/board' },
   { prefix: 'agence.', path: '/agence' },
+  { prefix: 'annonces.', path: '/annonces' },
 ]
 
 /**

@@ -33,8 +33,8 @@ export const SITE = {
    */
   profiles: ['https://annonces.transakauto.com/concessionnaire-voiture-occasion/agence-montlucon'],
 
-  /** Voitures en vente à l'agence : page agence du site du réseau. */
-  stockUrl: 'https://annonces.transakauto.com/concessionnaire-voiture-occasion/agence-montlucon',
+  /** Voitures en vente à l'agence : nos annonces (recopiées depuis la page agence du réseau). */
+  stockUrl: 'https://annonces.transakautomontlucon.com',
 
   // Mentions légales
   siret: 'SIRET 939 743 308 00016',
