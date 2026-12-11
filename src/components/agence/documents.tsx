@@ -14,6 +14,7 @@ import {
   requiredKinds,
   documentLight,
   documentOfKind,
+  formatDay,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { CheckChip, IconPaperclip, Modal, linkBtn } from './ui'
@@ -103,23 +104,29 @@ async function call<T>(action: string, body: unknown): Promise<T> {
   return json
 }
 
-/** Convertit, envoie au stockage, enregistre. Remplace la pièce du même type. */
-export async function uploadDocument(saleId: string, kind: DocumentKind, files: File[]): Promise<AgencySaleDocument> {
+/** Résultat d'un dépôt : la nouvelle pièce, et les versions du même type passées en historique. */
+export interface UploadResult {
+  document: AgencySaleDocument
+  replaced: AgencySaleDocument[]
+}
+
+/** Convertit, envoie au stockage, enregistre. La pièce du même type passe en historique. */
+export async function uploadDocument(saleId: string, kind: DocumentKind, files: File[]): Promise<UploadResult> {
   if (!files.length) throw new Error('Aucun fichier.')
   const pdf = await buildPdf(files)
   const prepared = await call<{ path: string; token: string }>('prepare', { saleId, kind, size: pdf.size })
   const { error } = await createBrowserSupabase().storage.from(BUCKET).uploadToSignedUrl(prepared.path, prepared.token, pdf, { contentType: 'application/pdf' })
   if (error) throw new Error(`Envoi au stockage refusé : ${error.message}`)
-  const { document } = await call<{ document: AgencySaleDocument }>('commit', { saleId, kind, path: prepared.path, original: files[0].name })
-  return document
+  const result = await call<{ document: AgencySaleDocument; replaced?: AgencySaleDocument[] }>('commit', { saleId, kind, path: prepared.path, original: files[0].name })
+  return { document: result.document, replaced: result.replaced ?? [] }
 }
 
-export async function deleteDocument(id: string): Promise<void> {
+/** Retire une pièce. Une pièce typée reste en historique : la ligne mise à jour est renvoyée ; null si vraiment supprimée. */
+export async function deleteDocument(id: string): Promise<AgencySaleDocument | null> {
   const response = await fetch(documentUrl(id), { method: 'DELETE' })
-  if (!response.ok) {
-    const json = (await response.json().catch(() => ({}))) as { error?: string }
-    throw new Error(json.error ?? `Suppression refusée (${response.status})`)
-  }
+  const json = (await response.json().catch(() => ({}))) as { error?: string; document?: AgencySaleDocument | null }
+  if (!response.ok) throw new Error(json.error ?? `Suppression refusée (${response.status})`)
+  return json.document ?? null
 }
 
 /**
@@ -241,6 +248,7 @@ export function DocumentSlot({
         {doc ? (
           <button type="button" onClick={() => onPreview?.(doc)} className="block max-w-full truncate text-left text-xs text-graphite underline-offset-2 hover:underline" title="Aperçu">
             {doc.filename} · {formatSize(doc.size_bytes)}
+            {doc.version > 1 && <span className="text-amber-800"> · {doc.version}ᵉ dépôt</span>}
           </button>
         ) : pending?.length ? (
           <p className="truncate text-xs text-muted">
@@ -405,6 +413,10 @@ export function DocumentPreview({
   subtitle,
   actions,
   children,
+  history = [],
+  current,
+  uploaderName,
+  onOpen,
   onClose,
 }: {
   doc: AgencySaleDocument
@@ -413,25 +425,79 @@ export function DocumentPreview({
   actions?: ReactNode
   /** Bloc libre sous les actions (formulaire de précision pour l'agent, par exemple). */
   children?: ReactNode
+  /** Versions précédentes de cette pièce (remplacées ou retirées), de la plus récente à la plus ancienne. */
+  history?: AgencySaleDocument[]
+  /** Pièce courante du même type, quand `doc` est une ancienne version. */
+  current?: AgencySaleDocument | null
+  /** Prénom du déposant d'une pièce, pour l'historique. */
+  uploaderName?: (doc: AgencySaleDocument) => string
+  /** Ouvre une autre version dans l'aperçu. */
+  onOpen?: (doc: AgencySaleDocument) => void
   onClose: () => void
 }) {
   const result = doc.check_result
   const title = doc.kind === 'autre' ? doc.filename : DOCUMENT_KIND_LABEL[doc.kind]
   const sub = subtitle ?? [sale?.vehicle, sale?.plate, CHECK_STATUS_LABEL[doc.check_status]].filter(Boolean).join(' · ')
+  const archived = Boolean(doc.replaced_at)
+  const deposits = history.length + 1
+  const who = (item: AgencySaleDocument) => (uploaderName ? uploaderName(item) : '')
   return (
     <Modal title={title} subtitle={sub} onClose={onClose} width="max-w-6xl">
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
         <iframe src={documentUrl(doc.id)} title={doc.filename} className="h-[70vh] w-full rounded-xl border border-line bg-paper" />
         <aside className="space-y-4 text-sm">
+          {archived && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <p className="font-medium">Ancienne version ({doc.version}ᵉ dépôt), {doc.replaced_by ? 'remplacée' : 'retirée'} le {formatDay(doc.replaced_at!)}.</p>
+              {current && onOpen && (
+                <button type="button" onClick={() => onOpen(current)} className="mt-1 underline underline-offset-2">
+                  Voir la pièce actuelle ({current.version}ᵉ dépôt)
+                </button>
+              )}
+            </div>
+          )}
+          {!archived && doc.version > 1 && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <p className="font-medium">
+                Pièce déposée {deposits} fois{who(doc) ? ` (dernier dépôt : ${who(doc)})` : ''}. Comparez avec les versions précédentes avant de marquer « Contrôlé ».
+              </p>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CheckChip status={doc.check_status} reviewed={Boolean(doc.reviewed_at)} full />
             <a href={documentUrl(doc.id)} target="_blank" rel="noreferrer" className={linkBtn}>
               Ouvrir dans un onglet
             </a>
           </div>
-          <p className="break-all text-xs text-muted">{doc.filename} · {formatSize(doc.size_bytes)}</p>
-          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-          {children}
+          <p className="break-all text-xs text-muted">
+            {doc.filename} · {formatSize(doc.size_bytes)} · déposée le {formatDay(doc.created_at)}
+            {who(doc) ? ` par ${who(doc)}` : ''}
+          </p>
+          {!archived && actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+          {!archived && children}
+          {history.length > 0 && (
+            <div className="rounded-xl border border-line bg-paper/60 px-3 py-2.5">
+              <p className="text-xs font-medium text-graphite">Historique des dépôts</p>
+              <ul className="mt-1.5 divide-y divide-line/70 text-xs">
+                {history.map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5">
+                    <LightDot light={documentLight({ ...item, version: 1 })} size="sm" />
+                    <span className="font-medium">{item.version}ᵉ dépôt</span>
+                    <span className="text-muted">
+                      le {formatDay(item.created_at)}
+                      {who(item) ? ` par ${who(item)}` : ''} · {item.replaced_by ? 'remplacé' : 'retiré'} le {formatDay(item.replaced_at!)}
+                    </span>
+                    {onOpen && (
+                      <button type="button" onClick={() => onOpen(item)} className={`${linkBtn} ml-auto`}>
+                        Voir
+                      </button>
+                    )}
+                    {item.check_result?.summary && <span className="w-full pl-5 text-muted">{item.check_result.summary}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {doc.check_error && <p className="rounded-xl bg-red-50 px-3 py-2 text-red-800">{doc.check_error}</p>}
           {result && (
             <>

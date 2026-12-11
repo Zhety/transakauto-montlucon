@@ -48,6 +48,7 @@ export async function countAlerts(): Promise<number> {
     .from('agency_sale_documents')
     .select('id', { count: 'exact', head: true })
     .is('reviewed_at', null)
-    .in('check_status', REVIEW_STATUSES)
+    .is('replaced_at', null)
+    .or(`check_status.in.(${REVIEW_STATUSES.join(',')}),version.gt.1`)
   return count ?? 0
 }

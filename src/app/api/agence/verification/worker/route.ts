@@ -56,6 +56,8 @@ export async function GET(request: Request) {
       .from('agency_sale_documents')
       .select('id, agency_sales!inner(draft)')
       .eq('check_status', 'en_attente')
+      // Une pièce remplacée entre-temps n'est plus lue.
+      .is('replaced_at', null)
       // Les pièces d'un brouillon attendent la validation de la vente.
       .eq('agency_sales.draft', false)
       .order('created_at', { ascending: true })

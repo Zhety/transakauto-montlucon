@@ -255,11 +255,30 @@ export interface AgencySaleDocument {
   review_note: string | null
   /** Précision d'un admin pour l'agent (pourquoi il lit mal la pièce), reprise à chaque vérification. */
   check_hint: string | null
+  /** Numéro de dépôt de ce type de pièce sur la vente : 1 au premier dépôt, puis 2, 3… à chaque remplacement. */
+  version: number
+  /** Renseigné quand la pièce a été remplacée ou retirée : elle reste en historique, ce n'est plus la pièce courante. */
+  replaced_at: string | null
+  replaced_by: string | null
 }
 
-/** Une pièce demande l'œil d'un admin : écart, doute, illisible, erreur, et pas encore vue. */
-export function needsReview(doc: Pick<AgencySaleDocument, 'check_status' | 'reviewed_at'>): boolean {
-  return !doc.reviewed_at && REVIEW_STATUSES.includes(doc.check_status)
+/** La pièce courante (ni remplacée ni retirée). */
+export function isCurrent(doc: Pick<AgencySaleDocument, 'replaced_at'>): boolean {
+  return !doc.replaced_at
+}
+
+/** Pièce déposée plusieurs fois : la version courante n'est pas la première. */
+export function redeposited(doc: Pick<AgencySaleDocument, 'version' | 'replaced_at'>): boolean {
+  return isCurrent(doc) && doc.version > 1
+}
+
+/**
+ * Une pièce demande l'œil d'un admin : écart, doute, illisible, erreur, ou
+ * pièce déposée plusieurs fois par le commercial, et pas encore vue.
+ */
+export function needsReview(doc: Pick<AgencySaleDocument, 'check_status' | 'reviewed_at' | 'version' | 'replaced_at'>): boolean {
+  if (!isCurrent(doc) || doc.reviewed_at) return false
+  return REVIEW_STATUSES.includes(doc.check_status) || doc.version > 1
 }
 
 export const REVIEW_STATUSES: CheckStatus[] = ['ecart', 'doute', 'illisible', 'erreur']
@@ -322,10 +341,16 @@ export function requiredKinds(sale: WarrantyScope): RequiredKind[] {
   return hasWarranty(sale) ? REQUIRED_KINDS : REQUIRED_KINDS.filter((kind) => kind !== 'garantie')
 }
 
-/** La pièce d'un type donné (la plus récente s'il y en a plusieurs). */
+/** La pièce courante d'un type donné (les versions remplacées sont ignorées). */
 export function documentOfKind(docs: AgencySaleDocument[] | undefined, kind: DocumentKind): AgencySaleDocument | null {
-  const found = (docs ?? []).filter((doc) => doc.kind === kind).sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const found = (docs ?? []).filter((doc) => doc.kind === kind && isCurrent(doc)).sort((a, b) => b.created_at.localeCompare(a.created_at))
   return found[0] ?? null
+}
+
+/** Les versions remplacées ou retirées d'un type de pièce, de la plus récente à la plus ancienne. */
+export function documentHistory(docs: AgencySaleDocument[] | undefined, saleId: string, kind: DocumentKind): AgencySaleDocument[] {
+  if (kind === 'autre') return []
+  return (docs ?? []).filter((doc) => doc.sale_id === saleId && doc.kind === kind && !isCurrent(doc)).sort((a, b) => b.version - a.version || b.created_at.localeCompare(a.created_at))
 }
 
 export function missingKinds(sale: WarrantyScope, docs: AgencySaleDocument[] | undefined): RequiredKind[] {
@@ -350,9 +375,12 @@ export function dossierValidated(sale: DossierScope, docs: AgencySaleDocument[] 
 /** Feu d'une pièce : vert = conforme ou contrôlée, jaune = à contrôler, rouge = absente, gris = en attente de l'agent. */
 export type Light = 'vert' | 'jaune' | 'rouge' | 'gris'
 
-export function documentLight(doc: Pick<AgencySaleDocument, 'check_status' | 'reviewed_at'> | null | undefined): Light {
+export function documentLight(doc: Pick<AgencySaleDocument, 'check_status' | 'reviewed_at' | 'version'> | null | undefined): Light {
   if (!doc) return 'rouge'
-  if (doc.reviewed_at || doc.check_status === 'conforme') return 'vert'
+  if (doc.reviewed_at) return 'vert'
+  // Déposée plusieurs fois : un admin doit regarder, même si l'agent la trouve conforme.
+  if (doc.version > 1) return 'jaune'
+  if (doc.check_status === 'conforme') return 'vert'
   if (doc.check_status === 'en_attente' || doc.check_status === 'en_cours') return 'gris'
   return 'jaune'
 }

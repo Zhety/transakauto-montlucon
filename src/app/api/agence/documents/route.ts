@@ -17,9 +17,14 @@ const BUCKET = 'agency-docs'
  * stockage avec un lien signé : le fichier ne transite pas par Vercel.
  *
  *   POST   ?action=prepare  JSON { saleId, kind, size }         → { path, token, filename }
- *   POST   ?action=commit   JSON { saleId, kind, path, original } enregistre la pièce (remplace celle du même type)
+ *   POST   ?action=commit   JSON { saleId, kind, path, original } enregistre la pièce ; celle du même type passe en historique
  *   GET    ?id=<doc>                                             redirige vers un lien signé (aperçu)
- *   DELETE ?id=<doc>                                             retire la pièce
+ *   DELETE ?id=<doc>                                             retire la pièce (une pièce typée reste en historique)
+ *
+ * Historique : une pièce typée remplacée ou retirée n'est jamais effacée. Elle
+ * garde son fichier, reçoit `replaced_at` (et `replaced_by`), et le nouveau
+ * dépôt porte le numéro de version suivant. À partir de la version 2, la page
+ * Contrôles signale la pièce aux administrateurs.
  */
 const KINDS: [DocumentKind, ...DocumentKind[]] = ['bon_reservation', 'attestation_vente', 'infos_vente', 'cession', 'carte_grise', 'garantie', 'autre']
 
@@ -80,27 +85,35 @@ export async function POST(request: NextRequest) {
     const size = Number((object.metadata as { size?: number } | null)?.size ?? 0)
 
     const filename = documentFilename(access.sale, kind, original)
-    // Une seule pièce par type : l'ancienne est remplacée.
-    const replaced: string[] = []
+    const now = new Date().toISOString()
+    // Une seule pièce courante par type : les précédentes passent en historique, le fichier reste.
+    let version = 1
+    const previousIds: string[] = []
     if (kind !== 'autre') {
-      const { data: previous } = await admin.from('agency_sale_documents').select('id, storage_path').eq('sale_id', saleId).eq('kind', kind)
-      if (previous?.length) {
-        await admin.from('agency_sale_documents').delete().in('id', previous.map((doc) => doc.id))
-        replaced.push(...previous.map((doc) => doc.storage_path))
+      const { data: previous } = await admin.from('agency_sale_documents').select('id, version, replaced_at').eq('sale_id', saleId).eq('kind', kind)
+      for (const doc of previous ?? []) {
+        version = Math.max(version, Number(doc.version) + 1)
+        if (!doc.replaced_at) previousIds.push(doc.id)
       }
+      if (previousIds.length) await admin.from('agency_sale_documents').update({ replaced_at: now }).in('id', previousIds)
     }
 
     const { data, error } = await admin
       .from('agency_sale_documents')
-      .insert({ sale_id: saleId, uploaded_by: access.user.id, kind, filename, storage_path: path, size_bytes: size })
+      .insert({ sale_id: saleId, uploaded_by: access.user.id, kind, filename, storage_path: path, size_bytes: size, version })
       .select('*')
       .single()
     if (error || !data) {
+      if (previousIds.length) await admin.from('agency_sale_documents').update({ replaced_at: null }).in('id', previousIds)
       await admin.storage.from(BUCKET).remove([path])
       return fail(error?.message ?? 'Pièce non enregistrée.', 500)
     }
-    if (replaced.length) await admin.storage.from(BUCKET).remove(replaced)
-    return NextResponse.json({ document: data })
+    let replaced: unknown[] = []
+    if (previousIds.length) {
+      const { data: archived } = await admin.from('agency_sale_documents').update({ replaced_by: data.id }).in('id', previousIds).select('*')
+      replaced = archived ?? []
+    }
+    return NextResponse.json({ document: data, replaced })
   }
 
   return fail('Action inconnue.')
@@ -131,8 +144,14 @@ export async function DELETE(request: NextRequest) {
   if (!(await allowed(doc.sale_id))) return fail('Accès refusé.', 403)
 
   const admin = createAdminSupabase()
+  // Pièce typée courante : retirée mais conservée en historique (le prochain dépôt sera signalé).
+  if (doc.kind !== 'autre' && !doc.replaced_at) {
+    const { data, error } = await admin.from('agency_sale_documents').update({ replaced_at: new Date().toISOString() }).eq('id', doc.id).select('*').single()
+    if (error || !data) return fail(error?.message ?? 'Retrait impossible.', 500)
+    return NextResponse.json({ ok: true, document: data })
+  }
   const { error } = await admin.from('agency_sale_documents').delete().eq('id', doc.id)
   if (error) return fail(error.message, 500)
   await admin.storage.from(BUCKET).remove([doc.storage_path])
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, document: null })
 }

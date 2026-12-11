@@ -12,10 +12,13 @@ import {
   REQUIRED_KINDS,
   requiredKinds,
   docsRequired,
+  documentHistory,
   documentLight,
   documentOfKind,
   formatDay,
+  isCurrent,
   needsReview,
+  redeposited,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { DocumentPreview, DocumentSlot, LightDot, deleteDocument, uploadDocument, useLiveDocuments } from './documents'
@@ -26,7 +29,9 @@ import { ErrorBanner, Modal, cardCls, describeError, fieldCls, ghostBtn, linkBtn
  * partir de novembre 2026) et un feu par pièce du dossier. Vert : la pièce
  * est là et l'agent la trouve conforme (ou un admin l'a contrôlée). Jaune :
  * écart, doute, document illisible ou erreur, à regarder. Rouge : pièce
- * absente. Gris : déposée, pas encore lue par l'agent.
+ * absente. Gris : déposée, pas encore lue par l'agent. Une pièce déposée
+ * plusieurs fois par le commercial passe aussi au jaune, avec le nombre de
+ * dépôts : les anciennes versions restent consultables dans l'aperçu.
  */
 export function AlertsView({
   initialDocuments,
@@ -64,7 +69,7 @@ export function AlertsView({
 
   /** Feu de la colonne « Autres » : la pire des pièces libres, ou rien. */
   const othersLight = (docs: AgencySaleDocument[]): { light: Light | null; count: number; lead: AgencySaleDocument | null } => {
-    const others = docs.filter((doc) => doc.kind === 'autre')
+    const others = docs.filter((doc) => doc.kind === 'autre' && isCurrent(doc))
     if (!others.length) return { light: null, count: 0, lead: null }
     const order: Light[] = ['jaune', 'gris', 'vert']
     const sorted = [...others].sort((a, b) => order.indexOf(documentLight(a)) - order.indexOf(documentLight(b)))
@@ -88,6 +93,7 @@ export function AlertsView({
   }, [sales, bySale, filter])
 
   const toReview = documents.filter(needsReview).length
+  const redeposits = documents.filter((doc) => redeposited(doc) && !doc.reviewed_at).length
   const incomplete = sales.filter((sale) => docsRequired(sale) && !sale.draft && requiredKinds(sale).some((kind) => !documentOfKind(bySale.get(sale.id), kind))).length
   const online = workerSeenAt ? Date.now() - new Date(workerSeenAt).getTime() < 3 * 60 * 1000 : false
 
@@ -118,8 +124,8 @@ export function AlertsView({
     if (!window.confirm(`Retirer la pièce « ${doc.filename} » ?`)) return
     setError(null)
     try {
-      await deleteDocument(doc.id)
-      setDocuments((list) => list.filter((item) => item.id !== doc.id))
+      const archived = await deleteDocument(doc.id)
+      setDocuments((list) => (archived ? list.map((item) => (item.id === doc.id ? archived : item)) : list.filter((item) => item.id !== doc.id)))
       setPreview(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Suppression impossible.')
@@ -130,8 +136,9 @@ export function AlertsView({
     setBusy(true)
     setError(null)
     try {
-      const doc = await uploadDocument(sale.id, kind, files)
-      setDocuments((list) => [doc, ...list.filter((item) => item.id !== doc.id && !(kind !== 'autre' && item.sale_id === sale.id && item.kind === kind))])
+      const { document, replaced } = await uploadDocument(sale.id, kind, files)
+      const archived = new Map(replaced.map((item) => [item.id, item]))
+      setDocuments((list) => [document, ...list.filter((item) => item.id !== document.id).map((item) => archived.get(item.id) ?? item)])
       setSlot(null)
       setPreview(null)
     } catch (cause) {
@@ -143,6 +150,9 @@ export function AlertsView({
 
   const closePreview = useCallback(() => setPreview(null), [])
   const previewSale = preview ? saleById.get(preview.sale_id) ?? null : null
+  const previewHistory = preview ? documentHistory(documents, preview.sale_id, preview.kind).filter((item) => item.id !== preview.id) : []
+  const previewCurrent = preview && !isCurrent(preview) ? documentOfKind(bySale.get(preview.sale_id), preview.kind) : null
+  const uploaderName = (doc: AgencySaleDocument) => (doc.uploaded_by ? userById.get(doc.uploaded_by)?.first_name ?? '' : '')
 
   return (
     <div className="space-y-6">
@@ -153,6 +163,7 @@ export function AlertsView({
           <h1 className="text-2xl font-semibold tracking-tight">Contrôles des dossiers</h1>
           <p className="text-sm text-muted">
             {toReview > 0 ? `${toReview} pièce${toReview > 1 ? 's' : ''} à contrôler` : 'Aucune pièce à contrôler'}
+            {redeposits > 0 && ` · ${redeposits} pièce${redeposits > 1 ? 's' : ''} déposée${redeposits > 1 ? 's' : ''} plusieurs fois`}
             {incomplete > 0 && ` · ${incomplete} dossier${incomplete > 1 ? 's' : ''} incomplet${incomplete > 1 ? 's' : ''}`}.{' '}
             <span className={`inline-flex items-center gap-1.5 ${online ? 'text-emerald-700' : 'text-muted'}`}>
               <span className={`inline-block h-2 w-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-line'}`} />
@@ -182,6 +193,9 @@ export function AlertsView({
           </span>
           <span className="inline-flex items-center gap-1.5">
             <LightDot light="gris" size="sm" /> en attente de l&apos;agent
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-900">×2</span> déposée plusieurs fois (historique dans l&apos;aperçu)
           </span>
         </div>
         {rows.length === 0 ? (
@@ -229,10 +243,11 @@ export function AlertsView({
                             <button
                               type="button"
                               onClick={() => (doc ? setPreview(doc) : setSlot({ sale, kind }))}
-                              className="rounded-full p-1 hover:bg-paper"
-                              title={`${DOCUMENT_KIND_LABEL[kind]} · ${doc ? (doc.check_result?.summary ?? doc.check_error ?? '') : 'manquante, cliquer pour déposer'}`}
+                              className="inline-flex items-center gap-1 rounded-full p-1 hover:bg-paper"
+                              title={`${DOCUMENT_KIND_LABEL[kind]} · ${doc ? `${doc.version > 1 ? `déposée ${doc.version} fois · ` : ''}${doc.check_result?.summary ?? doc.check_error ?? ''}` : 'manquante, cliquer pour déposer'}`}
                             >
                               <LightDot light={light ?? documentLight(doc)} />
+                              {doc && doc.version > 1 && <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-900">×{doc.version}</span>}
                             </button>
                           </td>
                         )
@@ -269,6 +284,10 @@ export function AlertsView({
           sale={previewSale}
           subtitle={previewSale ? `${previewSale.vehicle}${previewSale.plate ? ` · ${previewSale.plate}` : ''} · ${userById.get(previewSale.seller_id)?.first_name ?? ''} · vente du ${formatDay(previewSale.sold_at)}` : undefined}
           onClose={closePreview}
+          history={previewHistory}
+          current={previewCurrent}
+          uploaderName={uploaderName}
+          onOpen={setPreview}
           actions={
             <>
               {!preview.reviewed_at && preview.check_status !== 'en_attente' && preview.check_status !== 'en_cours' && (

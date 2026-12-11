@@ -14,8 +14,8 @@ import {
   computeSale,
   docsRequired,
   formatEuros,
-  documentOfKind,
   greenKinds,
+  isCurrent,
   todayIso,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
@@ -174,10 +174,10 @@ export function SaleForm({
     setUploading(true)
     setError(null)
     try {
-      const doc = await uploadDocument(initial.id, kind, files)
-      const previous = documentOfKind(documents, kind)
-      if (previous && kind !== 'autre') onDocumentRemoved?.(previous)
-      onDocumentAdded?.(doc)
+      const { document, replaced } = await uploadDocument(initial.id, kind, files)
+      // Les anciennes versions restent en historique : on les met à jour plutôt que de les retirer.
+      for (const old of replaced) onDocumentAdded?.(old)
+      onDocumentAdded?.(document)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Dépôt impossible.')
     } finally {
@@ -196,8 +196,9 @@ export function SaleForm({
   async function removeDocument(doc: AgencySaleDocument) {
     if (!window.confirm(`Retirer la pièce « ${doc.filename} » ?`)) return
     try {
-      await deleteDocument(doc.id)
-      onDocumentRemoved?.(doc)
+      const archived = await deleteDocument(doc.id)
+      if (archived) onDocumentAdded?.(archived)
+      else onDocumentRemoved?.(doc)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Suppression impossible.')
     }
@@ -243,7 +244,7 @@ export function SaleForm({
   // Commission et marge visibles seulement quand toutes les pièces exigées sont au vert
   // (conformes selon l'agent ou contrôlées par un admin). Sans garantie vendue (0 € en vente
   // ou en achat), la pièce « garantie » n'est pas demandée : cinq pièces au lieu de six.
-  const presentKinds = new Set<DocumentKind>([...documents.map((doc) => doc.kind), ...pending.map((item) => item.kind)])
+  const presentKinds = new Set<DocumentKind>([...documents.filter(isCurrent).map((doc) => doc.kind), ...pending.map((item) => item.kind)])
   const required = docsRequired({ sold_at: payload.sold_at || todayIso(), docs_exempt: showAgency ? draft.docs_exempt : (initial?.docs_exempt ?? false) })
   const kinds = requiredKinds(payload)
   const missing = required ? kinds.filter((kind) => !presentKinds.has(kind)) : []
@@ -327,7 +328,9 @@ export function SaleForm({
         setUploading(true)
         for (const item of pending) {
           try {
-            onDocumentAdded?.(await uploadDocument(saved.id, item.kind, item.files))
+            const { document, replaced } = await uploadDocument(saved.id, item.kind, item.files)
+            for (const old of replaced) onDocumentAdded?.(old)
+            onDocumentAdded?.(document)
           } catch {
             failed.push(DOCUMENT_KIND_LABEL[item.kind])
           }
