@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { AnnoncesFooter, AnnoncesHeader } from '@/components/annonces/chrome'
+import { MetaPixel } from '@/components/annonces/meta-pixel'
 import { ANNONCES_URL } from '@/lib/listings'
 import { SITE } from '@/lib/site'
 
@@ -25,6 +26,7 @@ export default function AnnoncesLayout({ children }: { children: React.ReactNode
       <AnnoncesHeader />
       <main>{children}</main>
       <AnnoncesFooter />
+      <MetaPixel />
     </>
   )
 }

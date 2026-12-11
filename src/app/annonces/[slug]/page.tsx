@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Gallery } from '@/components/annonces/gallery'
 import { ListingCard } from '@/components/annonces/listing-card'
+import { MetaViewContent } from '@/components/annonces/meta-pixel'
 import { JsonLd } from '@/components/json-ld'
 import { formatKm, formatPrice, listingJsonLd, listingSpecs, listingUrl } from '@/lib/listings'
 import { fetchListingBySlug, fetchSimilarListings } from '@/lib/listings-data'
@@ -182,6 +183,7 @@ export default async function ListingPage({ params }: { params: Params }) {
       )}
 
       <JsonLd data={listingJsonLd(listing) as unknown as Record<string, unknown>} />
+      <MetaViewContent vehicleId={listing.source_ref} price={listing.price} title={listing.title} />
     </>
   )
 }
