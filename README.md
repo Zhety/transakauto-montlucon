@@ -61,7 +61,7 @@ Données société vérifiées au registre national des entreprises :
 | Immatriculation | 15 janvier 2025 |
 | Direction | François Gayon et Théo Malochet |
 | Téléphone | 06 14 90 25 48 (conforme à la fiche PagesJaunes) |
-| Email | contact@transakautomontlucon.com |
+| Email | montlucon@transakauto.com |
 | Horaires | mardi-vendredi 10h-18h30, samedi 10h-17h (lundi et dimanche fermés) |
 
 ## Questions des formulaires

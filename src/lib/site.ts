@@ -12,7 +12,7 @@ export const SITE = {
 
   phone: '+33 6 14 90 25 48',
   phoneDisplay: '06 14 90 25 48',
-  email: 'contact@transakautomontlucon.com',
+  email: 'montlucon@transakauto.com',
 
   address: {
     street: '56 rue Eugène Sue',
