@@ -452,10 +452,35 @@ export function DocumentPreview({
   const archived = Boolean(doc.replaced_at)
   const deposits = history.length + 1
   const who = (item: AgencySaleDocument) => (uploaderName ? uploaderName(item) : '')
+  // Comparaison côte à côte avec une version précédente, sans quitter l'aperçu.
+  const [compareId, setCompareId] = useState<string | null>(null)
+  const compare = compareId ? history.find((item) => item.id === compareId) ?? null : null
+  const versionLabel = (item: AgencySaleDocument) =>
+    `${item.version}ᵉ dépôt · ${formatDay(item.created_at)}${who(item) ? ` · ${who(item)}` : ''}${item.replaced_at ? ` · ${item.replaced_by ? 'remplacé' : 'retiré'} le ${formatDay(item.replaced_at)}` : ' · version actuelle'}`
   return (
-    <Modal title={title} subtitle={sub} onClose={onClose} width="max-w-6xl">
-      <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-        <iframe src={documentUrl(doc.id)} title={doc.filename} className="h-[70vh] w-full rounded-xl border border-line bg-paper" />
+    <Modal title={title} subtitle={sub} onClose={onClose} width={compare ? 'max-w-[1500px]' : 'max-w-6xl'}>
+      <div className={`grid gap-5 ${compare ? 'lg:grid-cols-[1fr_300px]' : 'lg:grid-cols-[1fr_340px]'}`}>
+        {compare ? (
+          <div className="grid gap-3 md:grid-cols-2">
+            <figure>
+              <figcaption className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900">{versionLabel(compare)}</span>
+              </figcaption>
+              <iframe src={documentUrl(compare.id)} title={compare.filename} className="h-[70vh] w-full rounded-xl border border-amber-300 bg-paper" />
+            </figure>
+            <figure>
+              <figcaption className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-900">{versionLabel(doc)}</span>
+                <button type="button" onClick={() => setCompareId(null)} className={linkBtn}>
+                  Fermer la comparaison
+                </button>
+              </figcaption>
+              <iframe src={documentUrl(doc.id)} title={doc.filename} className="h-[70vh] w-full rounded-xl border border-line bg-paper" />
+            </figure>
+          </div>
+        ) : (
+          <iframe src={documentUrl(doc.id)} title={doc.filename} className="h-[70vh] w-full rounded-xl border border-line bg-paper" />
+        )}
         <aside className="space-y-4 text-sm">
           {archived && (
             <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -472,6 +497,11 @@ export function DocumentPreview({
               <p className="font-medium">
                 Pièce déposée {deposits} fois{who(doc) ? ` (dernier dépôt : ${who(doc)})` : ''}. Comparez avec les versions précédentes avant de marquer « Contrôlé ».
               </p>
+              {history[0] && (
+                <button type="button" onClick={() => setCompareId(compare ? null : history[0].id)} className="mt-1.5 rounded-full bg-amber-900 px-3 py-1 text-xs font-semibold text-white">
+                  {compare ? 'Fermer la comparaison' : `Comparer avec le ${history[0].version}ᵉ dépôt`}
+                </button>
+              )}
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -498,11 +528,18 @@ export function DocumentPreview({
                       le {formatDay(item.created_at)}
                       {who(item) ? ` par ${who(item)}` : ''} · {item.replaced_by ? 'remplacé' : 'retiré'} le {formatDay(item.replaced_at!)}
                     </span>
-                    {onOpen && (
-                      <button type="button" onClick={() => onOpen(item)} className={`${linkBtn} ml-auto`}>
-                        Voir
-                      </button>
-                    )}
+                    <span className="ml-auto flex items-center gap-2">
+                      {!archived && (
+                        <button type="button" onClick={() => setCompareId(compareId === item.id ? null : item.id)} className={`${linkBtn} ${compareId === item.id ? 'font-semibold' : ''}`}>
+                          {compareId === item.id ? 'Comparé' : 'Comparer'}
+                        </button>
+                      )}
+                      {onOpen && (
+                        <button type="button" onClick={() => onOpen(item)} className={linkBtn}>
+                          Voir
+                        </button>
+                      )}
+                    </span>
                     {item.check_result?.summary && <span className="w-full pl-5 text-muted">{item.check_result.summary}</span>}
                   </li>
                 ))}
