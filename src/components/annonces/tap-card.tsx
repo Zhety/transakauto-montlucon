@@ -4,11 +4,12 @@ import { usePathname } from 'next/navigation'
 import { type ReactNode, useEffect, useState } from 'react'
 
 /**
- * Retour visuel au toucher d'une carte d'annonce : légère réduction tant que
- * le doigt est posé, puis la carte reste « enfoncée » avec un voile et un
- * petit rond qui tourne jusqu'à l'affichage de la fiche. Sur téléphone, rien
- * ne bougeait entre le clic et la page suivante : on ne savait pas si le clic
- * avait pris.
+ * Retour visuel au toucher d'une carte d'annonce (styles `.tap-card` dans
+ * globals.css). Appui : la carte s'enfonce. Clic : elle ressort un peu plus
+ * grande avec un liseré magenta, la photo zoome lentement, un trait de
+ * progression court en haut de la carte et le téléphone vibre très
+ * brièvement, jusqu'à l'affichage de la fiche. Sur téléphone, rien ne
+ * bougeait entre le clic et la page suivante.
  */
 export function TapCard({ className, children }: { className: string; children: ReactNode }) {
   const [pressed, setPressed] = useState(false)
@@ -25,8 +26,9 @@ export function TapCard({ className, children }: { className: string; children: 
 
   return (
     <article
-      style={{ WebkitTapHighlightColor: 'transparent' }}
-      className={`${className} transition-[scale,box-shadow] duration-150 ease-out ${pressed || pending ? 'scale-[0.96] shadow-none' : ''}`}
+      className={`tap-card ${className}`}
+      data-pressed={pressed && !pending ? 'true' : undefined}
+      data-pending={pending ? 'true' : undefined}
       onPointerDown={(event) => {
         if (event.button === 0) setPressed(true)
       }}
@@ -37,15 +39,15 @@ export function TapCard({ className, children }: { className: string; children: 
         // Clic simple sur le lien de la carte : on signale que la fiche arrive.
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
         setPending(true)
+        try {
+          navigator.vibrate?.(8)
+        } catch {
+          /* non supporté */
+        }
       }}
     >
       {children}
-      <div
-        aria-hidden
-        className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-white/55 transition-opacity duration-200 ${pending ? 'opacity-100' : 'opacity-0'}`}
-      >
-        <span className="h-9 w-9 animate-spin rounded-full border-[3px] border-ink/15 border-t-accent" />
-      </div>
+      <span className="tap-progress" aria-hidden />
     </article>
   )
 }
