@@ -26,7 +26,7 @@ export function TapCard({ className, children }: { className: string; children: 
   return (
     <article
       style={{ WebkitTapHighlightColor: 'transparent' }}
-      className={`${className} transition-[transform,box-shadow] duration-150 ease-out ${pressed || pending ? 'scale-[0.96] shadow-none' : ''}`}
+      className={`${className} transition-[scale,box-shadow] duration-150 ease-out ${pressed || pending ? 'scale-[0.96] shadow-none' : ''}`}
       onPointerDown={(event) => {
         if (event.button === 0) setPressed(true)
       }}
