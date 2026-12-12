@@ -59,6 +59,8 @@ export const metadata: Metadata = {
   other: {
     'geo.region': 'FR-ARA',
     'geo.placename': 'Montluçon',
+    // Vérification du domaine auprès de Meta (publicités catalogue) ; le même jeton est posé en TXT dans la zone DNS.
+    'facebook-domain-verification': '64l7fmo88wdhtzxeixym29eqm1u1i1',
   },
 }
 
