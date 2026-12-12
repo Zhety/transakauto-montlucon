@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { coverPhoto, formatKm, formatPrice, listingPath, type Listing } from '@/lib/listings'
+import { TapCard } from './tap-card'
 
 function Icon({ name }: { name: 'km' | 'gear' | 'calendar' }) {
   const paths = {
@@ -18,7 +19,7 @@ function Icon({ name }: { name: 'km' | 'gear' | 'calendar' }) {
 export function ListingCard({ listing, priority = false }: { listing: Listing; priority?: boolean }) {
   const cover = coverPhoto(listing)
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-sm transition-shadow hover:shadow-md">
+    <TapCard className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-sm hover:shadow-md">
       <div className="relative aspect-[4/3] overflow-hidden bg-ink-soft">
         {cover ? (
           // Photos hébergées par le réseau (mytransak) : balise classique, pas d'optimisation Vercel.
@@ -65,6 +66,6 @@ export function ListingCard({ listing, priority = false }: { listing: Listing; p
           {listing.year ?? '—'}
         </li>
       </ul>
-    </article>
+    </TapCard>
   )
 }
