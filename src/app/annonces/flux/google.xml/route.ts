@@ -60,7 +60,7 @@ function model(listing: Listing): string {
 }
 
 function item(listing: Listing): string {
-  const url = listingUrl(listing)
+  const url = `${listingUrl(listing)}?utm_source=google&utm_medium=vehicle_ads`
   const lines: string[] = [
     `<g:id>${escape(listing.source_ref)}</g:id>`,
     `<g:title>${escape(shortTitle(listing))}</g:title>`,
@@ -72,7 +72,7 @@ function item(listing: Listing): string {
   if (STORE_CODE) {
     lines.push(
       `<g:vehicle_fulfillment><g:option>in_store</g:option><g:store_code>${escape(STORE_CODE)}</g:store_code></g:vehicle_fulfillment>`,
-      `<g:link_template>${escape(url)}?store={store_code}</g:link_template>`,
+      `<g:link_template>${escape(url)}&amp;store={store_code}</g:link_template>`,
     )
   }
   lines.push(`<g:image_link>${escape(listing.photos[0])}</g:image_link>`)

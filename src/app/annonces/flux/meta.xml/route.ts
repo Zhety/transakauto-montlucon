@@ -77,7 +77,7 @@ function item(listing: Listing): string {
     ['vehicle_id', listing.source_ref],
     ['title', titleCase(listing.title).slice(0, 500)],
     ['description', description(listing)],
-    ['url', listingUrl(listing)],
+    ['url', `${listingUrl(listing)}?utm_source=meta&utm_medium=catalogue`],
     ['make', listing.brand ? titleCase(listing.brand) : 'Autre'],
     ['model', listing.model ? titleCase(listing.model) : titleCase(listing.title).split(' ').slice(1, 3).join(' ')],
     ['year', listing.year ?? new Date().getFullYear()],

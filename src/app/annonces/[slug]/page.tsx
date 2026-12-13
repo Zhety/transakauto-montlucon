@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { Gallery } from '@/components/annonces/gallery'
 import { ListingCard } from '@/components/annonces/listing-card'
 import { MetaViewContent } from '@/components/annonces/meta-pixel'
+import { SiteEvents } from '@/components/annonces/site-events'
 import { JsonLd } from '@/components/json-ld'
 import { ANNONCES_URL, brandLabel, brandPath, formatKm, formatPrice, humanTitle, listingJsonLd, listingSeoDescription, listingSeoTitle, listingSpecs, listingUrl, shortTitle } from '@/lib/listings'
 import { jpegPhotoUrl } from '@/lib/social'
@@ -234,6 +235,7 @@ export default async function ListingPage({ params }: { params: Params }) {
         }}
       />
       <MetaViewContent vehicleId={listing.source_ref} price={listing.price} title={listing.title} />
+      <SiteEvents sourceRef={listing.source_ref} />
     </>
   )
 }

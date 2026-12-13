@@ -4,6 +4,8 @@ import { humanTitle } from '@/lib/listings'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatDay, formatEuros } from '@/lib/agency'
 import type { AdsCampaign, AdsDay, AdsMetrics, AdsOverview, AdsPeriod, AdsVehicle } from '@/lib/meta-ads'
+import { SOURCE_LABEL } from '@/lib/site-events'
+import type { SiteSummary } from '@/lib/site-events-server'
 import { ChartCard } from './charts'
 import { ErrorBanner, Kpi, cardCls, ghostBtn, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
 
@@ -58,6 +60,8 @@ export function PubView({ configured, tokenExpires }: { configured: boolean; tok
   const [errorKind, setErrorKind] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [loadedAt, setLoadedAt] = useState<Date | null>(null)
+  const [site, setSite] = useState<SiteSummary | null>(null)
+  const [siteError, setSiteError] = useState<string | null>(null)
 
   const load = useCallback(async (next: AdsPeriod) => {
     setLoading(true)
@@ -81,6 +85,22 @@ export function PubView({ configured, tokenExpires }: { configured: boolean; tok
   useEffect(() => {
     if (configured) void load(period)
   }, [configured, period, load])
+
+  const loadSite = useCallback(async (next: AdsPeriod) => {
+    setSiteError(null)
+    try {
+      const response = await fetch(`/api/agence/pub/site?periode=${next}`, { cache: 'no-store' })
+      const json = (await response.json().catch(() => ({}))) as SiteSummary & { error?: string }
+      if (!response.ok) throw new Error(json.error ?? `Lecture impossible (${response.status})`)
+      setSite(json)
+    } catch (cause) {
+      setSiteError(cause instanceof Error ? cause.message : 'Lecture impossible.')
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadSite(period)
+  }, [period, loadSite])
 
   async function toggle(campaign: AdsCampaign) {
     const activate = campaign.status !== 'ACTIVE' || Boolean(campaign.note)
@@ -135,7 +155,7 @@ export function PubView({ configured, tokenExpires }: { configured: boolean; tok
               </button>
             ))}
           </div>
-          <button type="button" onClick={() => void load(period)} disabled={loading || !configured} className={ghostBtn}>
+          <button type="button" onClick={() => void Promise.all([configured ? load(period) : Promise.resolve(), loadSite(period)])} disabled={loading} className={ghostBtn}>
             {loading ? 'Lecture…' : 'Actualiser'}
           </button>
         </div>
@@ -233,10 +253,10 @@ export function PubView({ configured, tokenExpires }: { configured: boolean; tok
       {data && data.days.length > 0 && (
         <div className="grid gap-4 lg:grid-cols-2">
           <ChartCard title="Clics vers le site par jour" hint="Clics sur un lien, toutes campagnes">
-            <DayBars days={data.days} pick={(m) => m.clicks} format={n} />
+            <DayBars points={adsPoints(data.days, (m) => m.clicks)} format={n} />
           </ChartCard>
           <ChartCard title="Dépense par jour" hint="Montant facturé par Meta">
-            <DayBars days={data.days} pick={(m) => m.spend} format={euros} />
+            <DayBars points={adsPoints(data.days, (m) => m.spend)} format={euros} />
           </ChartCard>
         </div>
       )}
@@ -287,13 +307,145 @@ export function PubView({ configured, tokenExpires }: { configured: boolean; tok
           )}
         </section>
       )}
+
+      <SiteSection site={site} error={siteError} />
     </div>
   )
 }
 
-/** Colonnes par jour, une seule série : barres fines magenta, valeur au survol, sans légende. */
-function DayBars({ days, pick, format }: { days: AdsDay[]; pick: (m: AdsMetrics) => number; format: (value: number) => string }) {
-  const values = days.map((day) => pick(day.metrics))
+const seconds = (value: number | null) => {
+  if (value == null) return '—'
+  if (value < 60) return `${value} s`
+  return `${Math.floor(value / 60)} min ${String(value % 60).padStart(2, '0')}`
+}
+const percent = (num: number, den: number) => {
+  const value = ratio(num, den)
+  return value === null ? '—' : `${(value * 100).toFixed(1).replace('.', ',')} %`
+}
+
+/**
+ * Ce que font les visiteurs une fois sur le site annonces : mesure maison,
+ * anonyme et sans cookie (fiches ouvertes, photos, clics appel et e-mail,
+ * provenance). Complète les chiffres Meta, qui s'arrêtent au clic.
+ */
+function SiteSection({ site, error }: { site: SiteSummary | null; error: string | null }) {
+  const t = site?.totals
+  const contactRate = t ? ratio(t.contacts, t.fiches) : null
+  return (
+    <section className="space-y-4 border-t border-line pt-6">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Sur le site annonces</h2>
+        <p className="text-sm text-muted">
+          Ce que font les visiteurs une fois arrivés : mesure anonyme, sans cookie, toutes provenances confondues.
+          {site?.firstEventAt && ` Mesurée depuis le ${formatDay(site.firstEventAt)}.`}
+        </p>
+      </div>
+      {error && <p className="text-sm text-red-700">{error}</p>}
+      {site && t && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <Kpi label="Fiches ouvertes" value={n(t.fiches)} hint={`${percent(t.mobile, t.fiches)} sur mobile · ${percent(t.photos, t.fiches)} parcourent les photos`} />
+            <Kpi label="Clics « Appeler »" value={n(t.tel)} tone="accent" hint="une fois par fiche ouverte" />
+            <Kpi label="Clics « Écrire »" value={n(t.mail)} tone="accent" hint="ouverture du mail pré-rempli" />
+            <Kpi label="Taux de contact" value={percent(t.contacts, t.fiches)} hint={`${n(t.contacts)} contact${t.contacts > 1 ? 's' : ''} pour ${n(t.fiches)} fiche${t.fiches > 1 ? 's' : ''}`} tone={contactRate !== null && contactRate >= 0.05 ? 'good' : 'default'} />
+            <Kpi label="Temps médian sur la fiche" value={seconds(t.medianSeconds)} hint={`${n(t.site)} passage${t.site > 1 ? 's' : ''} vers le site principal`} />
+          </div>
+
+          {t.fiches === 0 ? (
+            <p className="text-sm text-muted">Pas encore de visite mesurée sur cette période.</p>
+          ) : (
+            <>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <ChartCard title="Fiches ouvertes par jour" hint="Une fiche véhicule affichée par un visiteur">
+                  <DayBars points={site.days.map((day) => ({ day: day.day, value: day.fiches }))} format={n} color="#1f3a5f" />
+                </ChartCard>
+                <ChartCard title="Contacts par jour" hint="Clics « Appeler » et « Écrire »">
+                  <DayBars points={site.days.map((day) => ({ day: day.day, value: day.contacts }))} format={n} />
+                </ChartCard>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                <div className={cardCls}>
+                  <h3 className="text-base font-semibold">D&apos;où viennent les visiteurs</h3>
+                  <p className="text-xs text-muted">Provenance de la visite, d&apos;après le lien cliqué et le site d&apos;origine.</p>
+                  <table className="mt-3 w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-line">
+                        <th className={thCls}>Provenance</th>
+                        <th className={thRight}>Fiches</th>
+                        <th className={thRight}>Contacts</th>
+                        <th className={thRight}>Taux</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {site.sources.map((row) => (
+                        <tr key={row.source} className="border-b border-line/70 last:border-0">
+                          <td className={tdCls}>{SOURCE_LABEL[row.source] ?? row.source}</td>
+                          <td className={tdRight}>{n(row.fiches)}</td>
+                          <td className={`${tdRight} font-semibold`}>{n(row.contacts)}</td>
+                          <td className={tdRight}>{percent(row.contacts, row.fiches)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className={cardCls}>
+                  <h3 className="text-base font-semibold">Les voitures qui font décrocher</h3>
+                  <p className="text-xs text-muted">Classées par contacts, puis par fiches ouvertes.</p>
+                  <div className="-mx-5 mt-3 overflow-x-auto px-5">
+                    <table className="w-full min-w-[560px] text-sm">
+                      <thead>
+                        <tr className="border-b border-line">
+                          <th className={thCls}>Véhicule</th>
+                          <th className={thRight}>Fiches</th>
+                          <th className={thRight}>Photos</th>
+                          <th className={thRight}>Appels</th>
+                          <th className={thRight}>Mails</th>
+                          <th className={thCls}>Surtout via</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {site.vehicles.map((vehicle) => (
+                          <tr key={vehicle.sourceRef} className="border-b border-line/70 last:border-0">
+                            <td className={tdCls}>
+                              {vehicle.slug ? (
+                                <a href={`https://annonces.transakautomontlucon.com/${vehicle.slug}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                                  {humanTitle((vehicle.title ?? vehicle.sourceRef).split(' - ')[0])}
+                                </a>
+                              ) : (
+                                <span className="text-muted">{vehicle.sourceRef}</span>
+                              )}
+                              {vehicle.status && vehicle.status !== 'active' && <span className="ml-2 rounded-full bg-paper px-2 text-xs text-muted">vendu</span>}
+                              <span className="ml-2 text-xs text-muted">{vehicle.sourceRef}</span>
+                            </td>
+                            <td className={tdRight}>{n(vehicle.fiches)}</td>
+                            <td className={tdRight}>{n(vehicle.photos)}</td>
+                            <td className={`${tdRight} font-semibold`}>{n(vehicle.tel)}</td>
+                            <td className={`${tdRight} font-semibold`}>{n(vehicle.mail)}</td>
+                            <td className={`${tdCls} text-xs text-muted`}>{vehicle.topSource ? SOURCE_LABEL[vehicle.topSource] : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+type DayPoint = { day: string; value: number }
+const adsPoints = (days: AdsDay[], pick: (m: AdsMetrics) => number): DayPoint[] => days.map((day) => ({ day: day.day, value: pick(day.metrics) }))
+
+/** Colonnes par jour, une seule série : barres fines, valeur au survol, sans légende. */
+function DayBars({ points, format, color = '#c40074' }: { points: DayPoint[]; format: (value: number) => string; color?: string }) {
+  const days = points
+  const values = days.map((day) => day.value)
   const max = Math.max(1, ...values)
   const width = 600
   const height = 180
@@ -319,7 +471,7 @@ function DayBars({ days, pick, format }: { days: AdsDay[]; pick: (m: AdsMetrics)
         return (
           <g key={day.day}>
             <title>{label}</title>
-            <rect x={x} y={y} width={bar} height={Math.max(h, value > 0 ? 1.5 : 0)} rx={Math.min(3, bar / 2)} fill="#c40074" />
+            <rect x={x} y={y} width={bar} height={Math.max(h, value > 0 ? 1.5 : 0)} rx={Math.min(3, bar / 2)} fill={color} />
             {index === peak && value > 0 && (
               <text x={x + bar / 2} y={y - 5} textAnchor="middle" fontSize="11" fill="#3c4049">
                 {format(value)}

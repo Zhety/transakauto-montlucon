@@ -44,7 +44,7 @@ export function Gallery({ photos, title }: { photos: string[]; title: string }) 
   }
 
   return (
-    <div>
+    <div data-track="photos">
       <button
         type="button"
         onClick={() => setOpen(true)}
