@@ -176,7 +176,8 @@ export function jpegPhotoUrl(url: string): string {
 export const seedFor = (listing: Pick<Listing, 'source_ref'>, salt = 0): number => {
   let hash = salt * 7919
   for (const char of listing.source_ref) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  return hash
+  // Borné à 31 bits : la colonne et le générateur n'en demandent pas plus.
+  return hash % 2147483647
 }
 
 // --- Propositions ------------------------------------------------------------------
