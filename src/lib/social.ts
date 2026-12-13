@@ -1,0 +1,273 @@
+import { ANNONCES_URL, formatKm, formatPrice, type Listing, listingUrl, shortTitle } from '@/lib/listings'
+import { MetaError, graph } from '@/lib/meta-ads'
+import { SITE } from '@/lib/site'
+import { createAdminSupabase } from '@/lib/supabase'
+
+/**
+ * Publications des annonces sur la page Facebook et le compte Instagram de
+ * l'agence. Chaque nouvelle annonce donne une proposition (texte + 5 photos)
+ * dans `social_posts`, qu'un administrateur relit et valide depuis l'onglet
+ * « Réseaux sociaux » de l'espace agence. Rien ne part sans cette validation.
+ *
+ * Côté Meta : jeton de l'utilisateur système (META_ADS_TOKEN) qui doit avoir
+ * `pages_manage_posts`, `instagram_basic` et `instagram_content_publish` ; la
+ * page META_PAGE_ID doit avoir un compte Instagram professionnel relié.
+ */
+
+export type SocialStatus = 'a_valider' | 'publie' | 'ignore' | 'erreur'
+export type SocialChannel = 'facebook' | 'instagram'
+export const SOCIAL_CHANNELS: { key: SocialChannel; label: string }[] = [
+  { key: 'facebook', label: 'Facebook' },
+  { key: 'instagram', label: 'Instagram' },
+]
+
+export interface SocialPost {
+  id: string
+  listing_id: string
+  status: SocialStatus
+  text: string
+  photos: string[]
+  channels: SocialChannel[]
+  seed: number
+  created_at: string
+  decided_at: string | null
+  decided_by: string | null
+  published_at: string | null
+  facebook_post_id: string | null
+  facebook_url: string | null
+  instagram_media_id: string | null
+  instagram_url: string | null
+  error: string | null
+}
+
+/** Ce que l'onglet affiche pour chaque proposition : la publication et l'annonce concernée. */
+export type SocialPostWithListing = SocialPost & {
+  listing: Pick<Listing, 'id' | 'title' | 'slug' | 'price' | 'photos' | 'status' | 'brand' | 'model'>
+}
+
+export const SOCIAL_PHOTO_COUNT = 5
+
+const PAGE_ID = process.env.META_PAGE_ID ?? '624474297409236'
+
+// --- Texte ----------------------------------------------------------------------
+
+/** Petit générateur déterministe : même graine, même texte (relecture stable). */
+function random(seed: number) {
+  let state = (seed >>> 0) || 1
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0
+    return state / 2 ** 32
+  }
+}
+
+const pick = <T>(rand: () => number, items: readonly T[]): T => items[Math.floor(rand() * items.length)]
+
+function hashtag(value: string | null | undefined): string | null {
+  if (!value) return null
+  const clean = value
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^A-Za-z0-9 ]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join('')
+  return clean.length > 1 ? `#${clean}` : null
+}
+
+/**
+ * Texte de la publication : six façons d'ouvrir, trois façons de donner le prix,
+ * trois chutes, quelques équipements tirés au sort, hashtags mélangés. Sans
+ * jamais préciser l'origine du véhicule : on vend une occasion vérifiée par l'agence.
+ */
+export function buildSocialText(listing: Listing, seed: number): string {
+  const rand = random(seed)
+  const title = shortTitle(listing)
+  const url = listingUrl(listing)
+
+  const openers = [
+    `Nouvelle arrivée à l'agence : ${title}.`,
+    `Elle vient d'arriver chez Transakauto Montluçon : ${title}.`,
+    `À découvrir dès maintenant : ${title}.`,
+    `Nouveau à l'agence 🚗 ${title}.`,
+    `Disponible dès aujourd'hui : ${title}.`,
+    `On vous présente la ${title}, fraîchement arrivée à Montluçon.`,
+    `Elle n'attend plus que vous : ${title}.`,
+  ]
+
+  const facts = [
+    listing.year ? String(listing.year) : null,
+    listing.mileage != null ? formatKm(listing.mileage) : null,
+    listing.energy,
+    listing.transmission ? `boîte ${listing.transmission.toLowerCase()}` : null,
+    listing.din_power ? `${listing.din_power} ch` : null,
+    listing.color ? listing.color.toLowerCase() : null,
+  ].filter((value): value is string => Boolean(value))
+
+  const price = formatPrice(listing.price)
+  const fees = listing.fees != null ? formatPrice(listing.fees) : null
+  const priceLines = fees
+    ? [
+        `Prix : ${price}, + ${fees} de frais d'intermédiation avec garantie 3 mois incluse.`,
+        `${price}. Les frais d'intermédiation (${fees}) comprennent la garantie 3 mois.`,
+        `Affichée à ${price} (frais d'intermédiation ${fees}, garantie 3 mois comprise).`,
+      ]
+    : [`Prix : ${price}, garantie 3 mois incluse.`, `${price}, avec la garantie 3 mois de l'agence.`, `Affichée à ${price}, garantie 3 mois comprise.`]
+
+  const equipment = [...listing.equipment]
+  const picked: string[] = []
+  while (equipment.length && picked.length < 3) {
+    const index = Math.floor(rand() * equipment.length)
+    const item = equipment.splice(index, 1)[0]
+    if (item && item.length <= 40) picked.push(item.charAt(0).toLowerCase() + item.slice(1))
+  }
+  const highlightsLead = pick(rand, ['Au programme :', 'À bord :', 'Entre autres :', 'Côté équipements :'])
+
+  const closers = [
+    'Dossier vérifié par l’agence, paiement sécurisé, visible sur rendez-vous à Montluçon.',
+    'Véhicule contrôlé par l’agence, essai sur rendez-vous à Montluçon.',
+    'Occasion vérifiée, garantie 3 mois incluse. Visible sur rendez-vous à l’agence.',
+    'Historique contrôlé, garantie 3 mois comprise, essai possible sur rendez-vous.',
+  ]
+
+  const ctas = [
+    `📞 ${SITE.phoneDisplay} · Toutes les photos et le détail : ${url}`,
+    `Infos, photos et prise de rendez-vous : ${url} · ${SITE.phoneDisplay}`,
+    `Fiche complète : ${url}\n📞 ${SITE.phoneDisplay}`,
+  ]
+
+  const tags = [
+    hashtag(listing.brand),
+    hashtag(listing.model),
+    '#Montluçon',
+    '#VoitureOccasion',
+    '#Allier',
+    '#Transakauto',
+    pick(rand, ['#OccasionVerifiee', '#Auvergne', '#AchatVoiture', '#Garantie3Mois']),
+  ].filter((value): value is string => Boolean(value))
+  for (let i = tags.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1))
+    ;[tags[i], tags[j]] = [tags[j], tags[i]]
+  }
+
+  const parts = [pick(rand, openers)]
+  if (facts.length) parts.push(facts.join(' · ') + '.')
+  parts.push(pick(rand, priceLines))
+  if (picked.length) parts.push(`${highlightsLead} ${picked.join(', ')}.`)
+  parts.push(pick(rand, closers))
+  parts.push(pick(rand, ctas))
+  parts.push(Array.from(new Set(tags)).join(' '))
+  return parts.join('\n\n')
+}
+
+/** Cinq photos réparties dans la série : la couverture puis des vues espacées (extérieur, intérieur…). */
+export function pickPhotos(photos: string[], count = SOCIAL_PHOTO_COUNT): string[] {
+  if (photos.length <= count) return photos
+  const out: string[] = []
+  for (let i = 0; i < count; i++) out.push(photos[Math.round((i * (photos.length - 1)) / (count - 1))])
+  return Array.from(new Set(out))
+}
+
+/** URL servie en JPEG 4:3 par notre convertisseur : Instagram refuse le WebP du réseau. */
+export function jpegPhotoUrl(url: string): string {
+  return `${ANNONCES_URL}/api/annonces/photo?u=${encodeURIComponent(url)}`
+}
+
+export const seedFor = (listing: Pick<Listing, 'source_ref'>, salt = 0): number => {
+  let hash = salt * 7919
+  for (const char of listing.source_ref) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return hash
+}
+
+// --- Propositions ------------------------------------------------------------------
+
+/** Crée une proposition « à valider » pour chaque annonce (ignore celles qui en ont déjà une). */
+export async function proposeSocialPosts(listings: Listing[]): Promise<number> {
+  const rows = listings
+    .filter((listing) => listing.photos.length > 0 && listing.price)
+    .map((listing) => ({
+      listing_id: listing.id,
+      status: 'a_valider',
+      text: buildSocialText(listing, seedFor(listing)),
+      photos: pickPhotos(listing.photos),
+      seed: seedFor(listing),
+    }))
+  if (!rows.length) return 0
+  const { data, error } = await createAdminSupabase().from('social_posts').upsert(rows, { onConflict: 'listing_id', ignoreDuplicates: true }).select('id')
+  if (error) throw new Error(`Propositions de publication : ${error.message}`)
+  return data?.length ?? 0
+}
+
+// --- Publication ----------------------------------------------------------------------
+
+type Published = { facebook?: { id: string; url: string }; instagram?: { id: string; url: string }; errors: Partial<Record<SocialChannel, string>> }
+
+const describe = (cause: unknown) => (cause instanceof Error ? cause.message : 'Erreur Meta.')
+
+async function publishFacebook(text: string, photos: string[]): Promise<{ id: string; url: string }> {
+  const page = await graph<{ access_token?: string }>('GET', PAGE_ID, { fields: 'access_token' })
+  if (!page.access_token) throw new MetaError("Le jeton n'autorise pas la publication sur la page (droit pages_manage_posts manquant).", 'config')
+  const token = page.access_token
+  const media: string[] = []
+  for (const photo of photos) {
+    const uploaded = await graph<{ id?: string }>('POST', `${PAGE_ID}/photos`, { url: jpegPhotoUrl(photo), published: 'false', temporary: 'true' }, token)
+    if (uploaded.id) media.push(uploaded.id)
+  }
+  if (!media.length) throw new MetaError('Aucune photo acceptée par Facebook.', 'api')
+  const params: Record<string, string> = { message: text }
+  media.forEach((id, index) => (params[`attached_media[${index}]`] = JSON.stringify({ media_fbid: id })))
+  const post = await graph<{ id?: string }>('POST', `${PAGE_ID}/feed`, params, token)
+  if (!post.id) throw new MetaError("Facebook n'a pas renvoyé l'identifiant de la publication.", 'api')
+  return { id: post.id, url: `https://www.facebook.com/${post.id}` }
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function publishInstagram(text: string, photos: string[]): Promise<{ id: string; url: string }> {
+  const page = await graph<{ instagram_business_account?: { id: string } }>('GET', PAGE_ID, { fields: 'instagram_business_account' })
+  const ig = page.instagram_business_account?.id
+  if (!ig) throw new MetaError("Aucun compte Instagram professionnel n'est relié à la page Facebook : à faire dans les paramètres de la page (Comptes liés).", 'config')
+  const children: string[] = []
+  for (const photo of photos) {
+    const item = await graph<{ id?: string }>('POST', `${ig}/media`, { image_url: jpegPhotoUrl(photo), is_carousel_item: 'true' })
+    if (item.id) children.push(item.id)
+  }
+  if (!children.length) throw new MetaError('Aucune photo acceptée par Instagram.', 'api')
+  const caption = text.length > 2200 ? `${text.slice(0, 2190)}…` : text
+  const container =
+    children.length === 1
+      ? await graph<{ id?: string }>('POST', `${ig}/media`, { image_url: jpegPhotoUrl(photos[0]), caption })
+      : await graph<{ id?: string }>('POST', `${ig}/media`, { media_type: 'CAROUSEL', children: children.join(','), caption })
+  if (!container.id) throw new MetaError("Instagram n'a pas créé le carrousel.", 'api')
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const state = await graph<{ status_code?: string; status?: string }>('GET', container.id, { fields: 'status_code,status' })
+    if (state.status_code === 'FINISHED') break
+    if (state.status_code === 'ERROR' || state.status_code === 'EXPIRED') throw new MetaError(`Instagram a refusé le contenu (${state.status ?? state.status_code}).`, 'api')
+    await sleep(2500)
+  }
+  const published = await graph<{ id?: string }>('POST', `${ig}/media_publish`, { creation_id: container.id })
+  if (!published.id) throw new MetaError("Instagram n'a pas publié le carrousel.", 'api')
+  const link = await graph<{ permalink?: string }>('GET', published.id, { fields: 'permalink' }).catch(() => ({ permalink: undefined }))
+  return { id: published.id, url: link.permalink ?? `https://www.instagram.com/` }
+}
+
+/** Publie sur les canaux demandés qui n'ont pas encore reçu la publication. */
+export async function publishSocialPost(post: Pick<SocialPost, 'text' | 'photos' | 'channels' | 'facebook_post_id' | 'instagram_media_id'>): Promise<Published> {
+  const out: Published = { errors: {} }
+  const photos = post.photos.slice(0, 10)
+  if (post.channels.includes('facebook') && !post.facebook_post_id) {
+    try {
+      out.facebook = await publishFacebook(post.text, photos)
+    } catch (cause) {
+      out.errors.facebook = describe(cause)
+    }
+  }
+  if (post.channels.includes('instagram') && !post.instagram_media_id) {
+    try {
+      out.instagram = await publishInstagram(post.text, photos)
+    } catch (cause) {
+      out.errors.instagram = describe(cause)
+    }
+  }
+  return out
+}

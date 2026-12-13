@@ -21,11 +21,12 @@ export class MetaError extends Error {
   }
 }
 
-type Json = Record<string, unknown>
+export type Json = Record<string, unknown>
 
-async function graph<T = Json>(method: 'GET' | 'POST', path: string, params: Record<string, string> = {}): Promise<T> {
+/** Appel Graph API signé avec le jeton du serveur (ou `token` : jeton de page). */
+export async function graph<T = Json>(method: 'GET' | 'POST', path: string, params: Record<string, string> = {}, token = TOKEN): Promise<T> {
   if (!metaAdsConfigured) throw new MetaError('Accès Meta non configuré (jeton ou compte publicitaire absent).', 'config')
-  const body = new URLSearchParams({ ...params, access_token: TOKEN })
+  const body = new URLSearchParams({ ...params, access_token: token })
   const url = `https://graph.facebook.com/${VERSION}/${path}${method === 'GET' ? `?${body}` : ''}`
   const response = await fetch(url, {
     method,

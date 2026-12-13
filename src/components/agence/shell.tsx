@@ -92,6 +92,16 @@ const NAV: NavItem[] = [
     ),
   },
   {
+    page: 'publications',
+    label: 'Réseaux sociaux',
+    admin: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <rect x="3" y="3" width="14" height="14" rx="4" /><circle cx="10" cy="10" r="3.2" /><circle cx="14.2" cy="5.8" r="0.6" fill="currentColor" />
+      </svg>
+    ),
+  },
+  {
     page: 'charges',
     label: 'Charges',
     admin: true,
@@ -133,8 +143,18 @@ export function AgencyShell({
   const router = useRouter()
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  const [pendingPosts, setPendingPosts] = useState(0)
 
   useEffect(() => setOpen(false), [pathname])
+
+  // Publications Facebook / Instagram en attente de validation : pastille des admins.
+  useEffect(() => {
+    if (user.role !== 'admin') return
+    fetch('/api/agence/publications?count=1', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((json: { pending?: number } | null) => setPendingPosts(json?.pending ?? 0))
+      .catch(() => undefined)
+  }, [user.role, pathname])
 
   async function signOut() {
     await createBrowserSupabase().auth.signOut()
@@ -165,6 +185,9 @@ export function AgencyShell({
             <span className="flex-1">{item.label}</span>
             {item.page === 'alertes' && alerts > 0 && (
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${active ? 'bg-white text-ink' : 'bg-accent text-white'}`}>{alerts}</span>
+            )}
+            {item.page === 'publications' && pendingPosts > 0 && (
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${active ? 'bg-white text-ink' : 'bg-accent text-white'}`}>{pendingPosts}</span>
             )}
           </Link>
         )

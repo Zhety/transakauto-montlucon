@@ -1,0 +1,143 @@
+import { NextResponse, type NextRequest } from 'next/server'
+import { z } from 'zod'
+import { agencyUserName } from '@/lib/agency'
+import { getAgencySession } from '@/lib/agency-auth'
+import type { Listing } from '@/lib/listings'
+import { metaAdsConfigured } from '@/lib/meta-ads'
+import { type SocialChannel, type SocialPost, type SocialPostWithListing, buildSocialText, pickPhotos, publishSocialPost, seedFor } from '@/lib/social'
+import { createAdminSupabase } from '@/lib/supabase'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
+/**
+ * File de validation des publications Facebook / Instagram (administrateurs).
+ *
+ *   GET  ?count=1                 → { pending }
+ *   GET                           → { posts, candidates, configured }
+ *   POST { action: 'proposer', listingId }
+ *   POST { action: 'texte', id }                      autre variante de texte
+ *   POST { action: 'enregistrer', id, text, photos, channels }
+ *   POST { action: 'ignorer', id }
+ *   POST { action: 'publier', id, text, photos, channels }
+ */
+const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status })
+
+const LISTING_FIELDS = 'id, title, slug, price, photos, status, brand, model, source_ref, year, mileage, energy, transmission, color, din_power, fees, equipment'
+
+async function adminSession() {
+  const session = await getAgencySession()
+  return session.status === 'ok' && session.user.role === 'admin' ? session : null
+}
+
+async function loadPost(id: string): Promise<SocialPostWithListing | null> {
+  const { data } = await createAdminSupabase().from('social_posts').select(`*, listing:listings(${LISTING_FIELDS})`).eq('id', id).maybeSingle()
+  return (data as SocialPostWithListing | null) ?? null
+}
+
+export async function GET(request: NextRequest) {
+  if (!(await adminSession())) return fail('Accès refusé.', 403)
+  const admin = createAdminSupabase()
+  if (request.nextUrl.searchParams.get('count')) {
+    const { count } = await admin.from('social_posts').select('id', { count: 'exact', head: true }).eq('status', 'a_valider')
+    return NextResponse.json({ pending: count ?? 0 })
+  }
+  const [{ data: posts, error }, { data: listings }] = await Promise.all([
+    admin.from('social_posts').select(`*, listing:listings(${LISTING_FIELDS})`).order('created_at', { ascending: false }).limit(200),
+    admin.from('listings').select('id, title, slug, price, photos, first_seen_at').eq('status', 'active').order('first_seen_at', { ascending: false }),
+  ])
+  if (error) return fail(error.message, 500)
+  const taken = new Set((posts ?? []).map((post) => post.listing_id as string))
+  const candidates = (listings ?? [])
+    .filter((listing) => !taken.has(listing.id as string) && (listing.photos as string[]).length > 0)
+    .map((listing) => ({ id: listing.id, title: listing.title, slug: listing.slug, price: listing.price, first_seen_at: listing.first_seen_at }))
+  return NextResponse.json({ posts: posts ?? [], candidates, configured: metaAdsConfigured })
+}
+
+const channelSchema = z.enum(['facebook', 'instagram'])
+const draftSchema = z.object({
+  text: z.string().trim().min(10).max(5000),
+  photos: z.array(z.string().url()).min(1).max(10),
+  channels: z.array(channelSchema).min(1),
+})
+const bodySchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('proposer'), listingId: z.string().uuid() }),
+  z.object({ action: z.literal('texte'), id: z.string().uuid() }),
+  z.object({ action: z.literal('enregistrer'), id: z.string().uuid() }).merge(draftSchema),
+  z.object({ action: z.literal('ignorer'), id: z.string().uuid() }),
+  z.object({ action: z.literal('publier'), id: z.string().uuid() }).merge(draftSchema),
+])
+
+export async function POST(request: NextRequest) {
+  const session = await adminSession()
+  if (!session) return fail('Accès refusé.', 403)
+  const parsed = bodySchema.safeParse(await request.json().catch(() => null))
+  if (!parsed.success) return fail('Requête incomplète.')
+  const body = parsed.data
+  const admin = createAdminSupabase()
+  const who = agencyUserName(session.user)
+  const now = new Date().toISOString()
+
+  if (body.action === 'proposer') {
+    const { data: listing } = await admin.from('listings').select('*').eq('id', body.listingId).maybeSingle()
+    if (!listing) return fail('Annonce introuvable.', 404)
+    const typed = listing as Listing
+    const seed = seedFor(typed, Date.now() % 1000)
+    const row = { listing_id: typed.id, status: 'a_valider', text: buildSocialText(typed, seed), photos: pickPhotos(typed.photos), seed, error: null, decided_at: null, decided_by: null }
+    const { data, error } = await admin.from('social_posts').upsert(row, { onConflict: 'listing_id' }).select('id').single()
+    if (error) return fail(error.message, 500)
+    return NextResponse.json({ post: await loadPost(data.id as string) })
+  }
+
+  const post = await loadPost(body.id)
+  if (!post) return fail('Publication introuvable.', 404)
+
+  if (body.action === 'texte') {
+    const seed = seedFor(post.listing as unknown as Listing, (post.seed % 1000) + 1 + Math.floor(Math.random() * 50))
+    const { data: listing } = await admin.from('listings').select('*').eq('id', post.listing_id).single()
+    const text = buildSocialText(listing as Listing, seed)
+    const { error } = await admin.from('social_posts').update({ text, seed }).eq('id', post.id)
+    if (error) return fail(error.message, 500)
+    return NextResponse.json({ post: { ...post, text, seed } })
+  }
+
+  if (body.action === 'ignorer') {
+    const { error } = await admin.from('social_posts').update({ status: 'ignore', decided_at: now, decided_by: who, error: null }).eq('id', post.id)
+    if (error) return fail(error.message, 500)
+    return NextResponse.json({ post: await loadPost(post.id) })
+  }
+
+  // Les photos doivent être celles de l'annonce : pas d'URL étrangère.
+  const allowed = new Set(post.listing.photos)
+  const photos = body.photos.filter((url) => allowed.has(url))
+  if (!photos.length) return fail('Choisissez au moins une photo de l’annonce.')
+  const channels = Array.from(new Set(body.channels)) as SocialChannel[]
+
+  if (body.action === 'enregistrer') {
+    const { error } = await admin.from('social_posts').update({ text: body.text, photos, channels }).eq('id', post.id)
+    if (error) return fail(error.message, 500)
+    return NextResponse.json({ post: await loadPost(post.id) })
+  }
+
+  // Publication : on enregistre d'abord le brouillon, puis on envoie.
+  if (post.status === 'publie') return fail('Déjà publiée.')
+  if (!metaAdsConfigured) return fail('Accès Meta non configuré sur le serveur (META_ADS_TOKEN).', 503)
+  await admin.from('social_posts').update({ text: body.text, photos, channels }).eq('id', post.id)
+  const result = await publishSocialPost({ ...post, text: body.text, photos, channels })
+  const failures = Object.entries(result.errors)
+  const patch: Partial<SocialPost> = {
+    facebook_post_id: result.facebook?.id ?? post.facebook_post_id,
+    facebook_url: result.facebook?.url ?? post.facebook_url,
+    instagram_media_id: result.instagram?.id ?? post.instagram_media_id,
+    instagram_url: result.instagram?.url ?? post.instagram_url,
+    decided_at: now,
+    decided_by: who,
+    error: failures.length ? failures.map(([channel, message]) => `${channel === 'facebook' ? 'Facebook' : 'Instagram'} : ${message}`).join('\n') : null,
+    status: failures.length ? 'erreur' : 'publie',
+    published_at: failures.length ? post.published_at : now,
+  }
+  const { error } = await admin.from('social_posts').update(patch).eq('id', post.id)
+  if (error) return fail(error.message, 500)
+  return NextResponse.json({ post: await loadPost(post.id) })
+}

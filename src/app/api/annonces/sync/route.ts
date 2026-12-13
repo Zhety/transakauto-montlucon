@@ -1,7 +1,8 @@
 import { timingSafeEqual } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
-import { listingSlug, syncPayloadSchema, type ListingInput } from '@/lib/listings'
+import { type Listing, listingSlug, syncPayloadSchema, type ListingInput } from '@/lib/listings'
+import { proposeSocialPosts } from '@/lib/social'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -123,7 +124,22 @@ export async function POST(request: Request) {
     removed = gone?.length ?? 0
   }
 
+  // Nouvelles annonces : proposition de publication Facebook / Instagram, à
+  // valider dans l'espace agence (jamais envoyée automatiquement).
+  const fresh = upserts.filter((row) => !known.has(row.source_ref)).map((row) => row.source_ref)
+  let proposed = 0
+  if (fresh.length) {
+    const { data: created } = await admin.from('listings').select('*').in('source_ref', fresh)
+    proposed = await proposeSocialPosts((created ?? []) as Listing[]).catch(() => 0)
+  }
+  // Annonce retirée avant validation : la proposition n'a plus lieu d'être.
+  if (removed) {
+    const { data: gone } = await admin.from('listings').select('id').eq('status', 'removed').gte('removed_at', now)
+    const ids = (gone ?? []).map((row) => row.id as string)
+    if (ids.length) await admin.from('social_posts').update({ status: 'ignore', decided_at: now, decided_by: 'Annonce retirée' }).eq('status', 'a_valider').in('listing_id', ids)
+  }
+
   revalidatePath('/annonces', 'layout')
 
-  return NextResponse.json({ ok: true, upserted, created: upserts.length - known.size, removed })
+  return NextResponse.json({ ok: true, upserted, created: upserts.length - known.size, removed, proposed })
 }
