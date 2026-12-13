@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { coverPhoto, formatKm, formatPrice, listingPath, type Listing } from '@/lib/listings'
+import { coverPhoto, formatKm, formatPrice, humanTitle, listingPath, type Listing } from '@/lib/listings'
 import { TapCard } from './tap-card'
 
 function Icon({ name }: { name: 'km' | 'gear' | 'calendar' }) {
@@ -26,8 +26,11 @@ export function ListingCard({ listing, priority = false }: { listing: Listing; p
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={cover}
-            alt={listing.title}
+            alt={`${humanTitle(listing.title)} d'occasion à Montluçon`}
+            width={1600}
+            height={1200}
             loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : undefined}
             decoding="async"
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />

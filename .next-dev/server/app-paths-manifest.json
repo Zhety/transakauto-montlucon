@@ -1,0 +1,7 @@
+{
+  "/annonces/sitemap.xml/route": "app/annonces/sitemap.xml/route.js",
+  "/annonces/flux/meta.xml/route": "app/annonces/flux/meta.xml/route.js",
+  "/annonces/page": "app/annonces/page.js",
+  "/annonces/marque/[marque]/page": "app/annonces/marque/[marque]/page.js",
+  "/annonces/[slug]/page": "app/annonces/[slug]/page.js"
+}

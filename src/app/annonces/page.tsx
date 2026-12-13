@@ -2,7 +2,8 @@ import type { Metadata } from 'next'
 import { ListingFilters } from '@/components/annonces/filters'
 import { ListingCard } from '@/components/annonces/listing-card'
 import { JsonLd } from '@/components/json-ld'
-import { ANNONCES_URL, applyFilters, distinct, listingUrl, parseFilters } from '@/lib/listings'
+import Link from 'next/link'
+import { ANNONCES_URL, applyFilters, brandCounts, brandPath, distinct, listingUrl, parseFilters } from '@/lib/listings'
 import { fetchActiveListings } from '@/lib/listings-data'
 import { SITE } from '@/lib/site'
 
@@ -10,8 +11,34 @@ export const revalidate = 600
 
 export const metadata: Metadata = {
   title: "Voitures d'occasion à Montluçon : nos véhicules en vente",
+  description:
+    "Toutes les voitures d'occasion en vente à l'agence Transakauto de Montluçon (Allier) : occasions vérifiées, garantie 3 mois incluse, paiement sécurisé, essai sur rendez-vous. Prix et photos à jour.",
   alternates: { canonical: ANNONCES_URL },
+  openGraph: { title: "Voitures d'occasion à Montluçon — Transakauto", url: ANNONCES_URL },
 }
+
+const FAQ = [
+  {
+    q: 'Que comprennent les frais d’intermédiation ?',
+    a: 'Ils couvrent le courtage, le nettoyage du véhicule, une garantie 3 mois moteur, boîte et pont, et la plateforme de paiement sécurisé. Ils s’ajoutent au prix affiché et sont indiqués sur chaque fiche. Une garantie mécanique de 6 à 36 mois est possible en option.',
+  },
+  {
+    q: 'Les véhicules sont-ils contrôlés ?',
+    a: 'Oui. L’agence vérifie l’historique, les papiers et l’état de chaque voiture avant sa mise en ligne, et vous remet un dossier complet : carte grise, contrôle technique, factures d’entretien disponibles.',
+  },
+  {
+    q: 'Peut-on essayer une voiture avant d’acheter ?',
+    a: 'Bien sûr. Les véhicules se visitent et s’essaient sur rendez-vous à Montluçon, 56 rue Eugène Sue. Appelez le 06 14 90 25 48 ou écrivez-nous depuis la fiche du véhicule.',
+  },
+  {
+    q: 'Livrez-vous en dehors de Montluçon ?',
+    a: 'Nos acheteurs viennent de toute la France. Nous organisons la vente à distance avec paiement sécurisé, et pouvons vous orienter pour l’acheminement du véhicule.',
+  },
+  {
+    q: 'Comment se passe le paiement ?',
+    a: 'Le règlement passe par une plateforme de paiement sécurisé : les fonds sont bloqués jusqu’à la remise du véhicule et des documents, ce qui protège l’acheteur comme le vendeur.',
+  },
+]
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
@@ -91,7 +118,94 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
             ))}
           </ul>
         )}
+
+        {!active && brandCounts(all).length > 1 && (
+          <nav aria-label="Par marque" className="mt-12">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Nos voitures d&apos;occasion par marque</h2>
+            <ul className="mt-4 flex flex-wrap gap-2">
+              {brandCounts(all).map((item) => (
+                <li key={item.brand}>
+                  <Link href={brandPath(item.brand)} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-4 py-2 text-sm hover:border-ink">
+                    {item.brand} d&apos;occasion
+                    <span className="text-xs text-muted">{item.count}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
       </section>
+
+      <section className="mx-auto mt-16 max-w-7xl px-5">
+        <div className="grid gap-10 lg:grid-cols-5">
+          <div className="space-y-4 text-sm leading-relaxed text-graphite lg:col-span-3">
+            <h2 className="text-xl font-semibold text-ink">Acheter une voiture d&apos;occasion à Montluçon avec Transakauto</h2>
+            <p>
+              Transakauto Montluçon est une agence d&apos;intermédiation automobile installée 56 rue Eugène Sue. Les voitures présentées
+              ici sont en vente à l&apos;agence : citadines, berlines, SUV, breaks et utilitaires, essence, diesel, hybrides ou
+              électriques, de toutes marques. Les prix sont ceux du vendeur, les frais d&apos;intermédiation sont annoncés sur chaque
+              fiche, sans surprise.
+            </p>
+            <p>
+              Avant la mise en ligne, l&apos;agence contrôle l&apos;historique, les documents et l&apos;état du véhicule. Chaque achat
+              comprend une garantie 3 mois moteur, boîte et pont, et le règlement passe par une plateforme de paiement sécurisé.
+              Vous achetez une occasion vérifiée, avec un interlocuteur sur place à Montluçon.
+            </p>
+            <p>
+              Nos acheteurs viennent de l&apos;Allier, du Cher, de la Creuse et de toute la France. Les annonces sont mises à jour
+              plusieurs fois par jour : une voiture affichée ici est disponible. Vous ne trouvez pas le modèle recherché ?{' '}
+              <a href={`tel:${SITE.phone.replace(/\s/g, '')}`} className="font-medium text-accent-ink underline-offset-2 hover:underline">
+                Appelez-nous
+              </a>
+              , nous le cherchons pour vous. Et si vous avez un véhicule à{' '}
+              <a href={`${SITE.url}/estimation`} className="font-medium text-accent-ink underline-offset-2 hover:underline">
+                vendre
+              </a>
+              , l&apos;agence s&apos;en occupe aussi.
+            </p>
+          </div>
+          <div className="lg:col-span-2">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Questions fréquentes</h2>
+            <dl className="mt-4 divide-y divide-line rounded-2xl border border-line bg-white">
+              {FAQ.map((item) => (
+                <details key={item.q} className="group px-5 py-3">
+                  <summary className="cursor-pointer list-none text-sm font-semibold text-ink marker:content-none">
+                    <dt className="inline">{item.q}</dt>
+                  </summary>
+                  <dd className="mt-2 text-sm leading-relaxed text-graphite">{item.a}</dd>
+                </details>
+              ))}
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <JsonLd
+        data={{
+          '@type': 'AutoDealer',
+          '@id': `${ANNONCES_URL}/#agence`,
+          name: SITE.name,
+          url: ANNONCES_URL,
+          telephone: SITE.phone,
+          email: SITE.email,
+          image: `${SITE.url}/opengraph-image`,
+          address: { '@type': 'PostalAddress', streetAddress: SITE.address.street, postalCode: SITE.address.postalCode, addressLocality: SITE.address.city, addressCountry: 'FR' },
+          geo: { '@type': 'GeoCoordinates', latitude: SITE.geo.latitude, longitude: SITE.geo.longitude },
+          openingHoursSpecification: [
+            { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '10:00', closes: '18:30' },
+            { '@type': 'OpeningHoursSpecification', dayOfWeek: 'Saturday', opens: '10:00', closes: '17:00' },
+          ],
+          areaServed: SITE.areas,
+          sameAs: [SITE.url, ...SITE.profiles],
+          makesOffer: { '@type': 'Offer', itemOffered: { '@type': 'Car', name: "Voitures d'occasion vérifiées" } },
+        }}
+      />
+      <JsonLd
+        data={{
+          '@type': 'FAQPage',
+          mainEntity: FAQ.map((item) => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })),
+        }}
+      />
 
       <JsonLd
         data={{

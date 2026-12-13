@@ -83,7 +83,7 @@ function description(listing: Listing): string {
   lines.push(`${titleCase(listing.title)}.`)
   if (facts.length) lines.push(facts.join(' · ') + '.')
   lines.push(
-    `Véhicule d'occasion vendu par un particulier avec l'accompagnement de l'agence Transakauto de Montluçon : dossier vérifié, garantie 3 mois comprise dans les frais d'intermédiation${listing.fees != null ? ` (${listing.fees} €)` : ''}, paiement sécurisé. Visible sur rendez-vous à ${SITE.address.city}.`,
+    `Occasion vérifiée par l'agence Transakauto de Montluçon : historique et documents contrôlés, garantie 3 mois comprise dans les frais d'intermédiation${listing.fees != null ? ` (${listing.fees} €)` : ''}, paiement sécurisé. Visible sur rendez-vous à ${SITE.address.city}.`,
   )
   if (listing.equipment.length) lines.push(`Équipements : ${listing.equipment.slice(0, 40).join(', ')}.`)
   return lines.join('\n').slice(0, 4900)

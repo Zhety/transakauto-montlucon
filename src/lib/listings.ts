@@ -189,12 +189,81 @@ export function distinct(listings: Listing[], key: 'brand' | 'energy' | 'transmi
   )
 }
 
+// --- Libellés et référencement --------------------------------------------------
+
+/** Le réseau publie les titres en capitales : on les remet en minuscules accentuées, sigles conservés. */
+export function humanTitle(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/(^|[\s\-/(])([a-zà-ÿ])/g, (match, before: string, letter: string) => before + letter.toUpperCase())
+    .replace(/\b(Tdi|Tsi|Tfsi|Hdi|Dci|Cdi|Dsg|Bva|Bvm|Cvt|Gt|Gti|Gtd|Rs|Amg|Awd|Xdrive|4matic|Suv|Led|Gps|Abs|Esp|Usb|Hud|Jbl|Bmw|Ds|Vw|Mini|Ii|Iii|Iv|Vi|Vii|Cv|Bva6|Bva7|Bva8|Edc|Eat8|Eat6|Dct|St|Sw|Jcw|Thp|Vti|Tce|Tdci|Mhev|Phev|Fap|Crdi|Dig-t|Skyactiv)\b/gi, (m) => m.toUpperCase())
+    .replace(/\b(\d+)CH\b/gi, '$1 ch')
+    .replace(/\bCH\b/g, 'ch')
+    .replace(/\bEcoboost\b/gi, 'EcoBoost')
+    .replace(/\bPuretech\b/gi, 'PureTech')
+    .replace(/\bBluehdi\b/gi, 'BlueHDi')
+    .replace(/\bGtline\b/gi, 'GT Line')
+    .replace(/\bSt-line\b/gi, 'ST-Line')
+}
+
+/** Titre court : marque, modèle, motorisation, sans la liste d'équipements que le réseau accole au titre. */
+export function shortTitle(listing: Pick<Listing, 'title'>): string {
+  const head = listing.title.split(/\s[-–]\s/)[0] ?? listing.title
+  return humanTitle(head.trim())
+}
+
+/** Adresse d'une page « marque » : /marque/mercedes-benz. */
+export function brandSlug(brand: string): string {
+  return brand
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+export const brandPath = (brand: string): string => `/marque/${brandSlug(brand)}`
+
+/** Marques en ligne avec leur nombre de véhicules, par ordre alphabétique. */
+export function brandCounts(listings: Listing[]): { brand: string; count: number }[] {
+  const counts = new Map<string, number>()
+  for (const listing of listings) if (listing.brand) counts.set(listing.brand, (counts.get(listing.brand) ?? 0) + 1)
+  return Array.from(counts, ([brand, count]) => ({ brand, count })).sort((a, b) => a.brand.localeCompare(b.brand, 'fr'))
+}
+
+/** Les points clés d'une annonce, pour les descriptions (balise meta, réseaux). */
+export function listingFacts(listing: Listing): string[] {
+  return [
+    listing.year ? String(listing.year) : null,
+    listing.mileage != null ? formatKm(listing.mileage) : null,
+    listing.energy,
+    listing.transmission ? `boîte ${listing.transmission.toLowerCase()}` : null,
+    listing.din_power ? `${listing.din_power} ch` : null,
+  ].filter((value): value is string => Boolean(value))
+}
+
+/** Balise title d'une fiche : « Ford Kuga 1.5 EcoBoost 175ch d'occasion à Montluçon · 2019 · 98 500 km — 16 990 € ». */
+export function listingSeoTitle(listing: Listing): string {
+  const sold = listing.status !== 'active'
+  const bits = [listing.year, listing.mileage == null ? null : formatKm(listing.mileage)].filter(Boolean)
+  return `${shortTitle(listing)} d'occasion à Montluçon${bits.length ? ` · ${bits.join(' · ')}` : ''} — ${sold ? 'Vendue' : formatPrice(listing.price)}`
+}
+
+/** Balise meta description d'une fiche (≈ 160 caractères). */
+export function listingSeoDescription(listing: Listing): string {
+  const facts = listingFacts(listing)
+  const price = listing.price == null ? '' : ` ${formatPrice(listing.price)}${listing.fees != null ? ` + ${formatPrice(listing.fees)} de frais d'intermédiation` : ''}.`
+  return `${humanTitle(listing.title).slice(0, 90)}${facts.length ? ` : ${facts.join(', ')}.` : '.'}${price} Occasion vérifiée, garantie 3 mois incluse, visible sur rendez-vous à l'agence Transakauto de Montluçon (Allier).`.slice(0, 300)
+}
+
 /** Données structurées schema.org d'une annonce (Car + Offer). */
 export function listingJsonLd(listing: Listing) {
   return {
     '@context': 'https://schema.org',
     '@type': 'Car',
-    name: listing.title,
+    name: humanTitle(listing.title),
+    description: listingSeoDescription(listing),
+    sku: listing.source_ref,
     url: listingUrl(listing),
     image: listing.photos.slice(0, 10),
     brand: listing.brand ? { '@type': 'Brand', name: listing.brand } : undefined,
@@ -205,6 +274,9 @@ export function listingJsonLd(listing: Listing) {
     vehicleTransmission: listing.transmission ?? undefined,
     color: listing.color ?? undefined,
     numberOfDoors: listing.doors ?? undefined,
+    seatingCapacity: listing.seats ?? undefined,
+    vehicleEngine: listing.din_power ? { '@type': 'EngineSpecification', enginePower: { '@type': 'QuantitativeValue', value: listing.din_power, unitCode: 'BHP' } } : undefined,
+    productionDate: listing.year ? String(listing.year) : undefined,
     itemCondition: 'https://schema.org/UsedCondition',
     offers:
       listing.price == null
@@ -214,7 +286,14 @@ export function listingJsonLd(listing: Listing) {
             price: listing.price,
             priceCurrency: 'EUR',
             availability: listing.status === 'active' ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut',
-            seller: { '@type': 'AutoDealer', name: SITE.name, telephone: SITE.phone, url: SITE.url },
+            url: listingUrl(listing),
+            seller: {
+              '@type': 'AutoDealer',
+              name: SITE.name,
+              telephone: SITE.phone,
+              url: SITE.url,
+              address: { '@type': 'PostalAddress', streetAddress: SITE.address.street, postalCode: SITE.address.postalCode, addressLocality: SITE.address.city, addressCountry: 'FR' },
+            },
           },
   }
 }

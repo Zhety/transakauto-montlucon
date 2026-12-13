@@ -5,7 +5,8 @@ import { Gallery } from '@/components/annonces/gallery'
 import { ListingCard } from '@/components/annonces/listing-card'
 import { MetaViewContent } from '@/components/annonces/meta-pixel'
 import { JsonLd } from '@/components/json-ld'
-import { formatKm, formatPrice, listingJsonLd, listingSpecs, listingUrl } from '@/lib/listings'
+import { ANNONCES_URL, brandPath, formatKm, formatPrice, humanTitle, listingJsonLd, listingSeoDescription, listingSeoTitle, listingSpecs, listingUrl, shortTitle } from '@/lib/listings'
+import { jpegPhotoUrl } from '@/lib/social'
 import { fetchListingBySlug, fetchSimilarListings } from '@/lib/listings-data'
 import { SITE } from '@/lib/site'
 
@@ -16,14 +17,17 @@ type Params = Promise<{ slug: string }>
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params
   const listing = await fetchListingBySlug(slug)
-  if (!listing) return { title: 'Annonce introuvable' }
-  const bits = [listing.year, listing.mileage == null ? null : formatKm(listing.mileage), listing.energy, listing.transmission].filter(Boolean)
+  if (!listing) return { title: 'Annonce introuvable', robots: { index: false } }
+  const title = listingSeoTitle(listing)
+  const description = listingSeoDescription(listing)
+  const image = listing.photos[0] ? [{ url: jpegPhotoUrl(listing.photos[0]), width: 1600, height: 1200, alt: humanTitle(listing.title) }] : []
   return {
-    title: `${listing.title} — ${formatPrice(listing.price)}`,
-    description: `${listing.title}${bits.length ? ` · ${bits.join(' · ')}` : ''}. En vente à l'agence Transakauto de Montluçon, visible sur rendez-vous.`,
+    title: { absolute: `${title} | Transakauto` },
+    description,
     alternates: { canonical: listingUrl(listing) },
     robots: listing.status === 'active' ? undefined : { index: false, follow: true },
-    openGraph: { title: listing.title, images: listing.photos.slice(0, 1), type: 'website' },
+    openGraph: { title, description, url: listingUrl(listing), images: image, type: 'website' },
+    twitter: { card: 'summary_large_image', title, description, images: image.map((item) => item.url) },
   }
 }
 
@@ -48,6 +52,14 @@ export default async function ListingPage({ params }: { params: Params }) {
               <Link href="/" className="hover:text-white">
                 Nos véhicules
               </Link>
+              {listing.brand && (
+                <>
+                  <span className="mx-2 text-white/40">/</span>
+                  <Link href={brandPath(listing.brand)} className="hover:text-white">
+                    {listing.brand}
+                  </Link>
+                </>
+              )}
             </nav>
             <h1 className="mt-3 text-2xl font-semibold uppercase leading-snug sm:text-3xl">{listing.title}</h1>
             {listing.model && <p className="mt-2 text-lg uppercase tracking-wide text-accent">{listing.model}</p>}
@@ -152,9 +164,37 @@ export default async function ListingPage({ params }: { params: Params }) {
               </>
             )}
 
+            <h2 className={`text-xs font-semibold uppercase tracking-[0.2em] text-graphite ${listing.equipment.length ? 'mt-10' : ''}`}>
+              {shortTitle(listing)} d&apos;occasion à Montluçon
+            </h2>
+            <p className="mt-4 text-sm leading-relaxed text-graphite">
+              Cette {shortTitle(listing)}
+              {listing.year ? ` de ${listing.year}` : ''}
+              {listing.mileage != null ? `, ${formatKm(listing.mileage)}` : ''}
+              {listing.energy ? `, ${listing.energy.toLowerCase()}` : ''}
+              {listing.transmission ? ` en boîte ${listing.transmission.toLowerCase()}` : ''}, est {sold ? 'passée' : ''} en vente à l&apos;agence Transakauto de
+              Montluçon (Allier). Historique et documents contrôlés par l&apos;agence, garantie 3 mois moteur, boîte et pont comprise, paiement
+              sécurisé. {sold ? 'Elle a trouvé preneur : ' : 'Visible et essayable sur rendez-vous. '}
+              {listing.brand ? (
+                <>
+                  Voir aussi nos autres{' '}
+                  <Link href={brandPath(listing.brand)} className="font-medium text-accent-ink underline-offset-2 hover:underline">
+                    {listing.brand} d&apos;occasion
+                  </Link>{' '}
+                  et{' '}
+                </>
+              ) : (
+                <>Voir </>
+              )}
+              <Link href="/" className="font-medium text-accent-ink underline-offset-2 hover:underline">
+                toutes les voitures en vente à Montluçon
+              </Link>
+              .
+            </p>
+
             {listing.description && (
               <>
-                <h2 className={`text-xs font-semibold uppercase tracking-[0.2em] text-graphite ${listing.equipment.length ? 'mt-10' : ''}`}>
+                <h2 className="mt-10 text-xs font-semibold uppercase tracking-[0.2em] text-graphite">
                   Infos agence
                 </h2>
                 <div className="mt-4 whitespace-pre-line text-sm leading-relaxed text-graphite">{listing.description}</div>
@@ -183,6 +223,16 @@ export default async function ListingPage({ params }: { params: Params }) {
       )}
 
       <JsonLd data={listingJsonLd(listing) as unknown as Record<string, unknown>} />
+      <JsonLd
+        data={{
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: "Voitures d'occasion à Montluçon", item: ANNONCES_URL },
+            ...(listing.brand ? [{ '@type': 'ListItem', position: 2, name: `${listing.brand} d'occasion`, item: `${ANNONCES_URL}${brandPath(listing.brand)}` }] : []),
+            { '@type': 'ListItem', position: listing.brand ? 3 : 2, name: humanTitle(listing.title), item: listingUrl(listing) },
+          ],
+        }}
+      />
       <MetaViewContent vehicleId={listing.source_ref} price={listing.price} title={listing.title} />
     </>
   )
