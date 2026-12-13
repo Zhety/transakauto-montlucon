@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ListingCard } from '@/components/annonces/listing-card'
 import { JsonLd } from '@/components/json-ld'
-import { ANNONCES_URL, brandCounts, brandPath, brandSlug, formatPrice, listingUrl } from '@/lib/listings'
+import { ANNONCES_URL, brandCounts, brandLabel, brandPath, brandSlug, formatPrice, humanTitle, listingUrl } from '@/lib/listings'
 import { fetchActiveListings } from '@/lib/listings-data'
 import { SITE } from '@/lib/site'
 
@@ -18,8 +18,9 @@ type Params = Promise<{ marque: string }>
  */
 async function brandListings(slug: string) {
   const all = await fetchActiveListings()
-  const brand = all.find((listing) => listing.brand && brandSlug(listing.brand) === slug)?.brand ?? null
-  return { all, brand, listings: brand ? all.filter((listing) => listing.brand === brand) : [] }
+  const listings = all.filter((listing) => listing.brand && brandSlug(listing.brand) === slug)
+  const brand = listings[0]?.brand ? brandLabel(listings[0].brand) : null
+  return { all, brand, listings }
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
@@ -30,9 +31,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const from = prices.length ? ` à partir de ${formatPrice(Math.min(...prices))}` : ''
   return {
     title: `${brand} d'occasion à Montluçon : ${listings.length} véhicule${listings.length > 1 ? 's' : ''} en vente`,
-    description: `${brand} d'occasion en vente à l'agence Transakauto de Montluçon (Allier)${from} : ${listings
-      .slice(0, 3)
-      .map((listing) => listing.model ?? listing.title.split(' ').slice(1, 3).join(' '))
+    description: `${brand} d'occasion en vente à l'agence Transakauto de Montluçon (Allier)${from} : ${Array.from(
+      new Set(listings.map((listing) => humanTitle(listing.model ?? listing.title.split(' ').slice(1, 3).join(' ')))),
+    )
+      .slice(0, 4)
       .join(', ')}. Occasions vérifiées, garantie 3 mois incluse, visibles sur rendez-vous.`,
     alternates: { canonical: `${ANNONCES_URL}${brandPath(brand)}` },
     openGraph: { title: `${brand} d'occasion à Montluçon`, url: `${ANNONCES_URL}${brandPath(brand)}`, images: listings[0]?.photos.slice(0, 1) ?? [] },
@@ -43,8 +45,8 @@ export default async function BrandPage({ params }: { params: Params }) {
   const { marque } = await params
   const { all, brand, listings } = await brandListings(marque)
   if (!brand) notFound()
-  const others = brandCounts(all).filter((item) => item.brand !== brand)
-  const models = Array.from(new Set(listings.map((listing) => listing.model).filter((value): value is string => Boolean(value))))
+  const others = brandCounts(all).filter((item) => item.slug !== marque)
+  const models = Array.from(new Set(listings.map((listing) => listing.model).filter((value): value is string => Boolean(value)).map(humanTitle)))
 
   return (
     <>
@@ -89,7 +91,7 @@ export default async function BrandPage({ params }: { params: Params }) {
             <ul className="mt-4 flex flex-wrap gap-2">
               {others.map((item) => (
                 <li key={item.brand}>
-                  <Link href={brandPath(item.brand)} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-4 py-2 text-sm hover:border-ink">
+                  <Link href={`/marque/${item.slug}`} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-4 py-2 text-sm hover:border-ink">
                     {item.brand}
                     <span className="text-xs text-muted">{item.count}</span>
                   </Link>

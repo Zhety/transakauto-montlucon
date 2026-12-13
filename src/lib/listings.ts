@@ -212,9 +212,15 @@ export function shortTitle(listing: Pick<Listing, 'title'>): string {
   return humanTitle(head.trim())
 }
 
-/** Adresse d'une page « marque » : /marque/mercedes-benz. */
+/** Le réseau écrit les marques en capitales, parfois sous deux formes (MERCEDES, MERCEDES-BENZ). */
+export function brandLabel(brand: string): string {
+  const label = humanTitle(brand.trim())
+  return label.replace(/^Mercedes(-Benz)?$/i, 'Mercedes-Benz').replace(/^Mg$/i, 'MG').replace(/^Seat$/i, 'SEAT').replace(/^Kia$/i, 'KIA').replace(/^Citroen$/i, 'Citroën')
+}
+
+/** Adresse d'une page « marque » : /marque/mercedes-benz. Les variantes d'une même marque partagent la page. */
 export function brandSlug(brand: string): string {
-  return brand
+  return brandLabel(brand)
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
@@ -225,10 +231,16 @@ export function brandSlug(brand: string): string {
 export const brandPath = (brand: string): string => `/marque/${brandSlug(brand)}`
 
 /** Marques en ligne avec leur nombre de véhicules, par ordre alphabétique. */
-export function brandCounts(listings: Listing[]): { brand: string; count: number }[] {
-  const counts = new Map<string, number>()
-  for (const listing of listings) if (listing.brand) counts.set(listing.brand, (counts.get(listing.brand) ?? 0) + 1)
-  return Array.from(counts, ([brand, count]) => ({ brand, count })).sort((a, b) => a.brand.localeCompare(b.brand, 'fr'))
+export function brandCounts(listings: Listing[]): { brand: string; slug: string; count: number }[] {
+  const counts = new Map<string, { brand: string; slug: string; count: number }>()
+  for (const listing of listings) {
+    if (!listing.brand) continue
+    const slug = brandSlug(listing.brand)
+    const entry = counts.get(slug) ?? { brand: brandLabel(listing.brand), slug, count: 0 }
+    entry.count += 1
+    counts.set(slug, entry)
+  }
+  return Array.from(counts.values()).sort((a, b) => a.brand.localeCompare(b.brand, 'fr'))
 }
 
 /** Les points clés d'une annonce, pour les descriptions (balise meta, réseaux). */
@@ -253,7 +265,7 @@ export function listingSeoTitle(listing: Listing): string {
 export function listingSeoDescription(listing: Listing): string {
   const facts = listingFacts(listing)
   const price = listing.price == null ? '' : ` ${formatPrice(listing.price)}${listing.fees != null ? ` + ${formatPrice(listing.fees)} de frais d'intermédiation` : ''}.`
-  return `${humanTitle(listing.title).slice(0, 90)}${facts.length ? ` : ${facts.join(', ')}.` : '.'}${price} Occasion vérifiée, garantie 3 mois incluse, visible sur rendez-vous à l'agence Transakauto de Montluçon (Allier).`.slice(0, 300)
+  return `${shortTitle(listing)}${facts.length ? ` : ${facts.join(', ')}.` : '.'}${price} Occasion vérifiée, garantie 3 mois incluse, visible sur rendez-vous à l'agence Transakauto de Montluçon (Allier).`
 }
 
 /** Données structurées schema.org d'une annonce (Car + Offer). */

@@ -5,7 +5,7 @@ import { Gallery } from '@/components/annonces/gallery'
 import { ListingCard } from '@/components/annonces/listing-card'
 import { MetaViewContent } from '@/components/annonces/meta-pixel'
 import { JsonLd } from '@/components/json-ld'
-import { ANNONCES_URL, brandPath, formatKm, formatPrice, humanTitle, listingJsonLd, listingSeoDescription, listingSeoTitle, listingSpecs, listingUrl, shortTitle } from '@/lib/listings'
+import { ANNONCES_URL, brandLabel, brandPath, formatKm, formatPrice, humanTitle, listingJsonLd, listingSeoDescription, listingSeoTitle, listingSpecs, listingUrl, shortTitle } from '@/lib/listings'
 import { jpegPhotoUrl } from '@/lib/social'
 import { fetchListingBySlug, fetchSimilarListings } from '@/lib/listings-data'
 import { SITE } from '@/lib/site'
@@ -56,7 +56,7 @@ export default async function ListingPage({ params }: { params: Params }) {
                 <>
                   <span className="mx-2 text-white/40">/</span>
                   <Link href={brandPath(listing.brand)} className="hover:text-white">
-                    {listing.brand}
+                    {brandLabel(listing.brand)}
                   </Link>
                 </>
               )}
@@ -179,7 +179,7 @@ export default async function ListingPage({ params }: { params: Params }) {
                 <>
                   Voir aussi nos autres{' '}
                   <Link href={brandPath(listing.brand)} className="font-medium text-accent-ink underline-offset-2 hover:underline">
-                    {listing.brand} d&apos;occasion
+                    {brandLabel(listing.brand)} d&apos;occasion
                   </Link>{' '}
                   et{' '}
                 </>
@@ -228,7 +228,7 @@ export default async function ListingPage({ params }: { params: Params }) {
           '@type': 'BreadcrumbList',
           itemListElement: [
             { '@type': 'ListItem', position: 1, name: "Voitures d'occasion à Montluçon", item: ANNONCES_URL },
-            ...(listing.brand ? [{ '@type': 'ListItem', position: 2, name: `${listing.brand} d'occasion`, item: `${ANNONCES_URL}${brandPath(listing.brand)}` }] : []),
+            ...(listing.brand ? [{ '@type': 'ListItem', position: 2, name: `${brandLabel(listing.brand)} d'occasion`, item: `${ANNONCES_URL}${brandPath(listing.brand)}` }] : []),
             { '@type': 'ListItem', position: listing.brand ? 3 : 2, name: humanTitle(listing.title), item: listingUrl(listing) },
           ],
         }}

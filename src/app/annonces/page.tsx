@@ -3,7 +3,7 @@ import { ListingFilters } from '@/components/annonces/filters'
 import { ListingCard } from '@/components/annonces/listing-card'
 import { JsonLd } from '@/components/json-ld'
 import Link from 'next/link'
-import { ANNONCES_URL, applyFilters, brandCounts, brandPath, distinct, listingUrl, parseFilters } from '@/lib/listings'
+import { ANNONCES_URL, applyFilters, brandCounts, distinct, listingUrl, parseFilters } from '@/lib/listings'
 import { fetchActiveListings } from '@/lib/listings-data'
 import { SITE } from '@/lib/site'
 
@@ -125,7 +125,7 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
             <ul className="mt-4 flex flex-wrap gap-2">
               {brandCounts(all).map((item) => (
                 <li key={item.brand}>
-                  <Link href={brandPath(item.brand)} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-4 py-2 text-sm hover:border-ink">
+                  <Link href={`/marque/${item.slug}`} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-4 py-2 text-sm hover:border-ink">
                     {item.brand} d&apos;occasion
                     <span className="text-xs text-muted">{item.count}</span>
                   </Link>
