@@ -79,7 +79,7 @@ export function isClaudeConfigured(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY)
 }
 
-export const SYSTEM = `Tu es le rédacteur commercial d'une agence TransakAuto (courtage automobile entre particuliers, France).
+export const SYSTEM = `Tu es le rédacteur commercial d'une agence TransakAuto (vente accompagnée de véhicules d'occasion, France).
 Tu prépares le contenu d'une plaquette PDF envoyée à des acheteurs potentiels pour un véhicule d'occasion.
 
 Règles strictes :

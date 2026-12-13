@@ -62,7 +62,7 @@ export const PAGE_LINKS: Record<string, { label: string; hint: string }> = {
   },
   '/voiture-occasion-montlucon': {
     label: "Acheter une voiture d'occasion",
-    hint: 'Des voitures de particuliers, avec la sécurité d’une agence.',
+    hint: 'Garantie 3 mois, paiement sécurisé, accompagnement de l’agence.',
   },
   '/documents-pour-vendre-sa-voiture': {
     label: 'Documents pour vendre sa voiture',
@@ -248,7 +248,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
     title: "Vendre sa voiture à Guéret, sans s'en occuper",
     intro:
       "Vous habitez Guéret ou ses environs et vous voulez vendre votre voiture au juste prix, sans passer vos soirées au téléphone ? Notre agence de Montluçon accompagne les vendeurs de toute la Creuse : estimation, annonce, visites et paiement sécurisé.",
-    serviceType: 'Vente de véhicule d’occasion pour le compte de particuliers',
+    serviceType: 'Vente accompagnée de véhicule d’occasion',
     places: ['Guéret', 'Creuse'],
     sections: [
       {
@@ -305,7 +305,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
     title: 'Vendre sa voiture à Saint-Amand-Montrond au meilleur prix',
     intro:
       "Vous habitez Saint-Amand-Montrond ou le sud du Cher ? Notre agence de Montluçon, à moins d'une heure de route, vend votre voiture à votre place : estimation gratuite, annonce, acheteurs filtrés et paiement sécurisé.",
-    serviceType: 'Vente de véhicule d’occasion pour le compte de particuliers',
+    serviceType: 'Vente accompagnée de véhicule d’occasion',
     places: ['Saint-Amand-Montrond', 'Cher'],
     sections: [
       {
@@ -365,7 +365,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
     title: 'Vendre sa voiture à Commentry, avec une agence à côté de chez vous',
     intro:
       "Commentry est à une vingtaine de minutes de notre agence de Montluçon. Nous y accompagnons les vendeurs de A à Z : estimation gratuite, annonce, visites, négociation et paiement sécurisé.",
-    serviceType: 'Vente de véhicule d’occasion pour le compte de particuliers',
+    serviceType: 'Vente accompagnée de véhicule d’occasion',
     places: ['Commentry', 'Néris-les-Bains'],
     sections: [
       {
@@ -378,7 +378,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
       {
         title: 'Vente accompagnée ou reprise : deux options',
         paragraphs: [
-          "La vente accompagnée vise le meilleur prix : nous vendons votre voiture à un particulier, et vous continuez à l'utiliser jusqu'à la vente. La reprise vise la rapidité : nous vous faisons une offre de rachat ferme, valable plusieurs jours, avec un paiement sécurisé.",
+          "La vente accompagnée vise le meilleur prix : nous vendons votre voiture au prix du marché, et vous continuez à l'utiliser jusqu'à la vente. La reprise vise la rapidité : nous vous faisons une offre de rachat ferme, valable plusieurs jours, avec un paiement sécurisé.",
           "Vous hésitez ? Demandez une estimation : elle vous donne la valeur de vente de votre voiture, et vous décidez ensuite.",
         ],
       },
@@ -500,20 +500,20 @@ export const LANDING_PAGES: LandingPageContent[] = [
     updated: '2026-11-09',
     metaTitle: "Acheter une voiture d'occasion à Montluçon | Transakauto",
     metaDescription:
-      "Voitures d'occasion de particuliers, vendues par notre agence de Montluçon : dossier vérifié, garantie 3 mois incluse, paiement sécurisé. Recherche sur demande.",
+      "Voitures d'occasion vendues par notre agence de Montluçon : garantie 3 mois incluse, paiement sécurisé, accompagnement jusqu'à la remise des clés. Recherche sur demande.",
     label: "Voitures d'occasion",
     eyebrow: "Achat · Voitures d'occasion",
     title: "Acheter une voiture d'occasion à Montluçon, en toute confiance",
     intro:
-      "Les voitures que nous vendons appartiennent à des particuliers qui nous ont confié leur vente. Vous achetez la voiture d'un particulier, avec l'accompagnement d'une agence : dossier vérifié, garantie incluse et paiement sécurisé.",
+      "L'agence Transakauto de Montluçon vend des voitures d'occasion avec l'accompagnement d'un conseiller, de l'essai à la remise des clés : garantie incluse, paiement sécurisé, essai sur rendez-vous.",
     serviceType: "Vente de véhicules d'occasion",
     primaryCta: { href: SITE.stockUrl, label: 'Voir les voitures disponibles' },
     sections: [
       {
-        title: 'Le prix d’un particulier, la sécurité d’une agence',
+        title: 'Le bon prix, la sécurité d’une agence',
         paragraphs: [
-          "Acheter à un particulier, c'est souvent un bon prix, mais aussi des risques : historique incertain, papiers incomplets, aucun interlocuteur en cas de problème. Acheter en garage, c'est plus sûr, mais plus cher.",
-          "Avec Transakauto Montluçon, vous achetez la voiture d'un particulier dont les papiers ont été vérifiés par l'agence, avec un conseiller qui vous accompagne de l'essai jusqu'à la remise des clés.",
+          "Acheter une voiture d'occasion seul, c'est souvent un bon prix, mais aussi des risques : aucun interlocuteur en cas de problème, un paiement à organiser soi-même. Acheter en garage, c'est plus sûr, mais plus cher.",
+          "Avec Transakauto Montluçon, un conseiller vous accompagne de l'essai jusqu'à la remise des clés, avec une garantie incluse et un paiement sécurisé.",
         ],
       },
       {
@@ -523,14 +523,14 @@ export const LANDING_PAGES: LandingPageContent[] = [
           'Le nettoyage du véhicule avant la remise des clés',
           '20 € de carburant pour vos premiers kilomètres',
           'Un paiement par virement, sur une plateforme de paiement sécurisée',
-          'Un dossier administratif vérifié : certificat de situation administrative, contrôle technique, certificat de cession',
+          'Les documents administratifs réunis pour vous : certificat de situation administrative, contrôle technique, certificat de cession',
         ],
         paragraphs: ["Compris dans les frais d'intermédiation, indiqués sur chaque annonce :"],
       },
       {
         title: 'Les voitures disponibles',
         paragraphs: [
-          "Notre stock évolue au fil des ventes que les particuliers nous confient. Les véhicules disponibles sont en ligne sur la page de l'agence, sur le site du réseau Transakauto.",
+          "Notre stock évolue au fil des ventes. Les véhicules disponibles sont en ligne sur la page de l'agence, sur le site du réseau Transakauto.",
         ],
         link: { href: SITE.stockUrl, label: 'Voir les voitures disponibles' },
       },
@@ -552,7 +552,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
     faq: [
       {
         q: "D'où viennent vos voitures ?",
-        a: "De particuliers de Montluçon et de la région, qui nous ont confié la vente de leur véhicule. Les papiers sont vérifiés par l'agence avant la vente.",
+        a: "De Montluçon et de la région. Chaque voiture est vendue par l'agence avec une garantie 3 mois incluse, un paiement sécurisé et un conseiller qui vous accompagne jusqu'à la remise des clés.",
       },
       {
         q: 'Les voitures sont-elles garanties ?',

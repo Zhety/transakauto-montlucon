@@ -283,7 +283,7 @@ export function listingSeoTitle(listing: Listing): string {
 export function listingSeoDescription(listing: Listing): string {
   const facts = listingFacts(listing)
   const price = listing.price == null ? '' : ` ${formatPrice(listing.price)}${listing.fees != null ? ` + ${formatPrice(listing.fees)} de frais d'intermédiation` : ''}.`
-  return `${shortTitle(listing)}${facts.length ? ` : ${facts.join(', ')}.` : '.'}${price} Occasion vérifiée, garantie 3 mois incluse, visible sur rendez-vous à l'agence Transakauto de Montluçon (Allier).`
+  return `${shortTitle(listing)}${facts.length ? ` : ${facts.join(', ')}.` : '.'}${price} Garantie 3 mois incluse, paiement sécurisé, visible sur rendez-vous à l'agence Transakauto de Montluçon (Allier).`
 }
 
 /**

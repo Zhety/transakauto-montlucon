@@ -52,7 +52,7 @@ export default function ReprisePage() {
           title: 'Reprise ou vente accompagnée : que choisir ?',
           paragraphs: [
             "La reprise est la solution la plus rapide : vous recevez une offre de rachat ferme et la transaction peut être bouclée en quelques jours. Le montant est en général un peu inférieur au prix d'une vente entre particuliers.",
-            "La vente accompagnée vise le meilleur prix : nous vendons votre voiture à un particulier, en 22 jours en moyenne, et vous continuez à l'utiliser jusqu'à la vente. Vous hésitez ? Demandez les deux, et comparez.",
+            "La vente accompagnée vise le meilleur prix : nous vendons votre voiture au prix du marché, en 22 jours en moyenne, et vous continuez à l'utiliser jusqu'à la vente. Vous hésitez ? Demandez les deux, et comparez.",
           ],
         },
         {

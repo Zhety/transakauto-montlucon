@@ -174,8 +174,8 @@ export default async function ListingPage({ params }: { params: Params }) {
               {listing.mileage != null ? `, ${formatKm(listing.mileage)}` : ''}
               {listing.energy ? `, ${listing.energy.toLowerCase()}` : ''}
               {listing.transmission ? ` en boîte ${listing.transmission.toLowerCase()}` : ''}, est {sold ? 'passée' : ''} en vente à l&apos;agence Transakauto de
-              Montluçon (Allier). Historique et documents contrôlés par l&apos;agence, garantie 3 mois moteur, boîte et pont comprise, paiement
-              sécurisé. {sold ? 'Elle a trouvé preneur : ' : 'Visible et essayable sur rendez-vous. '}
+              Montluçon (Allier). Garantie 3 mois moteur, boîte et pont comprise, paiement sécurisé, accompagnement d&apos;un conseiller
+              jusqu&apos;à la remise des clés. {sold ? 'Elle a trouvé preneur : ' : 'Visible et essayable sur rendez-vous. '}
               {listing.brand ? (
                 <>
                   Voir aussi nos autres{' '}

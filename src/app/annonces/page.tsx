@@ -12,7 +12,7 @@ export const revalidate = 600
 export const metadata: Metadata = {
   title: "Voitures d'occasion à Montluçon : nos véhicules en vente",
   description:
-    "Toutes les voitures d'occasion en vente à l'agence Transakauto de Montluçon (Allier) : occasions vérifiées, garantie 3 mois incluse, paiement sécurisé, essai sur rendez-vous. Prix et photos à jour.",
+    "Toutes les voitures d'occasion en vente à l'agence Transakauto de Montluçon (Allier) : garantie 3 mois incluse, paiement sécurisé, essai sur rendez-vous. Prix et photos à jour.",
   alternates: { canonical: ANNONCES_URL },
   openGraph: { title: "Voitures d'occasion à Montluçon — Transakauto", url: ANNONCES_URL },
 }
@@ -23,8 +23,8 @@ const FAQ = [
     a: 'Ils couvrent le courtage, le nettoyage du véhicule, une garantie 3 mois moteur, boîte et pont, et la plateforme de paiement sécurisé. Ils s’ajoutent au prix affiché et sont indiqués sur chaque fiche. Une garantie mécanique de 6 à 36 mois est possible en option.',
   },
   {
-    q: 'Les véhicules sont-ils contrôlés ?',
-    a: 'Oui. L’agence vérifie l’historique, les papiers et l’état de chaque voiture avant sa mise en ligne, et vous remet un dossier complet : carte grise, contrôle technique, factures d’entretien disponibles.',
+    q: 'Quels documents sont remis avec la voiture ?',
+    a: 'La carte grise, le contrôle technique de moins de six mois, le certificat de situation administrative, le certificat de cession et les factures d’entretien disponibles. Le conseiller les passe en revue avec vous lors de la remise des clés.',
   },
   {
     q: 'Peut-on essayer une voiture avant d’acheter ?',
@@ -60,9 +60,8 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
             Trouvez le véhicule <strong className="font-semibold">qui vous correspond</strong>
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-white/70">
-            Les voitures ci-dessous appartiennent à des particuliers qui nous ont confié leur vente. Vous achetez la voiture
-            d&apos;un particulier, avec l&apos;accompagnement de l&apos;agence : dossier vérifié, garantie 3 mois comprise dans les
-            frais d&apos;intermédiation, paiement sécurisé.
+            Des voitures d&apos;occasion vendues par l&apos;agence Transakauto de Montluçon, avec un conseiller qui vous accompagne
+            de l&apos;essai à la remise des clés : garantie 3 mois incluse, paiement sécurisé.
           </p>
           <div className="mt-6 inline-flex items-center gap-3 rounded-full bg-white px-5 py-2.5 text-left text-ink">
             <span className="text-accent" aria-hidden>
@@ -147,9 +146,8 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
               fiche, sans surprise.
             </p>
             <p>
-              Avant la mise en ligne, l&apos;agence contrôle l&apos;historique, les documents et l&apos;état du véhicule. Chaque achat
-              comprend une garantie 3 mois moteur, boîte et pont, et le règlement passe par une plateforme de paiement sécurisé.
-              Vous achetez une occasion vérifiée, avec un interlocuteur sur place à Montluçon.
+              Chaque achat comprend une garantie 3 mois moteur, boîte et pont, et le règlement passe par une plateforme de paiement
+              sécurisé. Un conseiller de l&apos;agence vous accompagne sur place à Montluçon, de l&apos;essai à la remise des clés.
             </p>
             <p>
               Nos acheteurs viennent de l&apos;Allier, du Cher, de la Creuse et de toute la France. Les annonces sont mises à jour
@@ -197,7 +195,7 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
           ],
           areaServed: SITE.areas,
           sameAs: [SITE.url, ...SITE.profiles],
-          makesOffer: { '@type': 'Offer', itemOffered: { '@type': 'Car', name: "Voitures d'occasion vérifiées" } },
+          makesOffer: { '@type': 'Offer', itemOffered: { '@type': 'Car', name: "Voitures d'occasion garanties 3 mois" } },
         }}
       />
       <JsonLd

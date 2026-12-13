@@ -57,8 +57,8 @@ export function AnnoncesFooter() {
         <div>
           <Image src={logo} alt="Transakauto" height={38} className="h-9 w-auto" />
           <p className="mt-4 max-w-sm text-sm leading-relaxed">
-            Les véhicules présentés appartiennent à des particuliers qui ont confié leur vente à l&apos;agence Transakauto de
-            Montluçon. Dossier vérifié, garantie 3 mois comprise dans les frais d&apos;intermédiation, paiement sécurisé.
+            Les voitures d&apos;occasion de l&apos;agence Transakauto de Montluçon, vendues avec l&apos;accompagnement d&apos;un
+            conseiller : garantie 3 mois incluse, paiement sécurisé, essai sur rendez-vous.
           </p>
         </div>
         <div>

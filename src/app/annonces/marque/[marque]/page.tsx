@@ -35,7 +35,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
       new Set(listings.map((listing) => humanTitle(listing.model ?? listing.title.split(' ').slice(1, 3).join(' ')))),
     )
       .slice(0, 4)
-      .join(', ')}. Occasions vérifiées, garantie 3 mois incluse, visibles sur rendez-vous.`,
+      .join(', ')}. Garantie 3 mois incluse, paiement sécurisé, visibles sur rendez-vous.`,
     alternates: { canonical: `${ANNONCES_URL}${brandPath(brand)}` },
     openGraph: { title: `${brand} d'occasion à Montluçon`, url: `${ANNONCES_URL}${brandPath(brand)}`, images: listings[0]?.photos.slice(0, 1) ?? [] },
   }
@@ -64,8 +64,8 @@ export default async function BrandPage({ params }: { params: Params }) {
           </h1>
           <p className="mt-5 max-w-2xl text-sm leading-relaxed text-white/70">
             {listings.length} {brand} en vente à l&apos;agence Transakauto de Montluçon{models.length ? ` : ${models.join(', ')}` : ''}. Chaque
-            véhicule est contrôlé par l&apos;agence, vendu avec une garantie 3 mois comprise dans les frais d&apos;intermédiation et un
-            paiement sécurisé. Essai sur rendez-vous au {SITE.phoneDisplay}.
+            véhicule est vendu avec une garantie 3 mois incluse, un paiement sécurisé et l&apos;accompagnement d&apos;un conseiller de
+            l&apos;agence. Essai sur rendez-vous au {SITE.phoneDisplay}.
           </p>
         </div>
       </section>
