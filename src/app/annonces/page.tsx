@@ -77,7 +77,7 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
 
       <section className="mx-auto max-w-7xl px-5">
         <div className="-mt-7 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-3xl border border-line bg-white px-6 py-3 text-center text-sm shadow-sm sm:rounded-full">
-          <span>Vous avez un modèle en particulier en tête ?</span>
+          <span>Vous avez un modèle précis en tête ?</span>
           <strong>Transakauto recherche pour vous !</strong>
           <a href={`tel:${SITE.phone.replace(/\s/g, '')}`} className="font-semibold text-accent-ink underline-offset-2 hover:underline">
             {SITE.phoneDisplay}

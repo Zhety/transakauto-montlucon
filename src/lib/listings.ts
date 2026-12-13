@@ -279,6 +279,35 @@ export function listingSeoTitle(listing: Listing): string {
   return `${shortTitle(listing)} d'occasion à Montluçon${bits.length ? ` · ${bits.join(' · ')}` : ''} — ${sold ? 'Vendue' : formatPrice(listing.price)}`
 }
 
+/**
+ * Texte libre de l'annonce sans le gabarit du réseau (présentation du
+ * courtage, dépôt-vente, tarifs d'intermédiation, mentions légales…), qui se
+ * répète sur toutes les fiches et que le site ne doit pas reprendre. Ne reste
+ * que ce qui est propre au véhicule ; chaîne vide si rien.
+ */
+const BOILERPLATE = [
+  /courtage|interm[ée]diation|particulier|r[ée]seau/i,
+  /d[ée]p[ôo]t[- ]vente|non stock[ée]/i,
+  /visible uniquement|sur rdv|sur rendez-vous/i,
+  /garantie m[ée]canique possible|garantie minimale/i,
+  /erreurs pouvant|non contractuel|conditions g[ée]n[ée]rales/i,
+  /plus de photos/i,
+  /prix hors carte grise|prix total|frais obligatoires|co[uû]t de l|carte grise \d/i,
+  /^_{3,}|nos services|formalit[ée]s administratives|livraison possible|chez transakauto|demandez conseil/i,
+  /^📍|rue eug[èe]ne sue|^sas\b|capital de|rcs |siret|siren|tva/i,
+  /factures d'entretien et historique|nettoy[ée] int[ée]rieur|pr[ée]parateur/i,
+  /v[ée]hicule similaire/i,
+  /^[\s⚠🔦⚙🤝📸📌📂🚘🚀📍]*$/,
+]
+export function cleanDescription(text: string | null | undefined): string {
+  if (!text) return ''
+  return text
+    .split(/\n{2,}|\r\n\r\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph && !BOILERPLATE.some((pattern) => pattern.test(paragraph)))
+    .join('\n\n')
+}
+
 /** Balise meta description d'une fiche (≈ 160 caractères). */
 export function listingSeoDescription(listing: Listing): string {
   const facts = listingFacts(listing)

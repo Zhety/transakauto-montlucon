@@ -6,7 +6,7 @@ import { ListingCard } from '@/components/annonces/listing-card'
 import { MetaViewContent } from '@/components/annonces/meta-pixel'
 import { SiteEvents } from '@/components/annonces/site-events'
 import { JsonLd } from '@/components/json-ld'
-import { ANNONCES_URL, brandLabel, brandPath, formatKm, formatPrice, humanTitle, listingJsonLd, listingSeoDescription, listingSeoTitle, listingSpecs, listingUrl, shortTitle } from '@/lib/listings'
+import { ANNONCES_URL, brandLabel, brandPath, cleanDescription, formatKm, formatPrice, humanTitle, listingJsonLd, listingSeoDescription, listingSeoTitle, listingSpecs, listingUrl, shortTitle } from '@/lib/listings'
 import { jpegPhotoUrl } from '@/lib/social'
 import { fetchListingBySlug, fetchSimilarListings } from '@/lib/listings-data'
 import { SITE } from '@/lib/site'
@@ -41,6 +41,7 @@ export default async function ListingPage({ params }: { params: Params }) {
   const similar = await fetchSimilarListings(listing)
   const specs = listingSpecs(listing)
   const sold = listing.status !== 'active'
+  const description = cleanDescription(listing.description)
   const tel = `tel:${SITE.phone.replace(/\s/g, '')}`
   const mail = `mailto:${SITE.email}?subject=${contactSubject(listing.title, listing.source_ref)}`
 
@@ -193,12 +194,12 @@ export default async function ListingPage({ params }: { params: Params }) {
               .
             </p>
 
-            {listing.description && (
+            {description && (
               <>
                 <h2 className="mt-10 text-xs font-semibold uppercase tracking-[0.2em] text-graphite">
                   Infos agence
                 </h2>
-                <div className="mt-4 whitespace-pre-line text-sm leading-relaxed text-graphite">{listing.description}</div>
+                <div className="mt-4 whitespace-pre-line text-sm leading-relaxed text-graphite">{description}</div>
               </>
             )}
           </div>

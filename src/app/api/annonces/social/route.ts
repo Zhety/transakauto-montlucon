@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import type { Listing } from '@/lib/listings'
+import { type Listing, cleanDescription } from '@/lib/listings'
 import { type SocialPost, styleExamples } from '@/lib/social'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
 import { workerAuthorized } from '@/lib/worker-auth'
@@ -39,9 +39,9 @@ export async function GET(request: Request) {
     styleExamples(),
   ])
   if (error) return failure(error.message)
-  const posts = ((data ?? []) as unknown as (Pick<SocialPost, 'id' | 'text' | 'text_source' | 'created_at'> & { listing: Listing | null })[]).filter(
-    (post) => post.listing,
-  )
+  const posts = ((data ?? []) as unknown as (Pick<SocialPost, 'id' | 'text' | 'text_source' | 'created_at'> & { listing: Listing | null })[])
+    .filter((post) => post.listing)
+    .map((post) => ({ ...post, listing: { ...post.listing!, description: cleanDescription(post.listing!.description) || null } }))
   return NextResponse.json({ ok: true, posts, ...examples })
 }
 
