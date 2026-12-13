@@ -82,6 +82,16 @@ const NAV: NavItem[] = [
     ),
   },
   {
+    page: 'pub',
+    label: 'Publicité',
+    admin: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <path d="M3 8v4h3l6 4V4L6 8H3zM14.5 7.5a3.5 3.5 0 010 5M16.5 5.5a6 6 0 010 9" />
+      </svg>
+    ),
+  },
+  {
     page: 'charges',
     label: 'Charges',
     admin: true,
