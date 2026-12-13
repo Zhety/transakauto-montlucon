@@ -16,6 +16,9 @@ import { createAdminSupabase } from '@/lib/supabase'
 
 export type SocialStatus = 'a_valider' | 'publie' | 'ignore' | 'erreur'
 export type SocialChannel = 'facebook' | 'instagram'
+/** Nouveauté à l'arrivée d'une annonce, ou baisse de prix constatée sur le site du réseau. */
+export type SocialKind = 'nouveaute' | 'baisse_prix'
+export const SOCIAL_KIND_LABELS: Record<SocialKind, string> = { nouveaute: 'Nouvelle arrivée', baisse_prix: 'Baisse de prix' }
 export const SOCIAL_CHANNELS: { key: SocialChannel; label: string }[] = [
   { key: 'facebook', label: 'Facebook' },
   { key: 'instagram', label: 'Instagram' },
@@ -43,6 +46,10 @@ export interface SocialPost {
   text_source: 'modele' | 'agent' | 'admin'
   text_edited_at: string | null
   agent_note: string | null
+  kind: SocialKind
+  /** Baisse de prix : ancien et nouveau prix (€), pour le texte et l'affichage. */
+  previous_price: number | null
+  new_price: number | null
 }
 
 /** Ce que l'onglet affiche pour chaque proposition : la publication et l'annonce concernée. */
@@ -73,7 +80,8 @@ const pick = <T>(rand: () => number, items: readonly T[]): T => items[Math.floor
  * ni mots-dièse, ni « véhicule contrôlé par l'agence », ni origine du véhicule
  * (demandes de Théo).
  */
-export function buildSocialText(listing: Listing, seed: number): string {
+export function buildSocialText(listing: Listing, seed: number, kind: SocialKind = 'nouveaute', previousPrice: number | null = null): string {
+  if (kind === 'baisse_prix') return buildPriceDropText(listing, seed, previousPrice)
   const rand = random(seed)
   const title = shortTitle(listing)
   const url = listingUrl(listing)
@@ -132,6 +140,60 @@ export function buildSocialText(listing: Listing, seed: number): string {
   return parts.join('\n\n')
 }
 
+/**
+ * Texte d'une baisse de prix : l'ancien prix barré n'existe pas sur Facebook,
+ * on l'écrit en toutes lettres. Mêmes interdits que la nouveauté.
+ */
+function buildPriceDropText(listing: Listing, seed: number, previousPrice: number | null): string {
+  const rand = random(seed)
+  const title = shortTitle(listing)
+  const url = listingUrl(listing)
+  const price = formatPrice(listing.price)
+  const before = previousPrice ? formatPrice(previousPrice) : null
+  const drop = previousPrice && listing.price ? previousPrice - listing.price : null
+
+  const openers = [
+    `Baisse de prix 📉 ${title}.`,
+    `Prix en baisse à l'agence : ${title}.`,
+    `Bonne nouvelle pour ${title} : son prix baisse.`,
+    `On ajuste le prix : ${title}.`,
+    `${title} : nouveau prix.`,
+  ]
+  const priceLines = before
+    ? [
+        `Elle passe de ${before} à ${price}${drop ? `, soit ${formatPrice(drop)} de moins` : ''}. Garantie 3 mois incluse.`,
+        `Affichée ${before} jusqu'ici, la voici à ${price}, garantie 3 mois comprise.`,
+        `${before} → ${price}${drop ? ` (${formatPrice(drop)} de baisse)` : ''}, avec la garantie 3 mois de l'agence.`,
+      ]
+    : [`Nouveau prix : ${price}, garantie 3 mois incluse.`, `Désormais à ${price}, avec la garantie 3 mois de l'agence.`]
+
+  const facts = [
+    listing.year ? String(listing.year) : null,
+    listing.mileage != null ? formatKm(listing.mileage) : null,
+    listing.energy,
+    listing.transmission ? `boîte ${listing.transmission.toLowerCase()}` : null,
+    listing.din_power ? `${listing.din_power} ch` : null,
+  ].filter((value): value is string => Boolean(value))
+
+  const closers = [
+    'Visible et essayable sur rendez-vous à Montluçon.',
+    'Essai sur rendez-vous à l’agence, 56 rue Eugène Sue à Montluçon.',
+    'Disponible immédiatement, paiement sécurisé, visite sur rendez-vous.',
+    'Elle ne restera pas longtemps à ce prix : essai sur rendez-vous à Montluçon.',
+  ]
+  const ctas = [
+    `📞 ${SITE.phoneDisplay} · Toutes les photos et le détail : ${url}`,
+    `Infos, photos et prise de rendez-vous : ${url} · ${SITE.phoneDisplay}`,
+    `Fiche complète : ${url}\n📞 ${SITE.phoneDisplay}`,
+  ]
+
+  const parts = [pick(rand, openers), pick(rand, priceLines)]
+  if (facts.length) parts.push(facts.join(' · ') + '.')
+  parts.push(pick(rand, closers))
+  parts.push(pick(rand, ctas))
+  return parts.join('\n\n')
+}
+
 /** Cinq photos réparties dans la série : la couverture puis des vues espacées (extérieur, intérieur…). */
 export function pickPhotos(photos: string[], count = SOCIAL_PHOTO_COUNT): string[] {
   if (photos.length <= count) return photos
@@ -154,23 +216,76 @@ export const seedFor = (listing: Pick<Listing, 'source_ref'>, salt = 0): number 
 
 // --- Propositions ------------------------------------------------------------------
 
-/** Crée une proposition « à valider » pour chaque annonce (ignore celles qui en ont déjà une). */
+/** Crée une proposition « nouveauté » à valider pour chaque annonce (ignore celles qui en ont déjà une). */
 export async function proposeSocialPosts(listings: Listing[]): Promise<number> {
-  const rows = listings
-    .filter((listing) => listing.photos.length > 0 && listing.price)
+  const eligible = listings.filter((listing) => listing.photos.length > 0 && listing.price)
+  if (!eligible.length) return 0
+  const admin = createAdminSupabase()
+  const { data: existing } = await admin
+    .from('social_posts')
+    .select('listing_id')
+    .eq('kind', 'nouveaute')
+    .in(
+      'listing_id',
+      eligible.map((listing) => listing.id),
+    )
+  const taken = new Set((existing ?? []).map((row) => row.listing_id as string))
+  const rows = eligible
+    .filter((listing) => !taken.has(listing.id))
     .map((listing) => ({
       listing_id: listing.id,
+      kind: 'nouveaute',
       status: 'a_valider',
       text: buildSocialText(listing, seedFor(listing)),
       proposed_text: buildSocialText(listing, seedFor(listing)),
       text_source: 'modele',
       photos: pickPhotos(listing.photos),
       seed: seedFor(listing),
+      new_price: listing.price,
     }))
   if (!rows.length) return 0
-  const { data, error } = await createAdminSupabase().from('social_posts').upsert(rows, { onConflict: 'listing_id', ignoreDuplicates: true }).select('id')
+  const { data, error } = await admin.from('social_posts').insert(rows).select('id')
   if (error) throw new Error(`Propositions de publication : ${error.message}`)
   return data?.length ?? 0
+}
+
+/**
+ * Proposition « baisse de prix » pour une annonce. S'il en existe déjà une en
+ * attente, elle est mise à jour avec les nouveaux prix (deux baisses
+ * rapprochées ne font qu'une publication). Renvoie l'identifiant.
+ */
+export async function proposePriceDropPost(listing: Listing, previousPrice: number, salt = 0): Promise<string | null> {
+  if (!listing.photos.length || !listing.price || previousPrice <= listing.price) return null
+  const admin = createAdminSupabase()
+  const seed = seedFor(listing, 500 + salt)
+  const text = buildSocialText(listing, seed, 'baisse_prix', previousPrice)
+  const { data: pending } = await admin
+    .from('social_posts')
+    .select('id, previous_price')
+    .eq('listing_id', listing.id)
+    .eq('kind', 'baisse_prix')
+    .eq('status', 'a_valider')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (pending) {
+    // On garde le prix le plus ancien comme référence : c'est la vraie baisse.
+    const reference = Math.max(previousPrice, (pending.previous_price as number | null) ?? 0)
+    const refreshed = buildSocialText(listing, seed, 'baisse_prix', reference)
+    const { error } = await admin
+      .from('social_posts')
+      .update({ text: refreshed, proposed_text: refreshed, text_source: 'modele', text_edited_at: null, agent_note: null, seed, previous_price: reference, new_price: listing.price, photos: pickPhotos(listing.photos) })
+      .eq('id', pending.id as string)
+    if (error) throw new Error(`Proposition de baisse de prix : ${error.message}`)
+    return pending.id as string
+  }
+  const { data, error } = await admin
+    .from('social_posts')
+    .insert({ listing_id: listing.id, kind: 'baisse_prix', status: 'a_valider', text, proposed_text: text, text_source: 'modele', photos: pickPhotos(listing.photos), seed, previous_price: previousPrice, new_price: listing.price })
+    .select('id')
+    .single()
+  if (error) throw new Error(`Proposition de baisse de prix : ${error.message}`)
+  return data.id as string
 }
 
 /** Ce que l'administrateur a corrigé (proposition → version publiée) et ses derniers textes publiés : la matière dont l'agent local s'inspire. */

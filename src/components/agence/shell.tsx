@@ -43,6 +43,15 @@ const NAV: NavItem[] = [
     ),
   },
   {
+    page: 'vehicules',
+    label: 'Véhicules',
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <path d="M3 12l1.5-4.5A2 2 0 016.4 6h7.2a2 2 0 011.9 1.5L17 12v4H3v-4zM3 12h14M6 16v1.5M14 16v1.5" /><circle cx="6.5" cy="13.5" r="0.6" fill="currentColor" /><circle cx="13.5" cy="13.5" r="0.6" fill="currentColor" />
+      </svg>
+    ),
+  },
+  {
     page: 'objectifs',
     label: 'Objectifs',
     icon: (

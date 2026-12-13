@@ -4,7 +4,7 @@ import { agencyUserName } from '@/lib/agency'
 import { getAgencySession } from '@/lib/agency-auth'
 import type { Listing } from '@/lib/listings'
 import { metaAdsConfigured } from '@/lib/meta-ads'
-import { type SocialChannel, type SocialPost, type SocialPostWithListing, buildSocialText, pickPhotos, publishSocialPost, seedFor } from '@/lib/social'
+import { type SocialChannel, type SocialPost, type SocialPostWithListing, buildSocialText, pickPhotos, proposePriceDropPost, publishSocialPost, seedFor } from '@/lib/social'
 import { createAdminSupabase } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -15,8 +15,9 @@ export const maxDuration = 60
  * File de validation des publications Facebook / Instagram (toute l'équipe de l'agence).
  *
  *   GET  ?count=1                 → { pending }
- *   GET                           → { posts, candidates, configured }
- *   POST { action: 'proposer', listingId }
+ *   GET                           → { posts, candidates, vehicles, configured }
+ *   POST { action: 'proposer', listingId }            nouveauté
+ *   POST { action: 'baisse_prix', listingId, previousPrice }
  *   POST { action: 'texte', id }                      autre variante de texte
  *   POST { action: 'enregistrer', id, text, photos, channels }
  *   POST { action: 'ignorer', id }
@@ -48,11 +49,14 @@ export async function GET(request: NextRequest) {
     admin.from('listings').select('id, title, slug, price, photos, first_seen_at').eq('status', 'active').order('first_seen_at', { ascending: false }),
   ])
   if (error) return fail(error.message, 500)
-  const taken = new Set((posts ?? []).map((post) => post.listing_id as string))
+  const taken = new Set((posts ?? []).filter((post) => post.kind === 'nouveaute').map((post) => post.listing_id as string))
   const candidates = (listings ?? [])
     .filter((listing) => !taken.has(listing.id as string) && (listing.photos as string[]).length > 0)
     .map((listing) => ({ id: listing.id, title: listing.title, slug: listing.slug, price: listing.price, first_seen_at: listing.first_seen_at }))
-  return NextResponse.json({ posts: posts ?? [], candidates, configured: metaAdsConfigured })
+  const vehicles = (listings ?? [])
+    .filter((listing) => (listing.photos as string[]).length > 0)
+    .map((listing) => ({ id: listing.id, title: listing.title, slug: listing.slug, price: listing.price, first_seen_at: listing.first_seen_at }))
+  return NextResponse.json({ posts: posts ?? [], candidates, vehicles, configured: metaAdsConfigured })
 }
 
 const channelSchema = z.enum(['facebook', 'instagram'])
@@ -63,6 +67,7 @@ const draftSchema = z.object({
 })
 const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('proposer'), listingId: z.string().uuid() }),
+  z.object({ action: z.literal('baisse_prix'), listingId: z.string().uuid(), previousPrice: z.number().int().positive().max(1_000_000) }),
   z.object({ action: z.literal('texte'), id: z.string().uuid() }),
   z.object({ action: z.literal('enregistrer'), id: z.string().uuid() }).merge(draftSchema),
   z.object({ action: z.literal('ignorer'), id: z.string().uuid() }),
@@ -85,10 +90,28 @@ export async function POST(request: NextRequest) {
     const typed = listing as Listing
     const seed = seedFor(typed, Date.now() % 1000)
     const text = buildSocialText(typed, seed)
-    const row = { listing_id: typed.id, status: 'a_valider', text, proposed_text: text, text_source: 'modele', text_edited_at: null, agent_note: null, photos: pickPhotos(typed.photos), seed, error: null, decided_at: null, decided_by: null }
-    const { data, error } = await admin.from('social_posts').upsert(row, { onConflict: 'listing_id' }).select('id').single()
+    const row = { listing_id: typed.id, kind: 'nouveaute', status: 'a_valider', text, proposed_text: text, text_source: 'modele', text_edited_at: null, agent_note: null, photos: pickPhotos(typed.photos), seed, error: null, decided_at: null, decided_by: null, new_price: typed.price }
+    const { data: existing } = await admin.from('social_posts').select('id').eq('listing_id', typed.id).eq('kind', 'nouveaute').maybeSingle()
+    const { data, error } = existing
+      ? await admin.from('social_posts').update(row).eq('id', existing.id as string).select('id').single()
+      : await admin.from('social_posts').insert(row).select('id').single()
     if (error) return fail(error.message, 500)
     return NextResponse.json({ post: await loadPost(data.id as string) })
+  }
+
+  if (body.action === 'baisse_prix') {
+    const { data: listing } = await admin.from('listings').select('*').eq('id', body.listingId).maybeSingle()
+    if (!listing) return fail('Annonce introuvable.', 404)
+    const typed = listing as Listing
+    if (!typed.price) return fail('Cette annonce n’a pas de prix.')
+    if (body.previousPrice <= typed.price) return fail('L’ancien prix doit être supérieur au prix actuel.')
+    try {
+      const id = await proposePriceDropPost(typed, body.previousPrice, Date.now() % 1000)
+      if (!id) return fail('Publication impossible pour cette annonce (photos manquantes).')
+      return NextResponse.json({ post: await loadPost(id) })
+    } catch (cause) {
+      return fail(cause instanceof Error ? cause.message : 'Proposition impossible.', 500)
+    }
   }
 
   const post = await loadPost(body.id)
@@ -97,7 +120,7 @@ export async function POST(request: NextRequest) {
   if (body.action === 'texte') {
     const seed = seedFor(post.listing as unknown as Listing, (post.seed % 1000) + 1 + Math.floor(Math.random() * 50))
     const { data: listing } = await admin.from('listings').select('*').eq('id', post.listing_id).single()
-    const text = buildSocialText(listing as Listing, seed)
+    const text = buildSocialText(listing as Listing, seed, post.kind, post.previous_price)
     const { error } = await admin.from('social_posts').update({ text, seed, proposed_text: text, text_source: 'modele', text_edited_at: null }).eq('id', post.id)
     if (error) return fail(error.message, 500)
     return NextResponse.json({ post: { ...post, text, seed, proposed_text: text, text_source: 'modele' as const, text_edited_at: null } })

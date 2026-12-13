@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatDay } from '@/lib/agency'
 import { formatPrice } from '@/lib/listings'
-import { SOCIAL_CHANNELS, SOCIAL_PHOTO_COUNT, type SocialChannel, type SocialPostWithListing } from '@/lib/social'
+import { SOCIAL_CHANNELS, SOCIAL_KIND_LABELS, SOCIAL_PHOTO_COUNT, type SocialChannel, type SocialPostWithListing } from '@/lib/social'
 import { ErrorBanner, cardCls, fieldCls, ghostBtn, primaryBtn, tdCls, thCls } from './ui'
 
 type Candidate = { id: string; title: string; slug: string; price: number | null; first_seen_at: string }
-type Payload = { posts: SocialPostWithListing[]; candidates: Candidate[]; configured: boolean }
+type Payload = { posts: SocialPostWithListing[]; candidates: Candidate[]; vehicles: Candidate[]; configured: boolean }
 
 const ANNONCES = 'https://annonces.transakautomontlucon.com'
 
@@ -27,6 +27,8 @@ export function PublicationsView() {
   const [data, setData] = useState<Payload | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [candidate, setCandidate] = useState('')
+  const [dropListing, setDropListing] = useState('')
+  const [dropPrevious, setDropPrevious] = useState('')
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -47,7 +49,7 @@ export function PublicationsView() {
       return {
         ...current,
         posts: exists ? current.posts.map((item) => (item.id === next.id ? next : item)) : [next, ...current.posts],
-        candidates: current.candidates.filter((item) => item.id !== next.listing_id),
+        candidates: next.kind === 'nouveaute' ? current.candidates.filter((item) => item.id !== next.listing_id) : current.candidates,
       }
     })
 
@@ -58,6 +60,22 @@ export function PublicationsView() {
     try {
       replace(await post({ action: 'proposer', listingId: candidate }))
       setCandidate('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Proposition impossible.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function proposeDrop() {
+    const previousPrice = Number(dropPrevious.replace(/\D/g, ''))
+    if (!dropListing || !previousPrice) return
+    setBusy(true)
+    setError(null)
+    try {
+      replace(await post({ action: 'baisse_prix', listingId: dropListing, previousPrice }))
+      setDropListing('')
+      setDropPrevious('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Proposition impossible.')
     } finally {
@@ -105,6 +123,39 @@ export function PublicationsView() {
           </form>
         )}
       </header>
+
+      {data && (
+        <form
+          className={`${cardCls} flex flex-wrap items-end gap-2 py-3`}
+          onSubmit={(event) => {
+            event.preventDefault()
+            void proposeDrop()
+          }}
+        >
+          <div className="mr-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Baisse de prix</p>
+            <p className="text-[11px] text-muted">Détectée automatiquement à la synchronisation ; ou préparez-la ici en indiquant l&apos;ancien prix.</p>
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">Voiture</span>
+            <select value={dropListing} onChange={(event) => setDropListing(event.target.value)} className={`${fieldCls} min-w-[16rem]`}>
+              <option value="">Choisir…</option>
+              {data.vehicles.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title.slice(0, 60)} · {formatPrice(item.price)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">Ancien prix (€)</span>
+            <input inputMode="numeric" value={dropPrevious} onChange={(event) => setDropPrevious(event.target.value)} className={`${fieldCls} w-32`} placeholder="ex. 14 990" />
+          </label>
+          <button type="submit" disabled={!dropListing || !dropPrevious || busy} className={ghostBtn}>
+            Préparer
+          </button>
+        </form>
+      )}
 
       <ErrorBanner message={error} onClose={() => setError(null)} />
 
@@ -154,6 +205,7 @@ export function PublicationsView() {
                           <a href={`${ANNONCES}/${item.listing.slug}`} target="_blank" rel="noreferrer" className="hover:underline">
                             {item.listing.title.slice(0, 70)}
                           </a>
+                          {item.kind === 'baisse_prix' && <span className="ml-2 rounded-full bg-paper px-2 py-0.5 text-[11px] text-graphite">Baisse de prix</span>}
                         </td>
                         <td className={tdCls}>
                           {item.status === 'publie' ? (
@@ -247,6 +299,7 @@ function PostEditor({
         <div>
           <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
             {initial.status === 'erreur' ? 'Échec de publication' : 'Proposition'} · {formatDay(initial.created_at)}
+            <span className={`ml-2 rounded-full px-2 py-0.5 ${initial.kind === 'baisse_prix' ? 'bg-accent text-white' : 'bg-paper text-graphite'}`}>{SOCIAL_KIND_LABELS[initial.kind]}</span>
             {listing.status !== 'active' && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-red-700">Annonce retirée</span>}
           </p>
           <h3 className="mt-1 text-base font-semibold">
@@ -254,7 +307,15 @@ function PostEditor({
               {listing.title}
             </a>
           </h3>
-          <p className="text-sm text-graphite">{formatPrice(listing.price)}</p>
+          <p className="text-sm text-graphite">
+            {initial.kind === 'baisse_prix' && initial.previous_price ? (
+              <>
+                <s className="text-muted">{formatPrice(initial.previous_price)}</s> → <strong>{formatPrice(initial.new_price ?? listing.price)}</strong>
+              </>
+            ) : (
+              formatPrice(listing.price)
+            )}
+          </p>
         </div>
         <button type="button" onClick={() => setPreview((value) => !value)} className={`${ghostBtn} text-xs`}>
           {preview ? 'Masquer l’aperçu' : 'Aperçu du post'}

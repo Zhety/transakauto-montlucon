@@ -74,7 +74,7 @@ const VIN = /\b[A-HJ-NPR-Z0-9]{17}\b/g
 const PLATE = /\b[A-Z]{2}[\s-]?\d{3}[\s-]?[A-Z]{2}\b/g
 
 /** Noms à masquer en plus : ceux du titulaire de la carte grise et du commercial ne doivent pas apparaître. */
-function privateNames(dossier: VehicleDossier): RegExp[] {
+function privateNames(dossier: Pick<VehicleDossier, 'registration'>): RegExp[] {
   const holder = Object.entries(dossier.registration).find(([key]) => /titulaire/i.test(key))?.[1] ?? ''
   return holder
     .split(/[\s,/]+/)
@@ -96,9 +96,9 @@ function scrub(text: string, names: RegExp[]): string {
 }
 
 /** L'historique tel que l'agent l'a rédigé, nettoyé de toute coordonnée et borné pour tenir sur une page. */
-export function sanitizeHistory(history: HistoryOutput | null | undefined, dossier: VehicleDossier): HistoryOutput | null {
+export function sanitizeHistory(history: HistoryOutput | null | undefined, dossier?: Pick<VehicleDossier, 'registration'> | null): HistoryOutput | null {
   if (!history) return null
-  const names = privateNames(dossier)
+  const names = dossier ? privateNames(dossier) : []
   const clean = (value: string | null | undefined) => (value ? scrub(value, names) : '')
 
   const inspection = history.inspection

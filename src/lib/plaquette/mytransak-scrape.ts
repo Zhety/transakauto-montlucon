@@ -142,6 +142,13 @@ function parseEquipment(html: string): Pick<VehicleDossier, 'savedOptions' | 'se
   return { savedOptions, serie, options }
 }
 
+/** Rubrique ou nom de fichier → type de pièce. */
+export function classifyDocument(text: string): MandateDocument['kind'] {
+  if (/contr[oô]le|technique|proc[eè]s[\s-]*verbal|\bPV\b|\bCT\b/i.test(text)) return 'controle_technique'
+  if (/entretien|frais|facture|r[ée]vision|vidange|carnet|garage|r[ée]paration/i.test(text)) return 'entretien'
+  return 'autre'
+}
+
 /**
  * « Documents déposés » de l'onglet Documents : une rubrique par type de pièce
  * (contrôle technique, entretiens / frais récents…), chaque fichier avec son
@@ -155,17 +162,16 @@ function parseDocuments(html: string): MandateDocument[] {
     const label = clean(section.find('.doc-row-title .fw-bold').first().text())
     const uploadUrl = section.find('[data-xhr*="/vehicledocuments/upload/"]').first().attr('data-xhr') ?? ''
     const key = `${uploadUrl.split('/').pop() ?? ''} ${label}`
-    const kind: MandateDocument['kind'] = /contr[oô]le|technique/i.test(key)
-      ? 'controle_technique'
-      : /entretien|frais|facture/i.test(key)
-        ? 'entretien'
-        : 'autre'
+    const sectionKind = classifyDocument(key)
     section.find('a[href^="/download/"]').each((_, anchor) => {
       const href = $(anchor).attr('href')
       if (!href) return
       const row = $(anchor).closest('.py-2')
       const filename = clean(row.find('.fw-semibold').first().text()) || href.split('/').pop()!
       const sent = /Envoy[ée] le (\d{2}\/\d{2}\/\d{4})/.exec(clean(row.text()))
+      // La rubrique décide ; sinon le nom du fichier (les commerciaux déposent
+      // les scans avec « ENTRETIEN » ou « CT » dans le titre).
+      const kind = sectionKind !== 'autre' ? sectionKind : classifyDocument(filename)
       documents.push({
         id: row.find('[data-doc-id]').attr('data-doc-id') ?? href.split('/').pop()!,
         kind,

@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic'
  * le Mac) les réécrit en s'inspirant des corrections passées de
  * l'administrateur, tant que celui-ci n'y a pas touché.
  *
- *   GET  ?action=a_rediger   → { posts: [{ id, text, listing }], corrections, published }
+ *   GET  ?action=a_rediger   → { posts: [{ id, text, kind, previous_price, new_price, listing }], corrections, published }
  *   POST { id, text, expectedText, note? }   remplace le texte si l'administrateur ne l'a pas modifié entre-temps
  */
 const denied = () => NextResponse.json({ ok: false, errors: ['Jeton du service invalide'] }, { status: 401 })
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   const [{ data, error }, examples] = await Promise.all([
     admin
       .from('social_posts')
-      .select(`id, text, text_source, created_at, listing:listings(${LISTING_FIELDS})`)
+      .select(`id, text, text_source, created_at, kind, previous_price, new_price, listing:listings(${LISTING_FIELDS})`)
       .eq('status', 'a_valider')
       .eq('text_source', 'modele')
       .order('created_at', { ascending: true })
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
     styleExamples(),
   ])
   if (error) return failure(error.message)
-  const posts = ((data ?? []) as unknown as (Pick<SocialPost, 'id' | 'text' | 'text_source' | 'created_at'> & { listing: Listing | null })[])
+  const posts = ((data ?? []) as unknown as (Pick<SocialPost, 'id' | 'text' | 'text_source' | 'created_at' | 'kind' | 'previous_price' | 'new_price'> & { listing: Listing | null })[])
     .filter((post) => post.listing)
     .map((post) => ({ ...post, listing: { ...post.listing!, description: cleanDescription(post.listing!.description) || null } }))
   return NextResponse.json({ ok: true, posts, ...examples })

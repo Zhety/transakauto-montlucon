@@ -1,7 +1,7 @@
 import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
 import { type Listing, listingSlug, syncPayloadSchema, type ListingInput } from '@/lib/listings'
-import { proposeSocialPosts } from '@/lib/social'
+import { proposePriceDropPost, proposeSocialPosts } from '@/lib/social'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
 import { workerAuthorized } from '@/lib/worker-auth'
 
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
   // slug stocké reste celui de la première publication (liens stables).
   const refs = rows.map((row) => row.source_ref)
   const { data: existing, error: existingError } = refs.length
-    ? await admin.from('listings').select('source_ref, slug, first_seen_at').in('source_ref', refs)
+    ? await admin.from('listings').select('id, source_ref, slug, first_seen_at, price').in('source_ref', refs)
     : { data: [], error: null }
   if (existingError) return failure(existingError.message)
   const known = new Map((existing ?? []).map((row) => [row.source_ref as string, row]))
@@ -115,12 +115,40 @@ export async function POST(request: Request) {
   }
 
   // Nouvelles annonces : proposition de publication Facebook / Instagram, à
-  // valider dans l'espace agence (jamais envoyée automatiquement).
+  // valider dans l'espace agence (jamais envoyée automatiquement), et lecture
+  // de l'historique d'entretien sur le mandat par le service du Mac.
   const fresh = upserts.filter((row) => !known.has(row.source_ref)).map((row) => row.source_ref)
   let proposed = 0
   if (fresh.length) {
     const { data: created } = await admin.from('listings').select('*').in('source_ref', fresh)
-    proposed = await proposeSocialPosts((created ?? []) as Listing[]).catch(() => 0)
+    const createdListings = (created ?? []) as Listing[]
+    proposed = await proposeSocialPosts(createdListings).catch(() => 0)
+    await admin
+      .from('listing_histories')
+      .upsert(
+        createdListings.map((listing) => ({ listing_id: listing.id, source_ref: listing.source_ref })),
+        { onConflict: 'listing_id', ignoreDuplicates: true },
+      )
+  }
+
+  // Changements de prix : journal complet, badge « baisse » sur l'annonce et
+  // proposition de publication « baisse de prix » (à valider elle aussi).
+  const changes = upserts
+    .map((row) => ({ row, prior: known.get(row.source_ref) }))
+    .filter(({ row, prior }) => prior && prior.price != null && row.price != null && row.price !== prior.price)
+  let priceDrops = 0
+  if (changes.length) {
+    await admin.from('listing_price_changes').insert(changes.map(({ row, prior }) => ({ listing_id: prior!.id as string, old_price: prior!.price as number, new_price: row.price, changed_at: now })))
+    const drops = changes.filter(({ row, prior }) => (row.price as number) < (prior!.price as number))
+    if (drops.length) {
+      const { data: dropped } = await admin.from('listings').select('*').in('source_ref', drops.map(({ row }) => row.source_ref))
+      for (const listing of (dropped ?? []) as Listing[]) {
+        const prior = known.get(listing.source_ref)!
+        await admin.from('listings').update({ price_previous: prior.price as number, price_changed_at: now }).eq('id', listing.id)
+        const postId = await proposePriceDropPost(listing, prior.price as number).catch(() => null)
+        if (postId) priceDrops++
+      }
+    }
   }
   // Annonce retirée avant validation : la proposition n'a plus lieu d'être.
   if (removed) {
@@ -131,5 +159,5 @@ export async function POST(request: Request) {
 
   revalidatePath('/annonces', 'layout')
 
-  return NextResponse.json({ ok: true, upserted, created: upserts.length - known.size, removed, proposed })
+  return NextResponse.json({ ok: true, upserted, created: upserts.length - known.size, removed, proposed, priceDrops })
 }
