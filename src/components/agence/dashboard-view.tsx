@@ -16,9 +16,11 @@ import {
   computeSale,
   dossierValidated,
   formatEuros,
+  formatRate,
   monthCosts,
   monthKey,
   monthLabel,
+  reviewStat,
   royaltyHt,
   sumSales,
 } from '@/lib/agency'
@@ -55,8 +57,21 @@ function stats(list: AgencySale[]) {
     warrantyRatio: sums.count ? withWarranty.length / sums.count : 0,
     warrantyAvg: avg(warrantyTotal, withWarranty.length),
     warrantyTotal,
+    /** Avis Google obtenus (deux possibles par vente) et note moyenne. */
+    reviews: reviewStat(list),
   }
 }
+
+const stars = (value: number | null) => (value === null ? '—' : `★ ${value.toFixed(1).replace('.', ',')}`)
+
+type RankKey = 'count' | 'revenueHt' | 'agencyNet' | 'interHtAvg' | 'reviews'
+const RANK_KEYS: { key: RankKey; label: string }[] = [
+  { key: 'count', label: 'Ventes' },
+  { key: 'revenueHt', label: 'CA HT' },
+  { key: 'agencyNet', label: 'Net agence' },
+  { key: 'interHtAvg', label: 'Inter. HT moy.' },
+  { key: 'reviews', label: 'Avis Google' },
+]
 
 const sumCosts = (costs: AgencyCost[], months: string[]) => months.reduce((sum, key) => sum + monthCosts(costs, key).reduce((inner, cost) => inner + Number(cost.amount_ht), 0), 0)
 
@@ -93,6 +108,7 @@ export function DashboardView({
   const [rdvs, setRdvs] = useState(appointments)
   const [modal, setModal] = useState<'closed' | 'new' | AgencySale>('closed')
   const [reviewing, setReviewing] = useState<AgencySale | null>(null)
+  const [rankBy, setRankBy] = useState<RankKey>('revenueHt')
   // Les brouillons ne comptent dans aucun chiffre.
   const sales = useMemo(() => allSales.filter((sale) => !sale.draft), [allSales])
   const drafts = allSales.length - sales.length
@@ -159,10 +175,23 @@ export function DashboardView({
         if (!own.has(sale.split_with)) own.set(sale.split_with, [])
       }
     }
+    // Les commerciaux actifs sans vente sur la période figurent aussi, à zéro : le classement est complet.
+    for (const member of users) if (member.active && member.role === 'commercial' && !own.has(member.id)) own.set(member.id, [])
     return [...own.entries()]
       .map(([id, list]) => ({ id, name: byId.get(id) ? agencyUserName(byId.get(id)!) : 'Compte retiré', ...stats(list), commission: shares.get(id) ?? 0 }))
       .sort((a, b) => b.revenueHt - a.revenueHt)
-  }, [periodSales, byId])
+  }, [periodSales, byId, users])
+
+  /** Classement selon le critère choisi ; les ex æquo partagent le rang. */
+  const ranking = useMemo(() => {
+    const value = (row: (typeof perSeller)[number]) => (rankBy === 'reviews' ? (row.reviews.rate ?? -1) : row[rankBy])
+    const sorted = [...perSeller].sort((a, b) => value(b) - value(a) || b.count - a.count || a.name.localeCompare(b.name))
+    let rank = 0
+    return sorted.map((row, index) => {
+      if (index === 0 || value(row) !== value(sorted[index - 1])) rank = index + 1
+      return { ...row, rank, metric: value(row) }
+    })
+  }, [perSeller, rankBy])
 
   const euros = (value: number) => formatEuros(value)
   const chartHint = covered.length >= 12 ? 'mois de la période' : `12 derniers mois · ${covered.length > 1 ? 'période' : 'mois'} en couleur`
@@ -214,6 +243,7 @@ export function DashboardView({
         <Kpi label="Ratio garantie" value={pct(s.warrantyRatio)} tone={s.warrantyRatio >= 0.5 ? 'good' : 'default'} hint="ventes avec garantie" />
         <Kpi label="Garantie moyenne" value={euros(s.warrantyAvg)} hint="prix de vente TTC" />
         <Kpi label="Marge garantie" value={euros(s.warrantyMargin)} hint={s.tca > 0 ? `TCA ${euros(s.tca)}` : 'vente − achat'} />
+        <Kpi label="Avis Google" value={`${s.reviews.count} / ${s.reviews.total}`} tone={s.reviews.rate !== null && s.reviews.rate >= 0.5 ? 'good' : 'default'} hint={`${formatRate(s.reviews.rate)} des avis possibles · note ${stars(s.reviews.averageStars)}`} />
       </div>
 
       {/* Évolution mois par mois : trait = moyenne des mois avec activité */}
@@ -275,12 +305,61 @@ export function DashboardView({
 
       {admin && (
         <section className={cardCls}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight">Classement des commerciaux</h2>
+              <p className="text-xs text-muted">{label} · brouillons exclus · une vente scindée compte pour celui qui l&apos;a saisie, la commission est partagée.</p>
+            </div>
+            <div className="inline-flex overflow-hidden rounded-full border border-line bg-white text-xs">
+              {RANK_KEYS.map((item) => (
+                <button key={item.key} type="button" onClick={() => setRankBy(item.key)} className={`px-3 py-1.5 transition-colors ${rankBy === item.key ? 'bg-ink text-white' : 'text-graphite hover:bg-paper'}`}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {ranking.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">Aucun commercial actif.</p>
+          ) : (
+            <ol className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {ranking.map((row) => {
+                const podium = row.rank <= 3 && row.count > 0
+                const medal = row.rank === 1 ? 'bg-amber-400 text-ink' : row.rank === 2 ? 'bg-slate-300 text-ink' : row.rank === 3 ? 'bg-orange-300 text-ink' : 'bg-paper text-graphite'
+                const headline =
+                  rankBy === 'count' ? plural(row.count, 'vente') : rankBy === 'reviews' ? `${row.reviews.count} / ${row.reviews.total} avis` : rankBy === 'interHtAvg' ? `${euros(row.interHtAvg)} / vente` : euros(row.metric)
+                return (
+                  <li key={row.id} className={`flex gap-4 rounded-2xl border p-4 ${podium ? 'border-ink/20 bg-white' : 'border-line bg-paper/60'}`}>
+                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${medal}`}>{row.rank}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className="truncate font-semibold">{row.name}</p>
+                        <p className="shrink-0 text-sm font-semibold text-accent-ink">{headline}</p>
+                      </div>
+                      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-graphite sm:grid-cols-3">
+                        <div><dt className="text-muted">Ventes</dt><dd className="font-medium text-ink">{row.count}</dd></div>
+                        <div><dt className="text-muted">CA HT</dt><dd className="font-medium text-ink">{euros(row.revenueHt)}</dd></div>
+                        <div><dt className="text-muted">Net agence</dt><dd className="font-medium text-ink">{euros(row.agencyNet)}</dd></div>
+                        <div><dt className="text-muted">Inter. HT moy.</dt><dd className="font-medium text-ink">{row.count ? euros(row.interHtAvg) : '—'}</dd></div>
+                        <div><dt className="text-muted">Garanties</dt><dd className="font-medium text-ink">{row.count ? `${row.warranties} · ${pct(row.warrantyRatio)}` : '—'}</dd></div>
+                        <div><dt className="text-muted">Avis Google</dt><dd className="font-medium text-ink">{row.reviews.total ? `${row.reviews.count} / ${row.reviews.total} · ${formatRate(row.reviews.rate)} · ${stars(row.reviews.averageStars)}` : '—'}</dd></div>
+                      </dl>
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+        </section>
+      )}
+
+      {admin && (
+        <section className={cardCls}>
           <h2 className="text-lg font-semibold tracking-tight">Par commercial</h2>
           {perSeller.length === 0 ? (
             <p className="mt-3 text-sm text-muted">Aucune vente sur la période.</p>
           ) : (
             <div className="-mx-5 mt-2 overflow-x-auto px-5">
-              <table className="w-full min-w-[980px] text-[13px]">
+              <table className="w-full min-w-[1120px] text-[13px]">
                 <thead>
                   <tr className="border-b border-line">
                     <th className={thCls}>Commercial</th>
@@ -289,9 +368,11 @@ export function DashboardView({
                     <th className={thRight}>CA HT</th>
                     <th className={thRight}>Inter. + MAR HT</th>
                     <th className={thRight}>Moy. / vente</th>
+                    <th className={thRight}>Inter. HT moy.</th>
                     <th className={thRight}>Garanties</th>
                     <th className={thRight}>Ratio</th>
                     <th className={thRight}>Garantie moy.</th>
+                    <th className={thRight} title="Avis Google obtenus sur deux possibles par vente, note moyenne">Avis</th>
                     <th className={thRight}>Commission</th>
                     <th className={thRight}>Net agence</th>
                   </tr>
@@ -305,9 +386,11 @@ export function DashboardView({
                       <td className={tdRight}><Money value={row.revenueHt} /></td>
                       <td className={tdRight}><Money value={row.interRoadHt} /></td>
                       <td className={tdRight}><Money value={row.interRoadAvg} /></td>
+                      <td className={tdRight}><Money value={row.interHtAvg} /></td>
                       <td className={tdRight}>{row.warranties}</td>
                       <td className={tdRight}>{pct(row.warrantyRatio)}</td>
                       <td className={tdRight}><Money value={row.warrantyAvg} /></td>
+                      <td className={`${tdRight} whitespace-nowrap`}>{row.reviews.total ? `${row.reviews.count}/${row.reviews.total} · ${stars(row.reviews.averageStars)}` : '—'}</td>
                       <td className={tdRight}><Money value={row.commission} /></td>
                       <td className={`${tdRight} text-accent-ink`}><Money value={row.agencyNet} strong /></td>
                     </tr>
@@ -321,9 +404,11 @@ export function DashboardView({
                     <td className={tdRight}><Money value={s.revenueHt} /></td>
                     <td className={tdRight}><Money value={s.interRoadHt} /></td>
                     <td className={tdRight}><Money value={s.interRoadAvg} /></td>
+                    <td className={tdRight}><Money value={s.interHtAvg} /></td>
                     <td className={tdRight}>{s.warranties}</td>
                     <td className={tdRight}>{pct(s.warrantyRatio)}</td>
                     <td className={tdRight}><Money value={s.warrantyAvg} /></td>
+                    <td className={`${tdRight} whitespace-nowrap`}>{s.reviews.total ? `${s.reviews.count}/${s.reviews.total} · ${stars(s.reviews.averageStars)}` : '—'}</td>
                     <td className={tdRight}><Money value={s.agentCommission} /></td>
                     <td className={`${tdRight} text-accent-ink`}><Money value={s.agencyNet} /></td>
                   </tr>
