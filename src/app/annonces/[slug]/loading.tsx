@@ -2,7 +2,7 @@
 export default function ListingLoading() {
   return (
     <section className="bg-ink text-white" aria-busy>
-      <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 lg:grid-cols-2 lg:items-center lg:py-14">
+      <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 lg:grid-cols-2 lg:items-start lg:py-14">
         <div className="animate-pulse">
           <div className="h-3 w-24 rounded bg-white/20" />
           <div className="mt-4 h-8 w-3/4 rounded bg-white/25" />

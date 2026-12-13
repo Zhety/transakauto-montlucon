@@ -42,7 +42,7 @@ export default async function ListingPage({ params }: { params: Params }) {
   return (
     <>
       <section className="bg-ink text-white">
-        <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 lg:grid-cols-2 lg:items-center lg:py-14">
+        <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 lg:grid-cols-2 lg:items-start lg:py-14">
           <div>
             <nav aria-label="Fil d'Ariane" className="text-[11px] uppercase tracking-[0.28em] text-accent">
               <Link href="/" className="hover:text-white">
