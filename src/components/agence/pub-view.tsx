@@ -212,7 +212,7 @@ export function PubView({ configured, tokenExpires }: { configured: boolean; tok
                 <tbody>
                   {data.campaigns.map((campaign) => {
                     const running = campaign.status === 'ACTIVE' && !campaign.note
-                    const results = campaign.objective === 'OUTCOME_LEADS' ? `${n(campaign.metrics.leads)} formulaire${campaign.metrics.leads > 1 ? 's' : ''}` : `${n(campaign.metrics.landingPageViews)} page${campaign.metrics.landingPageViews > 1 ? 's' : ''} chargée${campaign.metrics.landingPageViews > 1 ? 's' : ''} · ${n(campaign.metrics.contentViews)} fiche${campaign.metrics.contentViews > 1 ? 's' : ''} vue${campaign.metrics.contentViews > 1 ? 's' : ''}`
+                    const results = campaign.objective === 'OUTCOME_LEADS' ? `${n(campaign.metrics.leads)} formulaire${campaign.metrics.leads > 1 ? 's' : ''}${campaign.metrics.leads > 0 ? ` · ${euros(campaign.metrics.spend / campaign.metrics.leads)} l'un` : ''}` : `${n(campaign.metrics.landingPageViews)} page${campaign.metrics.landingPageViews > 1 ? 's' : ''} chargée${campaign.metrics.landingPageViews > 1 ? 's' : ''} · ${n(campaign.metrics.contentViews)} fiche${campaign.metrics.contentViews > 1 ? 's' : ''} vue${campaign.metrics.contentViews > 1 ? 's' : ''}`
                     return (
                       <tr key={campaign.id} className="border-b border-line/70 last:border-0">
                         <td className={tdCls}>
