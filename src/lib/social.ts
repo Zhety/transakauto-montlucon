@@ -62,23 +62,11 @@ function random(seed: number) {
 
 const pick = <T>(rand: () => number, items: readonly T[]): T => items[Math.floor(rand() * items.length)]
 
-function hashtag(value: string | null | undefined): string | null {
-  if (!value) return null
-  const clean = value
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^A-Za-z0-9 ]/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join('')
-  return clean.length > 1 ? `#${clean}` : null
-}
-
 /**
- * Texte de la publication : six façons d'ouvrir, trois façons de donner le prix,
- * trois chutes, quelques équipements tirés au sort, hashtags mélangés. Sans
- * jamais préciser l'origine du véhicule : on vend une occasion vérifiée par l'agence.
+ * Texte de la publication : sept façons d'ouvrir, trois façons de donner le prix,
+ * quatre chutes, quelques équipements tirés au sort. Ni frais d'intermédiation
+ * ni mots-dièse (demande de Théo), et jamais l'origine du véhicule : on vend une
+ * occasion vérifiée par l'agence.
  */
 export function buildSocialText(listing: Listing, seed: number): string {
   const rand = random(seed)
@@ -105,14 +93,7 @@ export function buildSocialText(listing: Listing, seed: number): string {
   ].filter((value): value is string => Boolean(value))
 
   const price = formatPrice(listing.price)
-  const fees = listing.fees != null ? formatPrice(listing.fees) : null
-  const priceLines = fees
-    ? [
-        `Prix : ${price}, + ${fees} de frais d'intermédiation avec garantie 3 mois incluse.`,
-        `${price}. Les frais d'intermédiation (${fees}) comprennent la garantie 3 mois.`,
-        `Affichée à ${price} (frais d'intermédiation ${fees}, garantie 3 mois comprise).`,
-      ]
-    : [`Prix : ${price}, garantie 3 mois incluse.`, `${price}, avec la garantie 3 mois de l'agence.`, `Affichée à ${price}, garantie 3 mois comprise.`]
+  const priceLines = [`Prix : ${price}, garantie 3 mois incluse.`, `${price}, avec la garantie 3 mois de l'agence.`, `Affichée à ${price}, garantie 3 mois comprise.`]
 
   const equipment = [...listing.equipment]
   const picked: string[] = []
@@ -123,11 +104,12 @@ export function buildSocialText(listing: Listing, seed: number): string {
   }
   const highlightsLead = pick(rand, ['Au programme :', 'À bord :', 'Entre autres :', 'Côté équipements :'])
 
+  // La garantie est déjà dans la ligne de prix : les chutes ne la répètent pas.
   const closers = [
     'Dossier vérifié par l’agence, paiement sécurisé, visible sur rendez-vous à Montluçon.',
     'Véhicule contrôlé par l’agence, essai sur rendez-vous à Montluçon.',
-    'Occasion vérifiée, garantie 3 mois incluse. Visible sur rendez-vous à l’agence.',
-    'Historique contrôlé, garantie 3 mois comprise, essai possible sur rendez-vous.',
+    'Occasion vérifiée par l’agence, visible sur rendez-vous à Montluçon.',
+    'Historique contrôlé, essai possible sur rendez-vous à l’agence.',
   ]
 
   const ctas = [
@@ -136,27 +118,12 @@ export function buildSocialText(listing: Listing, seed: number): string {
     `Fiche complète : ${url}\n📞 ${SITE.phoneDisplay}`,
   ]
 
-  const tags = [
-    hashtag(listing.brand),
-    hashtag(listing.model),
-    '#Montluçon',
-    '#VoitureOccasion',
-    '#Allier',
-    '#Transakauto',
-    pick(rand, ['#OccasionVerifiee', '#Auvergne', '#AchatVoiture', '#Garantie3Mois']),
-  ].filter((value): value is string => Boolean(value))
-  for (let i = tags.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1))
-    ;[tags[i], tags[j]] = [tags[j], tags[i]]
-  }
-
   const parts = [pick(rand, openers)]
   if (facts.length) parts.push(facts.join(' · ') + '.')
   parts.push(pick(rand, priceLines))
   if (picked.length) parts.push(`${highlightsLead} ${picked.join(', ')}.`)
   parts.push(pick(rand, closers))
   parts.push(pick(rand, ctas))
-  parts.push(Array.from(new Set(tags)).join(' '))
   return parts.join('\n\n')
 }
 
