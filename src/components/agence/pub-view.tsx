@@ -163,7 +163,7 @@ export function PubView({ configured, tokenExpires }: { configured: boolean; tok
           <Kpi label="Dépense" value={euros(total.spend)} hint={`du ${formatDay(data!.since)} au ${formatDay(data!.until)}`} />
           <Kpi label="Clics vers le site" value={n(total.clicks)} hint={`${cpc(total)} par clic · ${ctr(total)} des affichages`} tone="accent" />
           <Kpi label="Formulaires reçus" value={n(total.leads)} hint={total.leads > 0 ? `${euros(total.spend / total.leads)} par formulaire (toutes campagnes)` : 'campagne formulaires'} />
-          <Kpi label="Fiches véhicules vues" value={n(total.contentViews)} hint={`${n(total.landingPageViews)} pages chargées · ${n(total.impressions)} affichages`} />
+          <Kpi label="Fiches vues (cookies acceptés)" value={n(total.contentViews)} hint={`${n(total.landingPageViews)} pages chargées · ${n(total.impressions)} affichages`} />
         </div>
       )}
 
@@ -191,7 +191,7 @@ export function PubView({ configured, tokenExpires }: { configured: boolean; tok
                 <tbody>
                   {data.campaigns.map((campaign) => {
                     const running = campaign.status === 'ACTIVE' && !campaign.note
-                    const results = campaign.objective === 'OUTCOME_LEADS' ? `${n(campaign.metrics.leads)} formulaire${campaign.metrics.leads > 1 ? 's' : ''}` : `${n(campaign.metrics.contentViews)} fiche${campaign.metrics.contentViews > 1 ? 's' : ''} vue${campaign.metrics.contentViews > 1 ? 's' : ''}`
+                    const results = campaign.objective === 'OUTCOME_LEADS' ? `${n(campaign.metrics.leads)} formulaire${campaign.metrics.leads > 1 ? 's' : ''}` : `${n(campaign.metrics.landingPageViews)} page${campaign.metrics.landingPageViews > 1 ? 's' : ''} chargée${campaign.metrics.landingPageViews > 1 ? 's' : ''} · ${n(campaign.metrics.contentViews)} fiche${campaign.metrics.contentViews > 1 ? 's' : ''} vue${campaign.metrics.contentViews > 1 ? 's' : ''}`
                     return (
                       <tr key={campaign.id} className="border-b border-line/70 last:border-0">
                         <td className={tdCls}>
