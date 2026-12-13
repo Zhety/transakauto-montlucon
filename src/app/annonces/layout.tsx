@@ -19,6 +19,9 @@ export const metadata: Metadata = {
     "Les voitures d'occasion en vente à l'agence Transakauto de Montluçon (Allier) : occasions vérifiées, garantie 3 mois comprise, paiement sécurisé, visibles sur rendez-vous.",
   openGraph: { type: 'website', locale: 'fr_FR', siteName: SITE.name, images: [{ url: `${SITE.url}/opengraph-image`, width: 1200, height: 630 }] },
   twitter: { card: 'summary_large_image' },
+  // Validation de propriété du sous-domaine pour Google Merchant Center / Search Console :
+  // coller le code de la balise HTML fournie par Google dans GOOGLE_SITE_VERIFICATION (Vercel).
+  ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
 }
 
 export default function AnnoncesLayout({ children }: { children: React.ReactNode }) {
