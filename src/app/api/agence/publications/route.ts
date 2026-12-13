@@ -84,7 +84,8 @@ export async function POST(request: NextRequest) {
     if (!listing) return fail('Annonce introuvable.', 404)
     const typed = listing as Listing
     const seed = seedFor(typed, Date.now() % 1000)
-    const row = { listing_id: typed.id, status: 'a_valider', text: buildSocialText(typed, seed), photos: pickPhotos(typed.photos), seed, error: null, decided_at: null, decided_by: null }
+    const text = buildSocialText(typed, seed)
+    const row = { listing_id: typed.id, status: 'a_valider', text, proposed_text: text, text_source: 'modele', text_edited_at: null, agent_note: null, photos: pickPhotos(typed.photos), seed, error: null, decided_at: null, decided_by: null }
     const { data, error } = await admin.from('social_posts').upsert(row, { onConflict: 'listing_id' }).select('id').single()
     if (error) return fail(error.message, 500)
     return NextResponse.json({ post: await loadPost(data.id as string) })
@@ -97,9 +98,9 @@ export async function POST(request: NextRequest) {
     const seed = seedFor(post.listing as unknown as Listing, (post.seed % 1000) + 1 + Math.floor(Math.random() * 50))
     const { data: listing } = await admin.from('listings').select('*').eq('id', post.listing_id).single()
     const text = buildSocialText(listing as Listing, seed)
-    const { error } = await admin.from('social_posts').update({ text, seed }).eq('id', post.id)
+    const { error } = await admin.from('social_posts').update({ text, seed, proposed_text: text, text_source: 'modele', text_edited_at: null }).eq('id', post.id)
     if (error) return fail(error.message, 500)
-    return NextResponse.json({ post: { ...post, text, seed } })
+    return NextResponse.json({ post: { ...post, text, seed, proposed_text: text, text_source: 'modele' as const, text_edited_at: null } })
   }
 
   if (body.action === 'ignorer') {
@@ -114,8 +115,13 @@ export async function POST(request: NextRequest) {
   if (!photos.length) return fail('Choisissez au moins une photo de l’annonce.')
   const channels = Array.from(new Set(body.channels)) as SocialChannel[]
 
+  // Un texte retouché par l'administrateur est mémorisé comme tel : l'agent local
+  // compare ensuite proposition et version finale pour s'en inspirer.
+  const edited = body.text.trim() !== post.text.trim() || post.text_source === 'admin'
+  const textPatch = edited ? { text: body.text, text_source: 'admin', text_edited_at: now } : { text: body.text }
+
   if (body.action === 'enregistrer') {
-    const { error } = await admin.from('social_posts').update({ text: body.text, photos, channels }).eq('id', post.id)
+    const { error } = await admin.from('social_posts').update({ ...textPatch, photos, channels }).eq('id', post.id)
     if (error) return fail(error.message, 500)
     return NextResponse.json({ post: await loadPost(post.id) })
   }
@@ -123,7 +129,7 @@ export async function POST(request: NextRequest) {
   // Publication : on enregistre d'abord le brouillon, puis on envoie.
   if (post.status === 'publie') return fail('Déjà publiée.')
   if (!metaAdsConfigured) return fail('Accès Meta non configuré sur le serveur (META_ADS_TOKEN).', 503)
-  await admin.from('social_posts').update({ text: body.text, photos, channels }).eq('id', post.id)
+  await admin.from('social_posts').update({ ...textPatch, photos, channels }).eq('id', post.id)
   const result = await publishSocialPost({ ...post, text: body.text, photos, channels })
   const failures = Object.entries(result.errors)
   const patch: Partial<SocialPost> = {

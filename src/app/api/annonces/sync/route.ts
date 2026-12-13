@@ -1,9 +1,9 @@
-import { timingSafeEqual } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
 import { type Listing, listingSlug, syncPayloadSchema, type ListingInput } from '@/lib/listings'
 import { proposeSocialPosts } from '@/lib/social'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
+import { workerAuthorized } from '@/lib/worker-auth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -17,16 +17,6 @@ export const maxDuration = 60
  *   GET  ?action=ping    signe de vie
  *   POST                 JSON { listings: [...], complete: true } : instantané de l'inventaire
  */
-function authorized(request: Request): boolean {
-  const expected = process.env.ANNONCES_WORKER_TOKEN || process.env.FACTURE_WORKER_TOKEN || process.env.PLAQUETTE_WORKER_TOKEN
-  const header = request.headers.get('authorization') ?? ''
-  const given = header.startsWith('Bearer ') ? header.slice(7) : ''
-  if (!expected || !given) return false
-  const a = Buffer.from(given)
-  const b = Buffer.from(expected)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
 const denied = () => NextResponse.json({ ok: false, errors: ['Jeton du service invalide'] }, { status: 401 })
 const failure = (message: string, status = 500) => NextResponse.json({ ok: false, errors: [message] }, { status })
 
@@ -35,7 +25,7 @@ async function heartbeat(admin: ReturnType<typeof createAdminSupabase>, request:
 }
 
 export async function GET(request: Request) {
-  if (!authorized(request)) return denied()
+  if (!workerAuthorized(request)) return denied()
   if (!canWriteLeads) return failure('Supabase non configuré')
   const admin = createAdminSupabase()
   await heartbeat(admin, request)
@@ -77,7 +67,7 @@ function toRow(input: ListingInput, now: string) {
 }
 
 export async function POST(request: Request) {
-  if (!authorized(request)) return denied()
+  if (!workerAuthorized(request)) return denied()
   if (!canWriteLeads) return failure('Supabase non configuré')
 
   const body = await request.json().catch(() => null)

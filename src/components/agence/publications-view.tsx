@@ -77,7 +77,7 @@ export function PublicationsView() {
           <p className="mt-1 max-w-2xl text-sm text-graphite">
             Chaque nouvelle annonce publiée sur {ANNONCES.replace('https://', '')} arrive ici avec un texte et cinq photos proposés.
             Relisez, ajustez si besoin, puis publiez sur la page Facebook et le compte Instagram de l&apos;agence. Rien ne part sans
-            votre validation.
+            votre validation, et l&apos;agent s&apos;inspire de vos corrections pour les textes suivants.
           </p>
         </div>
         {data && (
@@ -303,9 +303,16 @@ function PostEditor({
           <div className="flex items-baseline justify-between">
             <label htmlFor={`text-${initial.id}`} className="text-xs font-medium uppercase tracking-wide text-muted">
               Texte de la publication
+              <span className="ml-2 normal-case tracking-normal text-[11px] font-normal">
+                {initial.text_source === 'agent'
+                  ? '· rédigé par l’agent d’après vos corrections'
+                  : initial.text_source === 'admin'
+                    ? '· votre version'
+                    : '· texte de départ, l’agent le réécrit sous peu'}
+              </span>
             </label>
             <button type="button" onClick={() => run('texte')} disabled={busy !== null} className="text-xs text-accent-ink hover:underline disabled:opacity-50">
-              {busy === 'texte' ? 'Nouvelle proposition…' : 'Proposer un autre texte'}
+              {busy === 'texte' ? 'Nouvelle proposition…' : 'Autre proposition'}
             </button>
           </div>
           <textarea
@@ -315,7 +322,10 @@ function PostEditor({
             rows={14}
             className={`${fieldCls} mt-2 min-h-[18rem] flex-1 resize-y font-normal leading-relaxed`}
           />
-          <p className="mt-1 text-right text-[11px] text-muted">{text.length} caractères · Instagram coupe à 2 200</p>
+          <p className="mt-1 flex justify-between gap-3 text-[11px] text-muted">
+            <span>Vos modifications servent de modèle aux prochains textes.</span>
+            <span>{text.length} caractères · Instagram coupe à 2 200</span>
+          </p>
 
           <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
             {SOCIAL_CHANNELS.map((item) => (

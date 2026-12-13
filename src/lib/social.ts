@@ -38,6 +38,11 @@ export interface SocialPost {
   instagram_media_id: string | null
   instagram_url: string | null
   error: string | null
+  /** Texte tel qu'il a été proposé à l'administrateur (modèle ou agent), pour apprendre de ses corrections. */
+  proposed_text: string | null
+  text_source: 'modele' | 'agent' | 'admin'
+  text_edited_at: string | null
+  agent_note: string | null
 }
 
 /** Ce que l'onglet affiche pour chaque proposition : la publication et l'annonce concernée. */
@@ -157,6 +162,8 @@ export async function proposeSocialPosts(listings: Listing[]): Promise<number> {
       listing_id: listing.id,
       status: 'a_valider',
       text: buildSocialText(listing, seedFor(listing)),
+      proposed_text: buildSocialText(listing, seedFor(listing)),
+      text_source: 'modele',
       photos: pickPhotos(listing.photos),
       seed: seedFor(listing),
     }))
@@ -164,6 +171,27 @@ export async function proposeSocialPosts(listings: Listing[]): Promise<number> {
   const { data, error } = await createAdminSupabase().from('social_posts').upsert(rows, { onConflict: 'listing_id', ignoreDuplicates: true }).select('id')
   if (error) throw new Error(`Propositions de publication : ${error.message}`)
   return data?.length ?? 0
+}
+
+/** Ce que l'administrateur a corrigé (proposition → version publiée) et ses derniers textes publiés : la matière dont l'agent local s'inspire. */
+export async function styleExamples(limit = 12): Promise<{ corrections: { title: string; proposed: string; final: string }[]; published: { title: string; text: string }[] }> {
+  const { data } = await createAdminSupabase()
+    .from('social_posts')
+    .select('text, proposed_text, text_source, status, decided_at, listing:listings(title)')
+    .in('status', ['publie', 'erreur'])
+    .order('decided_at', { ascending: false })
+    .limit(60)
+  const rows = (data ?? []) as unknown as { text: string; proposed_text: string | null; text_source: string; status: string; listing: { title: string } | null }[]
+  const title = (row: (typeof rows)[number]) => shortTitle({ title: row.listing?.title ?? '' })
+  const corrections = rows
+    .filter((row) => row.proposed_text && row.proposed_text.trim() !== row.text.trim())
+    .slice(0, limit)
+    .map((row) => ({ title: title(row), proposed: row.proposed_text as string, final: row.text }))
+  const published = rows
+    .filter((row) => row.status === 'publie')
+    .slice(0, limit)
+    .map((row) => ({ title: title(row), text: row.text }))
+  return { corrections, published }
 }
 
 // --- Publication ----------------------------------------------------------------------
