@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { formatDay } from '@/lib/agency'
-import { formatKm, formatPrice, shortTitle } from '@/lib/listings'
+import { brandLabel, formatKm, formatPrice, humanTitle, shortTitle } from '@/lib/listings'
 import { HISTORY_STATUS_LABELS, type HistoryStatus, type VehicleRow, priceDropPercent } from '@/lib/vehicles'
 import { Kpi, cardCls, fieldCls, tdCls, tdRight, thCls, thRight } from './ui'
 
@@ -41,6 +41,24 @@ const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date
 export function VehiclesView({ rows, detailBase }: { rows: VehicleRow[]; detailBase: string }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('tous')
+  const [brand, setBrand] = useState('')
+  const [model, setModel] = useState('')
+
+  // Marques du stock, puis modèles de la marque choisie (toutes les marques sinon).
+  const brands = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const row of rows) if (row.brand) map.set(row.brand, brandLabel(row.brand))
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], 'fr'))
+  }, [rows])
+  const models = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const row of rows) if (row.model && (!brand || row.brand === brand)) map.set(row.model, humanTitle(row.model))
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], 'fr'))
+  }, [rows, brand])
+  const chooseBrand = (value: string) => {
+    setBrand(value)
+    if (value && !rows.some((row) => row.brand === value && row.model === model)) setModel('')
+  }
 
   const active = useMemo(() => rows.filter((row) => row.status === 'active'), [rows])
   const counts = useMemo(
@@ -60,10 +78,12 @@ export function VehiclesView({ rows, detailBase }: { rows: VehicleRow[]; detailB
       if (filter === 'baisse' && priceDropPercent(row.price_previous, row.price) === null) return false
       if (filter === 'historique' && row.history_status !== 'prete') return false
       if (filter === 'sans_piece' && row.history_status !== 'sans_piece') return false
+      if (brand && row.brand !== brand) return false
+      if (model && row.model !== model) return false
       if (!needle) return true
       return `${row.source_ref} ${row.title} ${row.brand ?? ''} ${row.model ?? ''} ${row.year ?? ''}`.toLowerCase().includes(needle)
     })
-  }, [rows, query, filter])
+  }, [rows, query, filter, brand, model])
 
   return (
     <div className="space-y-6">
@@ -75,16 +95,53 @@ export function VehiclesView({ rows, detailBase }: { rows: VehicleRow[]; detailB
             mandat mytransak (scans nommés « ENTRETIEN », contrôle technique) et se copie depuis la fiche pour répondre à un acheteur.
           </p>
         </div>
-        <label className="block">
-          <span className="sr-only">Rechercher</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="VO, marque, modèle…"
-            className={`${fieldCls} min-w-[16rem]`}
-          />
-        </label>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">Marque</span>
+            <select value={brand} onChange={(event) => chooseBrand(event.target.value)} className={`${fieldCls} min-w-[10rem]`}>
+              <option value="">Toutes</option>
+              {brands.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">Modèle</span>
+            <select value={model} onChange={(event) => setModel(event.target.value)} className={`${fieldCls} min-w-[10rem]`}>
+              <option value="">{brand ? 'Tous les modèles' : 'Tous'}</option>
+              {models.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted">Recherche</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="VO, marque, modèle…"
+              className={`${fieldCls} min-w-[14rem]`}
+            />
+          </label>
+          {(brand || model || query) && (
+            <button
+              type="button"
+              onClick={() => {
+                setBrand('')
+                setModel('')
+                setQuery('')
+              }}
+              className="pb-2 text-xs text-accent-ink hover:underline"
+            >
+              Effacer
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
