@@ -1,5 +1,6 @@
 'use client'
 
+import { humanTitle } from '@/lib/listings'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatDay, formatEuros } from '@/lib/agency'
 import type { AdsCampaign, AdsDay, AdsMetrics, AdsOverview, AdsPeriod, AdsVehicle } from '@/lib/meta-ads'
@@ -269,7 +270,7 @@ export function PubView({ configured, tokenExpires }: { configured: boolean; tok
                               {info.title}
                             </a>
                           ) : (
-                            <span className="text-muted">Véhicule retiré du catalogue</span>
+                            <span className="text-muted">{vehicle.name ? humanTitle(vehicle.name.split(' - ')[0]) : 'Véhicule retiré du catalogue'}</span>
                           )}
                           {info?.status === 'removed' && <span className="ml-2 rounded-full bg-paper px-2 text-xs text-muted">vendu</span>}
                         </td>

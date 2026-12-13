@@ -145,7 +145,10 @@ export interface AdsDay {
 }
 
 export interface AdsVehicle {
+  /** Référence réseau (retailer_id du catalogue), ex. VO45702095. */
   vehicleId: string
+  /** Titre tel que Meta le renvoie, pour les véhicules disparus de la base. */
+  name: string
   impressions: number
   clicks: number
   spend: number
@@ -242,9 +245,11 @@ export async function fetchAdsOverview(period: AdsPeriod): Promise<AdsOverview> 
     }).catch(() => ({ data: [] as Row[] }))
     const merged = new Map<string, AdsVehicle>()
     for (const row of products.data) {
-      const id = row.product_id ?? ''
+      // Meta renvoie « retailer_id, titre du produit » dans la ventilation product_id.
+      const [rawId = '', ...rest] = (row.product_id ?? '').split(',')
+      const id = rawId.trim()
       if (!id) continue
-      const item = merged.get(id) ?? { vehicleId: id, impressions: 0, clicks: 0, spend: 0 }
+      const item = merged.get(id) ?? { vehicleId: id, name: rest.join(',').trim(), impressions: 0, clicks: 0, spend: 0 }
       item.impressions += num(row.impressions)
       item.clicks += num(row.inline_link_clicks)
       item.spend += num(row.spend)
