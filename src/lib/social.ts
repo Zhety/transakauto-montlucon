@@ -64,9 +64,9 @@ const pick = <T>(rand: () => number, items: readonly T[]): T => items[Math.floor
 
 /**
  * Texte de la publication : sept façons d'ouvrir, trois façons de donner le prix,
- * quatre chutes, quelques équipements tirés au sort. Ni frais d'intermédiation
- * ni mots-dièse (demande de Théo), et jamais l'origine du véhicule : on vend une
- * occasion vérifiée par l'agence.
+ * quatre chutes, quelques équipements tirés au sort. Ni frais d'intermédiation,
+ * ni mots-dièse, ni « véhicule contrôlé par l'agence », ni origine du véhicule
+ * (demandes de Théo).
  */
 export function buildSocialText(listing: Listing, seed: number): string {
   const rand = random(seed)
@@ -104,12 +104,12 @@ export function buildSocialText(listing: Listing, seed: number): string {
   }
   const highlightsLead = pick(rand, ['Au programme :', 'À bord :', 'Entre autres :', 'Côté équipements :'])
 
-  // La garantie est déjà dans la ligne de prix : les chutes ne la répètent pas.
+  // La garantie est déjà dans la ligne de prix ; pas de mention de contrôle ni d'origine (demande de Théo).
   const closers = [
-    'Dossier vérifié par l’agence, paiement sécurisé, visible sur rendez-vous à Montluçon.',
-    'Véhicule contrôlé par l’agence, essai sur rendez-vous à Montluçon.',
-    'Occasion vérifiée par l’agence, visible sur rendez-vous à Montluçon.',
-    'Historique contrôlé, essai possible sur rendez-vous à l’agence.',
+    'Visible et essayable sur rendez-vous à Montluçon.',
+    'Essai sur rendez-vous à l’agence, 56 rue Eugène Sue à Montluçon.',
+    'À découvrir sur rendez-vous à Montluçon, paiement sécurisé.',
+    'Disponible immédiatement, visite sur rendez-vous à Montluçon.',
   ]
 
   const ctas = [

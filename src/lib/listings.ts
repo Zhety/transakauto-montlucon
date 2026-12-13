@@ -243,6 +243,24 @@ export function brandCounts(listings: Listing[]): { brand: string; slug: string;
   return Array.from(counts.values()).sort((a, b) => a.brand.localeCompare(b.brand, 'fr'))
 }
 
+/** Carrosserie déduite du titre (le réseau ne la donne pas) : flux Meta et véhicules similaires. */
+export function bodyStyle(listing: Listing): string {
+  const text = `${listing.title} ${listing.model ?? ''}`.toUpperCase()
+  const rules: [RegExp, string][] = [
+    [/CABRIO|ROADSTER|SPIDER|SPYDER|DECAPOTABLE|DÉCAPOTABLE|ELISE/, 'CONVERTIBLE'],
+    [/PICK.?UP|NAVARA|HILUX|RANGER|L200|AMAROK|DOUBLE CABINE/, 'TRUCK'],
+    [/\bBREAK\b|ESTATE|SW\b|TOURING|AVANT\b|VARIANT|TOURER|SPORTS? TOURER|\bST\b|\bSPORTBREAK\b/, 'WAGON'],
+    [/MONOSPACE|SCENIC|ESPACE|TOURAN|SHARAN|GALAXY|C4 PICASSO|GRAND C4|SPACETOURER|TRAVELLER|ZAFIRA|5008|7 PLACES|8 PLACES/, 'MINIVAN'],
+    [/\bVAN\b|UTILITAIRE|FOURGON|CADDY|KANGOO|BERLINGO|PARTNER|TRANSIT|VITO|TRAFIC|JUMPY|EXPERT|VIVARO/, 'VAN'],
+    [/COUPE|COUPÉ|GRANTURISMO|M440I|\bM[24]\b|\bGT\b(?!\s?-?LINE)|\bGT-?LINE\b.*COUPE|A110|911|TT\b|SUPRA|GT86|BRZ|RCZ|MUSTANG/, 'COUPE'],
+    [/SUV|4X4|XDRIVE|4MOTION|QUATTRO|4MATIC|CROSS|COMPASS|TIGUAN|KUGA|QASHQAI|CAPTUR|KADJAR|3008|2008|5008|X[1-7]\b|Q[2-8]\b|GL[ABCES]\b|MACAN|CAYENNE|KAMIQ|KAROQ|KODIAQ|FORMENTOR|ATECA|ARONA|T-ROC|T-CROSS|JUKE|DUSTER|C5 AIRCROSS|C3 AIRCROSS|RAV4|CR-V|HR-V|TUCSON|SPORTAGE|XC[469]0|EVOQUE|DISCOVERY|DEFENDER|RANGE ROVER|ECOSPORT|PUMA\b/, 'SUV'],
+    [/\b(108|208|308|C1|C3|CLIO|TWINGO|POLO|GOLF|IBIZA|LEON|FABIA|YARIS|AYGO|FIESTA|FOCUS|CORSA|ASTRA|I10|I20|I30|PICANTO|RIO|CEED|MICRA|SWIFT|SAXO|SERIE 1|CLASSE A|A1|A3|UP|MINI|PANDA|500|PUNTO|TIPO|SANDERO|MEGANE|CIVIC|JAZZ|MAZDA ?[23]|AURIS|COROLLA|MOKKA)\b/, 'HATCHBACK'],
+    [/BERLINE|SEDAN|SERIE [3457]|CLASSE [CES]|A[4-8]\b|PASSAT|INSIGNIA|MONDEO|508|TALISMAN|QUATTROPORTE|GHIBLI|OCTAVIA|SUPERB|MODEL 3|MODEL S|ACCORD|CAMRY|XF\b|XE\b|S60|S90|C-CLASS|E-CLASS/, 'SEDAN'],
+  ]
+  for (const [pattern, style] of rules) if (pattern.test(text)) return style
+  return 'OTHER'
+}
+
 /** Les points clés d'une annonce, pour les descriptions (balise meta, réseaux). */
 export function listingFacts(listing: Listing): string[] {
   return [
@@ -266,6 +284,24 @@ export function listingSeoDescription(listing: Listing): string {
   const facts = listingFacts(listing)
   const price = listing.price == null ? '' : ` ${formatPrice(listing.price)}${listing.fees != null ? ` + ${formatPrice(listing.fees)} de frais d'intermédiation` : ''}.`
   return `${shortTitle(listing)}${facts.length ? ` : ${facts.join(', ')}.` : '.'}${price} Occasion vérifiée, garantie 3 mois incluse, visible sur rendez-vous à l'agence Transakauto de Montluçon (Allier).`
+}
+
+/**
+ * Proximité de deux annonces : même carrosserie d'abord (un 3008 appelle un
+ * Qashqai ou un Tiguan), puis prix voisin, énergie, boîte, année, marque.
+ */
+export function similarityScore(a: Listing, b: Listing): number {
+  let score = 0
+  if (bodyStyle(a) === bodyStyle(b)) score += 5
+  if (a.price && b.price) {
+    const gap = Math.abs(a.price - b.price) / a.price
+    score += gap <= 0.2 ? 3 : gap <= 0.4 ? 2 : gap <= 0.6 ? 1 : 0
+  }
+  if (a.energy && a.energy === b.energy) score += 1
+  if (a.transmission && a.transmission === b.transmission) score += 1
+  if (a.year && b.year && Math.abs(a.year - b.year) <= 3) score += 1
+  if (a.brand && a.brand === b.brand) score += 1
+  return score
 }
 
 /** Données structurées schema.org d'une annonce (Car + Offer). */

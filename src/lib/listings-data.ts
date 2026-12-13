@@ -1,5 +1,5 @@
 import { createAdminSupabase, canWriteLeads } from '@/lib/supabase'
-import type { Listing } from '@/lib/listings'
+import { type Listing, similarityScore } from '@/lib/listings'
 
 /**
  * Lecture des annonces côté serveur. Le client d'administration est utilisé
@@ -27,10 +27,12 @@ export async function fetchListingBySlug(slug: string): Promise<Listing | null> 
   return (data as Listing | null) ?? null
 }
 
-/** Autres annonces en ligne de la même marque, puis les plus récentes. */
+/** Véhicules similaires : même type de carrosserie et prix voisin avant tout, puis les plus récents. */
 export async function fetchSimilarListings(listing: Listing, limit = 4): Promise<Listing[]> {
   const all = (await fetchActiveListings()).filter((other) => other.id !== listing.id)
-  const same = all.filter((other) => other.brand && other.brand === listing.brand)
-  const rest = all.filter((other) => !same.includes(other))
-  return [...same, ...rest].slice(0, limit)
+  return all
+    .map((other, index) => ({ other, score: similarityScore(listing, other), index }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, limit)
+    .map((entry) => entry.other)
 }

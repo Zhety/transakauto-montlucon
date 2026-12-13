@@ -207,7 +207,7 @@ export default async function ListingPage({ params }: { params: Params }) {
       {similar.length > 0 && (
         <section className="mx-auto max-w-7xl px-5">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-semibold">Vous aimerez aussi</h2>
+            <h2 className="text-lg font-semibold">Véhicules similaires</h2>
             <Link href="/" className="text-sm font-medium text-accent-ink hover:underline">
               Toutes les annonces
             </Link>
