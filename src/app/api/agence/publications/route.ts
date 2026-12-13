@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 /**
- * File de validation des publications Facebook / Instagram (administrateurs).
+ * File de validation des publications Facebook / Instagram (toute l'équipe de l'agence).
  *
  *   GET  ?count=1                 → { pending }
  *   GET                           → { posts, candidates, configured }
@@ -26,9 +26,9 @@ const fail = (message: string, status = 400) => NextResponse.json({ error: messa
 
 const LISTING_FIELDS = 'id, title, slug, price, photos, status, brand, model, source_ref, year, mileage, energy, transmission, color, din_power, fees, equipment'
 
-async function adminSession() {
+async function teamSession() {
   const session = await getAgencySession()
-  return session.status === 'ok' && session.user.role === 'admin' ? session : null
+  return session.status === 'ok' ? session : null
 }
 
 async function loadPost(id: string): Promise<SocialPostWithListing | null> {
@@ -37,7 +37,7 @@ async function loadPost(id: string): Promise<SocialPostWithListing | null> {
 }
 
 export async function GET(request: NextRequest) {
-  if (!(await adminSession())) return fail('Accès refusé.', 403)
+  if (!(await teamSession())) return fail('Accès refusé.', 403)
   const admin = createAdminSupabase()
   if (request.nextUrl.searchParams.get('count')) {
     const { count } = await admin.from('social_posts').select('id', { count: 'exact', head: true }).eq('status', 'a_valider')
@@ -70,7 +70,7 @@ const bodySchema = z.discriminatedUnion('action', [
 ])
 
 export async function POST(request: NextRequest) {
-  const session = await adminSession()
+  const session = await teamSession()
   if (!session) return fail('Accès refusé.', 403)
   const parsed = bodySchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return fail('Requête incomplète.')

@@ -94,7 +94,6 @@ const NAV: NavItem[] = [
   {
     page: 'publications',
     label: 'Réseaux sociaux',
-    admin: true,
     icon: (
       <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
         <rect x="3" y="3" width="14" height="14" rx="4" /><circle cx="10" cy="10" r="3.2" /><circle cx="14.2" cy="5.8" r="0.6" fill="currentColor" />
@@ -147,14 +146,13 @@ export function AgencyShell({
 
   useEffect(() => setOpen(false), [pathname])
 
-  // Publications Facebook / Instagram en attente de validation : pastille des admins.
+  // Publications Facebook / Instagram en attente de validation : pastille du menu.
   useEffect(() => {
-    if (user.role !== 'admin') return
     fetch('/api/agence/publications?count=1', { cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : null))
       .then((json: { pending?: number } | null) => setPendingPosts(json?.pending ?? 0))
       .catch(() => undefined)
-  }, [user.role, pathname])
+  }, [pathname])
 
   async function signOut() {
     await createBrowserSupabase().auth.signOut()
