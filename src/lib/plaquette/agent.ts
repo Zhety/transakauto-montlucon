@@ -137,7 +137,7 @@ export async function runBrochureAgentClaude(dossier: VehicleDossier, assets: Ph
   if (documents.length) {
     content.push({ type: 'text', text: `Voici les ${documents.length} pièces déposées sur le mandat (contrôle technique, entretiens / frais récents).` })
     for (const document of documents) {
-      content.push({ type: 'text', text: `Pièce « ${document.label} »${document.sentOn ? ` déposée le ${document.sentOn}` : ''}` })
+      content.push({ type: 'text', text: `Pièce « ${document.label} »${document.page ? ` (page ${document.page.number}/${document.page.count})` : ''}${document.sentOn ? ` déposée le ${document.sentOn}` : ''}` })
       content.push(
         document.mime === 'application/pdf'
           ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: document.data.toString('base64') } }

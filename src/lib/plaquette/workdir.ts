@@ -48,7 +48,7 @@ export async function prepareWorkDir(dir: string, { dossier, assets, documents }
   const dossierPath = path.join(dir, 'dossier.json')
   const described = {
     ...dossier,
-    documents: documents.map((document) => ({ rubrique: document.label, fichier: `documents/${document.file}`, deposeLe: document.sentOn })),
+    documents: documents.map((document) => ({ rubrique: document.label, fichier: `documents/${document.file}`, page: document.page ? `${document.page.number}/${document.page.count}` : undefined, deposeLe: document.sentOn })),
   }
   await fs.writeFile(dossierPath, JSON.stringify(described, null, 2))
 

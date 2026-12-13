@@ -33,8 +33,10 @@ export interface MandateDocument {
 export interface DocumentAsset extends MandateDocument {
   data: Buffer
   mime: 'application/pdf' | 'image/jpeg' | 'image/png'
-  /** Nom dans le dossier de travail : `controle-technique-1.jpg`, `entretien-1.pdf`… */
+  /** Nom dans le dossier de travail : `controle-technique-1.jpg`, `entretien-1.pdf`, `entretien-1-p3.jpg`… */
   file: string
+  /** Page d'un scan PDF converti en images (une pièce → plusieurs fichiers). */
+  page?: { number: number; count: number }
 }
 
 /** Tout ce que la plaquette tire de la fiche mandat (onglets Informations, Photos, Équipements, Documents). */
