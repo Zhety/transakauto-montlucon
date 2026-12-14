@@ -31,7 +31,7 @@ export async function GET() {
   const since = new Date(Date.now() - 180 * 86_400_000).toISOString()
   const { data } = await createAdminSupabase()
     .from('listings')
-    .select('source_ref, title, status')
+    .select('source_ref, title, status, brand, model, year, mileage')
     .or(`status.eq.active,removed_at.gte.${since}`)
     .order('status')
     .order('source_ref', { ascending: false })

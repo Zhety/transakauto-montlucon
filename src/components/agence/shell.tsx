@@ -231,21 +231,22 @@ export function AgencyShell({
 
   // Les deux autres outils de l'agence, accessibles depuis le haut du menu.
   const tools = (
-    <div className="mb-4 flex gap-2 px-3">
-      <a href={`${boardBase}/`} target="_blank" rel="noreferrer" className="flex-1 rounded-xl border border-line px-3 py-2 text-center text-xs font-medium text-graphite transition-colors hover:border-ink hover:text-ink">
+    <p className="mb-5 flex items-center gap-3 px-3 text-xs text-muted">
+      <a href={`${boardBase}/`} target="_blank" rel="noreferrer" className="font-medium text-graphite hover:text-ink hover:underline">
         Leads ↗
       </a>
-      <a href={`${boardBase}/plaquette`} target="_blank" rel="noreferrer" className="flex-1 rounded-xl border border-line px-3 py-2 text-center text-xs font-medium text-graphite transition-colors hover:border-ink hover:text-ink">
+      <span aria-hidden="true">·</span>
+      <a href={`${boardBase}/plaquette`} target="_blank" rel="noreferrer" className="font-medium text-graphite hover:text-ink hover:underline">
         Plaquettes ↗
       </a>
-    </div>
+    </p>
   )
 
   return (
     <div className="min-h-screen lg:pl-64">
       {/* Menu latéral fixe (écrans larges) */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-card px-4 py-5 lg:flex">
-        <div className="px-3 pb-6">{logo}</div>
+        <div className="px-3 pb-3">{logo}</div>
         {tools}
         {nav}
         {footer}

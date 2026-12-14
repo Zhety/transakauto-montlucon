@@ -18,6 +18,7 @@ import {
   isCurrent,
   todayIso,
 } from '@/lib/agency'
+import { brandLabel, formatKm, humanTitle } from '@/lib/listings'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { DossierSlots, type PendingDocument, deleteDocument, uploadDocument } from './documents'
 import { Money, describeError, fieldCls, ghostBtn, labelCls, primaryBtn } from './ui'
@@ -54,7 +55,7 @@ type Draft = {
 }
 
 /** Véhicule du stock proposé dans la liste des numéros VO. */
-export type StockItem = { source_ref: string; title: string; status: string }
+export type StockItem = { source_ref: string; title: string; status: string; brand: string | null; model: string | null; year: number | null; mileage: number | null }
 
 export type SalePrefill = { source_ref?: string; vehicle?: string }
 
@@ -181,11 +182,45 @@ export function SaleForm({
       .catch(() => undefined)
   }, [])
 
-  function chooseRef(value: string) {
-    const ref = value.trim().toUpperCase()
-    const item = stock.find((entry) => entry.source_ref === ref)
-    setDraft((current) => ({ ...current, source_ref: value, vehicle: item && !current.vehicle.trim() ? item.title : current.vehicle }))
+  // Sélection marque → modèle → véhicule parmi le stock du site annonces.
+  const [stockBrand, setStockBrand] = useState('')
+  const [stockModel, setStockModel] = useState('')
+  useEffect(() => {
+    // Vente existante ou formulaire pré-rempli : retrouver marque et modèle du VO.
+    const item = stock.find((entry) => entry.source_ref === draft.source_ref)
+    if (item) {
+      setStockBrand(item.brand ?? '')
+      setStockModel(item.model ?? '')
+    }
+    // Seulement quand le stock arrive : le VO courant ne doit pas repiloter les listes à chaque frappe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stock])
+  const stockBrands = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of stock) if (item.brand) map.set(item.brand, brandLabel(item.brand))
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], 'fr'))
+  }, [stock])
+  const stockModels = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of stock) if (item.brand === stockBrand && item.model) map.set(item.model, humanTitle(item.model))
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], 'fr'))
+  }, [stock, stockBrand])
+  const stockVehicles = useMemo(() => stock.filter((item) => item.brand === stockBrand && item.model === stockModel), [stock, stockBrand, stockModel])
+
+  function chooseStockBrand(value: string) {
+    setStockBrand(value)
+    setStockModel('')
+    setDraft((current) => ({ ...current, source_ref: '' }))
   }
+  function chooseStockModel(value: string) {
+    setStockModel(value)
+    setDraft((current) => ({ ...current, source_ref: '' }))
+  }
+  function chooseStockVehicle(ref: string) {
+    const item = stock.find((entry) => entry.source_ref === ref)
+    setDraft((current) => ({ ...current, source_ref: item ? item.source_ref : '', vehicle: item ? item.title : current.vehicle }))
+  }
+
   const [pending, setPending] = useState<PendingDocument[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -404,25 +439,47 @@ export function SaleForm({
           </label>
           <input id="sold_at" type="date" required className={fieldCls} value={draft.sold_at} onChange={set('sold_at')} />
         </div>
-        <div>
-          <label className={labelCls} htmlFor="source_ref">
-            Numéro VO
-          </label>
-          <input
-            id="source_ref"
-            list="sale-stock-refs"
-            placeholder="VO12345678"
-            className={`${fieldCls} font-mono uppercase`}
-            value={draft.source_ref}
-            onChange={(event) => chooseRef(event.target.value)}
-          />
-          <datalist id="sale-stock-refs">
-            {stock.map((item) => (
-              <option key={item.source_ref} value={item.source_ref}>
-                {item.title}{item.status !== 'active' ? ' (retiré)' : ''}
-              </option>
-            ))}
-          </datalist>
+        <div className="sm:col-span-2 lg:col-span-4">
+          <p className={labelCls}>Véhicule du stock</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <select aria-label="Marque" className={fieldCls} value={stockBrand} onChange={(event) => chooseStockBrand(event.target.value)}>
+              <option value="">Marque…</option>
+              {stockBrands.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Modèle" className={fieldCls} value={stockModel} onChange={(event) => chooseStockModel(event.target.value)} disabled={!stockBrand}>
+              <option value="">Modèle…</option>
+              {stockModels.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Véhicule" className={fieldCls} value={draft.source_ref} onChange={(event) => chooseStockVehicle(event.target.value)} disabled={!stockModel}>
+              <option value="">Véhicule…</option>
+              {stockVehicles.map((item) => (
+                <option key={item.source_ref} value={item.source_ref}>
+                  {[item.year, item.mileage != null ? formatKm(item.mileage) : null, item.source_ref, item.status !== 'active' ? 'retiré' : null].filter(Boolean).join(' · ')}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            {draft.source_ref ? (
+              <>
+                Rattachée au <span className="font-mono">{draft.source_ref}</span>
+                {' · '}
+                <button type="button" onClick={() => chooseStockVehicle('')} className="text-accent-ink hover:underline">
+                  détacher
+                </button>
+              </>
+            ) : (
+              'Choisir le véhicule remplit la désignation et relie la vente à sa fiche (historique, plaquette). Véhicule absent du site : saisir la désignation à la main.'
+            )}
+          </p>
         </div>
         <div className={pickSeller ? '' : 'sm:col-span-1 lg:col-span-2'}>
           <label className={labelCls} htmlFor="vehicle">
