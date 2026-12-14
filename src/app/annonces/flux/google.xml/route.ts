@@ -39,6 +39,9 @@ const BODY: Record<string, string> = {
   TRUCK: 'truck',
 }
 
+/** Options qui déclenchent à tort le filtre « tabac et produits associés » de Merchant Center (cendrier, allume-cigare, pack fumeur). */
+const TOBACCO = /fumeur|cigar|cendrier|tabac|briquet/i
+
 function engine(energy: string | null): string | null {
   if (!energy) return null
   const value = energy.toLowerCase()
@@ -92,7 +95,7 @@ function item(listing: Listing): string {
   const body = BODY[bodyStyle(listing)]
   if (body) lines.push(`<g:body_style>${body}</g:body_style>`)
   if (listing.first_registration) lines.push(`<g:date_first_registered>${listing.first_registration.slice(0, 7)}</g:date_first_registered>`)
-  for (const option of listing.equipment.slice(0, 200)) lines.push(`<g:vehicle_option>${escape(option.slice(0, 256))}</g:vehicle_option>`)
+  for (const option of listing.equipment.filter((item) => !TOBACCO.test(item)).slice(0, 200)) lines.push(`<g:vehicle_option>${escape(option.slice(0, 256))}</g:vehicle_option>`)
   if (listing.brand) lines.push(`<g:custom_label_0>${escape(humanTitle(listing.brand))}</g:custom_label_0>`)
   if (listing.transmission) lines.push(`<g:custom_label_1>${escape(listing.transmission)}</g:custom_label_1>`)
   return `<item>\n${lines.map((line) => `  ${line}`).join('\n')}\n</item>`
