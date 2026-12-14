@@ -326,8 +326,11 @@ export function LeadsBoard({
     }
   }
 
+  /** Changer le statut d'un lead sans commercial l'affecte à celui qui le traite : les statistiques de l'agence s'appuient dessus. */
   function setStatus(id: string, status: LeadStatus) {
-    return patchLead(id, { status })
+    const lead = leads.find((item) => item.id === id)
+    const claim = lead && !lead.assigned_to && status !== 'a_traiter'
+    return patchLead(id, claim ? { status, assigned_to: current.member.id } : { status })
   }
 
   function setAssignee(id: string, assigned_to: string | null) {

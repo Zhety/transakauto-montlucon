@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation'
 import { DashboardView } from '@/components/agence/dashboard-view'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
 import { type AgencyAppointment, type AgencyCost, type AgencySale, type AgencySaleDocument, type AgencyUser, parseSettings } from '@/lib/agency'
+import { EMPTY_ACTIVITY } from '@/lib/agency-activity'
+import { loadAgencyActivity } from '@/lib/agency-activity-server'
 import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import { createServerSupabase } from '@/lib/supabase'
@@ -29,6 +31,8 @@ export default async function AgencyHomePage() {
     supabase.from('agency_settings').select('key, value'),
     isAdmin ? countAlerts() : Promise.resolve(0),
   ])
+  // Leads du tableau et plaquettes PDF par commercial (admin seulement : lecture avec la clé de service).
+  const activity = isAdmin ? await loadAgencyActivity((users ?? []) as AgencyUser[]) : EMPTY_ACTIVITY
 
   return (
     <AgencyShell user={user} base={base} alerts={alerts}>
@@ -40,6 +44,7 @@ export default async function AgencyHomePage() {
         documents={(documents ?? []) as AgencySaleDocument[]}
         appointments={(appointments ?? []) as AgencyAppointment[]}
         settings={parseSettings(settings)}
+        activity={activity}
         base={base}
       />
     </AgencyShell>

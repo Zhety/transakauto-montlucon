@@ -24,6 +24,7 @@ import {
   royaltyHt,
   sumSales,
 } from '@/lib/agency'
+import { type AgencyActivity, EMPTY_ACTIVITY, answerRate, leadStats } from '@/lib/agency-activity'
 import { type Period, chartMonths, currentMonthPeriod, inPeriod, periodBounds, periodLabel, periodMonths } from '@/lib/agency-period'
 import { agencyHref } from '@/lib/agency-path'
 import { ChartCard, MonthBars, countTick, euroTick } from './charts'
@@ -64,13 +65,16 @@ function stats(list: AgencySale[]) {
 
 const stars = (value: number | null) => (value === null ? '—' : `★ ${value.toFixed(1).replace('.', ',')}`)
 
-type RankKey = 'count' | 'revenueHt' | 'agencyNet' | 'interHtAvg' | 'reviews'
+type RankKey = 'count' | 'revenueHt' | 'agencyNet' | 'interHtAvg' | 'reviews' | 'leadsHandled' | 'leadsRdv' | 'plaquettes'
 const RANK_KEYS: { key: RankKey; label: string }[] = [
   { key: 'count', label: 'Ventes' },
   { key: 'revenueHt', label: 'CA HT' },
   { key: 'agencyNet', label: 'Net agence' },
   { key: 'interHtAvg', label: 'Inter. HT moy.' },
   { key: 'reviews', label: 'Avis Google' },
+  { key: 'leadsHandled', label: 'Leads traités' },
+  { key: 'leadsRdv', label: 'RDV pris' },
+  { key: 'plaquettes', label: 'Plaquettes' },
 ]
 
 const sumCosts = (costs: AgencyCost[], months: string[]) => months.reduce((sum, key) => sum + monthCosts(costs, key).reduce((inner, cost) => inner + Number(cost.amount_ht), 0), 0)
@@ -90,6 +94,7 @@ export function DashboardView({
   documents,
   appointments = [],
   settings = { call_center_rdv_price_ht: 0 },
+  activity = EMPTY_ACTIVITY,
   base,
 }: {
   user: AgencyUser
@@ -100,6 +105,8 @@ export function DashboardView({
   /** Rendez-vous call center (les siens pour un commercial, tous pour l'admin). */
   appointments?: AgencyAppointment[]
   settings?: AgencySettings
+  /** Leads du tableau et plaquettes PDF, rattachés aux commerciaux (admin). */
+  activity?: AgencyActivity
   base: string
 }) {
   const admin = user.role === 'admin'
@@ -178,9 +185,25 @@ export function DashboardView({
     // Les commerciaux actifs sans vente sur la période figurent aussi, à zéro : le classement est complet.
     for (const member of users) if (member.active && member.role === 'commercial' && !own.has(member.id)) own.set(member.id, [])
     return [...own.entries()]
-      .map(([id, list]) => ({ id, name: byId.get(id) ? agencyUserName(byId.get(id)!) : 'Compte retiré', ...stats(list), commission: shares.get(id) ?? 0 }))
+      .map(([id, list]) => {
+        const activityStats = leadStats(activity, bounds, id)
+        return {
+          id,
+          name: byId.get(id) ? agencyUserName(byId.get(id)!) : 'Compte retiré',
+          ...stats(list),
+          commission: shares.get(id) ?? 0,
+          activity: activityStats,
+          leadsHandled: activityStats.handled,
+          leadsRdv: activityStats.rdv,
+          plaquettes: activityStats.plaquettes,
+        }
+      })
       .sort((a, b) => b.revenueHt - a.revenueHt)
-  }, [periodSales, byId, users])
+  }, [periodSales, byId, users, activity, bounds])
+
+  // Leads et plaquettes de toute l'agence sur la période (y compris non affectés).
+  const agencyActivity = useMemo(() => leadStats(activity, bounds, null), [activity, bounds])
+  const unassignedLeads = useMemo(() => activity.leads.filter((lead) => !lead.user_id && lead.created_at.slice(0, 10) >= bounds.from && lead.created_at.slice(0, 10) <= bounds.to).length, [activity, bounds])
 
   /** Classement selon le critère choisi ; les ex æquo partagent le rang. */
   const ranking = useMemo(() => {
@@ -305,6 +328,21 @@ export function DashboardView({
 
       {admin && (
         <section className={cardCls}>
+          <h2 className="text-lg font-semibold tracking-tight">Leads et plaquettes</h2>
+          <p className="text-xs text-muted">{label} · leads reçus sur le tableau des leads (date de réception) et plaquettes PDF produites (date de demande).</p>
+          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <Kpi label="Leads reçus" value={String(agencyActivity.leads)} hint={unassignedLeads ? `${unassignedLeads} sans commercial` : 'tous affectés'} />
+            <Kpi label="Traités" value={String(agencyActivity.handled)} hint={`${agencyActivity.pending} à traiter`} tone={agencyActivity.pending ? 'bad' : 'default'} />
+            <Kpi label="RDV pris" value={String(agencyActivity.rdv)} hint={`${agencyActivity.noRdv} non RDV · ${agencyActivity.callback} à rappeler`} tone={agencyActivity.rdv ? 'good' : 'default'} />
+            <Kpi label="Sans réponse" value={String(agencyActivity.noAnswer)} hint="ne répond pas" />
+            <Kpi label="Taux de réponse" value={formatRate(answerRate(agencyActivity))} hint="réponses / leads traités" />
+            <Kpi label="Plaquettes éditées" value={String(agencyActivity.plaquettes)} hint={agencyActivity.plaquettesPending ? `${agencyActivity.plaquettesPending} en cours ou en erreur` : 'PDF prêts'} tone="accent" />
+          </div>
+        </section>
+      )}
+
+      {admin && (
+        <section className={cardCls}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold tracking-tight">Classement des commerciaux</h2>
@@ -326,7 +364,19 @@ export function DashboardView({
                 const podium = row.rank <= 3 && row.count > 0
                 const medal = row.rank === 1 ? 'bg-amber-400 text-ink' : row.rank === 2 ? 'bg-slate-300 text-ink' : row.rank === 3 ? 'bg-orange-300 text-ink' : 'bg-paper text-graphite'
                 const headline =
-                  rankBy === 'count' ? plural(row.count, 'vente') : rankBy === 'reviews' ? `${row.reviews.count} / ${row.reviews.total} avis` : rankBy === 'interHtAvg' ? `${euros(row.interHtAvg)} / vente` : euros(row.metric)
+                  rankBy === 'count'
+                    ? plural(row.count, 'vente')
+                    : rankBy === 'reviews'
+                      ? `${row.reviews.count} / ${row.reviews.total} avis`
+                      : rankBy === 'interHtAvg'
+                        ? `${euros(row.interHtAvg)} / vente`
+                        : rankBy === 'leadsHandled'
+                          ? `${row.activity.handled} / ${plural(row.activity.leads, 'lead')}`
+                          : rankBy === 'leadsRdv'
+                            ? plural(row.activity.rdv, 'RDV')
+                            : rankBy === 'plaquettes'
+                              ? plural(row.activity.plaquettes, 'plaquette')
+                              : euros(row.metric)
                 return (
                   <li key={row.id} className={`flex gap-4 rounded-2xl border p-4 ${podium ? 'border-ink/20 bg-white' : 'border-line bg-paper/60'}`}>
                     <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${medal}`}>{row.rank}</span>
@@ -342,6 +392,10 @@ export function DashboardView({
                         <div><dt className="text-muted">Inter. HT moy.</dt><dd className="font-medium text-ink">{row.count ? euros(row.interHtAvg) : '—'}</dd></div>
                         <div><dt className="text-muted">Garanties</dt><dd className="font-medium text-ink">{row.count ? `${row.warranties} · ${pct(row.warrantyRatio)}` : '—'}</dd></div>
                         <div><dt className="text-muted">Avis Google</dt><dd className="font-medium text-ink">{row.reviews.total ? `${row.reviews.count} / ${row.reviews.total} · ${formatRate(row.reviews.rate)} · ${stars(row.reviews.averageStars)}` : '—'}</dd></div>
+                        <div><dt className="text-muted">Leads traités</dt><dd className="font-medium text-ink">{row.activity.leads ? `${row.activity.handled} / ${row.activity.leads}${row.activity.pending ? ` · ${row.activity.pending} à traiter` : ''}` : '—'}</dd></div>
+                        <div><dt className="text-muted">Réponses</dt><dd className="font-medium text-ink">{row.activity.handled ? `${row.activity.rdv} RDV · ${row.activity.noRdv} non · ${row.activity.callback} à rappeler` : '—'}</dd></div>
+                        <div><dt className="text-muted">Sans réponse</dt><dd className="font-medium text-ink">{row.activity.handled ? `${row.activity.noAnswer} · taux de réponse ${formatRate(answerRate(row.activity))}` : '—'}</dd></div>
+                        <div><dt className="text-muted">Plaquettes</dt><dd className="font-medium text-ink">{row.activity.plaquettes || row.activity.plaquettesPending ? `${row.activity.plaquettes}${row.activity.plaquettesPending ? ` · ${row.activity.plaquettesPending} en cours` : ''}` : '—'}</dd></div>
                       </dl>
                     </div>
                   </li>
@@ -359,7 +413,7 @@ export function DashboardView({
             <p className="mt-3 text-sm text-muted">Aucune vente sur la période.</p>
           ) : (
             <div className="-mx-5 mt-2 overflow-x-auto px-5">
-              <table className="w-full min-w-[1120px] text-[13px]">
+              <table className="w-full min-w-[1400px] text-[13px]">
                 <thead>
                   <tr className="border-b border-line">
                     <th className={thCls}>Commercial</th>
@@ -375,6 +429,10 @@ export function DashboardView({
                     <th className={thRight} title="Avis Google obtenus sur deux possibles par vente, note moyenne">Avis</th>
                     <th className={thRight}>Commission</th>
                     <th className={thRight}>Net agence</th>
+                    <th className={thRight} title="Leads traités / reçus">Leads</th>
+                    <th className={thRight} title="RDV pris · non RDV · à rappeler">Réponses</th>
+                    <th className={thRight} title="Ne répond pas">Sans rép.</th>
+                    <th className={thRight} title="Plaquettes PDF produites">Plaq.</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -393,6 +451,10 @@ export function DashboardView({
                       <td className={`${tdRight} whitespace-nowrap`}>{row.reviews.total ? `${row.reviews.count}/${row.reviews.total} · ${stars(row.reviews.averageStars)}` : '—'}</td>
                       <td className={tdRight}><Money value={row.commission} /></td>
                       <td className={`${tdRight} text-accent-ink`}><Money value={row.agencyNet} strong /></td>
+                      <td className={`${tdRight} whitespace-nowrap`}>{row.activity.leads ? `${row.activity.handled}/${row.activity.leads}` : '—'}</td>
+                      <td className={`${tdRight} whitespace-nowrap`}>{row.activity.handled ? `${row.activity.rdv} · ${row.activity.noRdv} · ${row.activity.callback}` : '—'}</td>
+                      <td className={tdRight}>{row.activity.handled ? row.activity.noAnswer : '—'}</td>
+                      <td className={tdRight}>{row.activity.plaquettes || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -411,6 +473,10 @@ export function DashboardView({
                     <td className={`${tdRight} whitespace-nowrap`}>{s.reviews.total ? `${s.reviews.count}/${s.reviews.total} · ${stars(s.reviews.averageStars)}` : '—'}</td>
                     <td className={tdRight}><Money value={s.agentCommission} /></td>
                     <td className={`${tdRight} text-accent-ink`}><Money value={s.agencyNet} /></td>
+                    <td className={`${tdRight} whitespace-nowrap`}>{agencyActivity.leads ? `${agencyActivity.handled}/${agencyActivity.leads}` : '—'}</td>
+                    <td className={`${tdRight} whitespace-nowrap`}>{agencyActivity.handled ? `${agencyActivity.rdv} · ${agencyActivity.noRdv} · ${agencyActivity.callback}` : '—'}</td>
+                    <td className={tdRight}>{agencyActivity.handled ? agencyActivity.noAnswer : '—'}</td>
+                    <td className={tdRight}>{agencyActivity.plaquettes || '—'}</td>
                   </tr>
                 </tfoot>
               </table>

@@ -1,0 +1,58 @@
+import type { AgencyActivity } from './agency-activity'
+import type { AgencyUser } from './agency'
+import { canWriteLeads, createAdminSupabase } from './supabase'
+
+const fold = (value: string | null | undefined) =>
+  (value ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '')
+
+/**
+ * Leads et plaquettes de toute l'agence, chaque ligne rattachée au commercial
+ * de l'espace agence. Le tableau des leads a ses propres comptes (`members`,
+ * id = compte Supabase Auth) : on rapproche par compte Auth (`agency_users.auth_id`),
+ * par e-mail de connexion, puis par prénom + nom. Un lead sans commercial affecté
+ * revient à l'auteur de sa dernière note. Lecture avec la clé de service, réservée
+ * aux pages admin.
+ */
+export async function loadAgencyActivity(users: AgencyUser[]): Promise<AgencyActivity> {
+  if (!canWriteLeads) return { leads: [], plaquettes: [] }
+  const admin = createAdminSupabase()
+  const [{ data: members }, auth, { data: leads }, { data: notes }, { data: plaquettes }] = await Promise.all([
+    admin.from('members').select('id, first_name, last_name'),
+    admin.auth.admin.listUsers({ perPage: 500 }),
+    admin.from('leads').select('id, status, assigned_to, created_at'),
+    admin.from('lead_notes').select('lead_id, author_id, created_at').order('created_at', { ascending: false }),
+    admin.from('plaquettes').select('requested_by, requested_by_agency, created_at, status'),
+  ])
+
+  const emails = new Map((auth.data?.users ?? []).map((user) => [user.id, (user.email ?? '').toLowerCase()]))
+  const byAuth = new Map(users.filter((user) => user.auth_id).map((user) => [user.auth_id as string, user.id]))
+  const byEmail = new Map(users.filter((user) => user.email).map((user) => [(user.email as string).toLowerCase(), user.id]))
+  const byName = new Map(users.map((user) => [fold(user.first_name) + fold(user.last_name), user.id]))
+
+  const memberToUser = new Map<string, string>()
+  for (const member of members ?? []) {
+    const id = member.id as string
+    const match = byAuth.get(id) ?? byEmail.get(emails.get(id) ?? '') ?? byName.get(fold(member.first_name as string) + fold(member.last_name as string | null))
+    if (match) memberToUser.set(id, match)
+  }
+
+  // Dernière note par lead (tri décroissant : la première rencontrée est la plus récente).
+  const lastAuthor = new Map<string, string>()
+  for (const note of notes ?? []) if (note.author_id && !lastAuthor.has(note.lead_id as string)) lastAuthor.set(note.lead_id as string, note.author_id as string)
+
+  return {
+    leads: (leads ?? []).map((lead) => {
+      const member = (lead.assigned_to as string | null) ?? lastAuthor.get(lead.id as string) ?? null
+      return { status: lead.status, user_id: member ? (memberToUser.get(member) ?? null) : null, created_at: lead.created_at as string }
+    }),
+    plaquettes: (plaquettes ?? []).map((item) => ({
+      user_id: (item.requested_by_agency as string | null) ?? (item.requested_by ? (memberToUser.get(item.requested_by as string) ?? null) : null),
+      created_at: item.created_at as string,
+      ready: item.status === 'prete',
+    })),
+  }
+}
