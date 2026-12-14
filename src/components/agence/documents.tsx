@@ -170,8 +170,8 @@ export function LightDot({ light, title, size = 'md' }: { light: Light; title?: 
   return <span aria-label={title ?? LIGHT_LABEL[light]} title={title ?? LIGHT_LABEL[light]} className={`inline-block shrink-0 rounded-full ${size === 'sm' ? 'h-2.5 w-2.5' : 'h-3.5 w-3.5'} ${LIGHT_DOT[light]}`} />
 }
 
-/** Les six feux d'un dossier, cliquables. */
-export function DossierDots({ sale, documents, onPick }: { sale: Pick<AgencySale, 'warranty_extension' | 'warranty_cost'>; documents: AgencySaleDocument[] | undefined; onPick?: (kind: DocumentKind, doc: AgencySaleDocument | null) => void }) {
+/** Les feux d'un dossier (une pièce exigée = un feu), cliquables. */
+export function DossierDots({ sale, documents, onPick }: { sale: Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at'>; documents: AgencySaleDocument[] | undefined; onPick?: (kind: DocumentKind, doc: AgencySaleDocument | null) => void }) {
   const kinds = requiredKinds(sale)
   const missing = kinds.filter((kind) => !documentOfKind(documents, kind)).length
   return (
@@ -340,8 +340,8 @@ export function DossierSlots({
   const saleId = documents[0]?.sale_id
   const pendingOthers = pending.filter((item) => item.kind === 'autre')
   const otherPicker = useRef<HTMLInputElement>(null)
-  // Une garantie déposée avant que le montant soit remis à zéro reste visible, pour pouvoir la retirer.
-  const shown = !kinds.includes('garantie') && documentOfKind(documents, 'garantie') ? REQUIRED_KINDS : kinds
+  // Une pièce déposée alors qu'elle n'est plus exigée (garantie remise à zéro, vente antidatée) reste visible, pour pouvoir la retirer.
+  const shown = REQUIRED_KINDS.filter((kind) => kinds.includes(kind) || documentOfKind(documents, kind))
   return (
     <div className="space-y-2">
       {shown.map((kind) => (

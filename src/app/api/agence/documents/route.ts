@@ -26,7 +26,7 @@ const BUCKET = 'agency-docs'
  * dépôt porte le numéro de version suivant. À partir de la version 2, la page
  * Contrôles signale la pièce aux administrateurs.
  */
-const KINDS: [DocumentKind, ...DocumentKind[]] = ['bon_reservation', 'attestation_vente', 'infos_vente', 'cession', 'carte_grise', 'garantie', 'autre']
+const KINDS: [DocumentKind, ...DocumentKind[]] = ['bon_reservation', 'attestation_vente', 'infos_vente', 'cession', 'carte_grise', 'controle_technique', 'garantie', 'autre']
 
 const prepareSchema = z.object({
   saleId: z.string().uuid(),

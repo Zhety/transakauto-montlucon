@@ -283,10 +283,14 @@ export function needsReview(doc: Pick<AgencySaleDocument, 'check_status' | 'revi
 
 export const REVIEW_STATUSES: CheckStatus[] = ['ecart', 'doute', 'illisible', 'erreur']
 
-/** Types de pièces du dossier de vente. Les six premiers sont obligatoires (la garantie seulement si une garantie a été vendue). */
-export type DocumentKind = 'bon_reservation' | 'attestation_vente' | 'infos_vente' | 'cession' | 'carte_grise' | 'garantie' | 'autre'
+/**
+ * Types de pièces du dossier de vente. Les sept premiers sont obligatoires : contrôle
+ * technique et contrat de garantie pour les ventes à partir du 14/12/2026 (avant,
+ * le contrat de garantie n'était demandé que si une extension avait été vendue).
+ */
+export type DocumentKind = 'bon_reservation' | 'attestation_vente' | 'infos_vente' | 'cession' | 'carte_grise' | 'controle_technique' | 'garantie' | 'autre'
 
-export const REQUIRED_KINDS: Exclude<DocumentKind, 'autre'>[] = ['bon_reservation', 'attestation_vente', 'infos_vente', 'cession', 'carte_grise', 'garantie']
+export const REQUIRED_KINDS: Exclude<DocumentKind, 'autre'>[] = ['bon_reservation', 'attestation_vente', 'infos_vente', 'cession', 'carte_grise', 'controle_technique', 'garantie']
 
 export const DOCUMENT_KIND_LABEL: Record<DocumentKind, string> = {
   bon_reservation: 'Bon de réservation',
@@ -294,7 +298,8 @@ export const DOCUMENT_KIND_LABEL: Record<DocumentKind, string> = {
   infos_vente: 'Informations relatives à la vente',
   cession: 'Certificat de cession',
   carte_grise: 'Carte grise barrée',
-  garantie: 'Garantie',
+  controle_technique: 'Contrôle technique',
+  garantie: 'Contrat de garantie',
   autre: 'Autre pièce',
 }
 
@@ -305,6 +310,7 @@ export const DOCUMENT_KIND_SHORT: Record<DocumentKind, string> = {
   infos_vente: 'Infos',
   cession: 'Cession',
   carte_grise: 'CG',
+  controle_technique: 'CT',
   garantie: 'Garantie',
   autre: 'Autres',
 }
@@ -316,13 +322,16 @@ const DOCUMENT_KIND_FILE: Record<Exclude<DocumentKind, 'autre'>, string> = {
   infos_vente: 'INFORMATIONS VENTE',
   cession: 'CESSION',
   carte_grise: 'CARTE GRISE BARREE',
-  garantie: 'GARANTIE',
+  controle_technique: 'CONTROLE TECHNIQUE',
+  garantie: 'CONTRAT DE GARANTIE',
 }
 
-/** Les six pièces sont exigées pour toutes les ventes saisies dans l'espace (ouvert en novembre 2026). */
+/** Les pièces sont exigées pour toutes les ventes saisies dans l'espace (ouvert en novembre 2026). */
 export const DOCS_REQUIRED_FROM = '2000-01-01'
+/** Contrôle technique et contrat de garantie exigés sur toutes les ventes à partir de cette date. */
+export const CT_AND_WARRANTY_FROM = '2026-12-14'
 
-type WarrantyScope = Pick<AgencySale, 'warranty_extension' | 'warranty_cost'>
+type WarrantyScope = Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at'>
 type DossierScope = Pick<AgencySale, 'sold_at' | 'docs_exempt'> & WarrantyScope
 
 export type RequiredKind = Exclude<DocumentKind, 'autre'>
@@ -331,14 +340,18 @@ export function docsRequired(sale: Pick<AgencySale, 'sold_at' | 'docs_exempt'>):
   return !sale.docs_exempt && sale.sold_at >= DOCS_REQUIRED_FROM
 }
 
-/** Une garantie a été vendue : prix de vente et prix d'achat renseignés. Sinon la pièce « garantie » n'est pas demandée. */
-export function hasWarranty(sale: WarrantyScope): boolean {
+/** Une garantie a été vendue : prix de vente et prix d'achat renseignés. */
+export function hasWarranty(sale: Pick<AgencySale, 'warranty_extension' | 'warranty_cost'>): boolean {
   return Number(sale.warranty_extension) > 0 && Number(sale.warranty_cost) > 0
 }
 
-/** Pièces exigées pour cette vente : les six, ou cinq sans la garantie quand aucune n'a été vendue. */
+/**
+ * Pièces exigées pour cette vente : les sept à partir du 14/12/2026 ; avant, ni le
+ * contrôle technique, ni le contrat de garantie quand aucune extension n'a été vendue.
+ */
 export function requiredKinds(sale: WarrantyScope): RequiredKind[] {
-  return hasWarranty(sale) ? REQUIRED_KINDS : REQUIRED_KINDS.filter((kind) => kind !== 'garantie')
+  const recent = (sale.sold_at || '9999') >= CT_AND_WARRANTY_FROM
+  return REQUIRED_KINDS.filter((kind) => (kind === 'controle_technique' ? recent : kind === 'garantie' ? recent || hasWarranty(sale) : true))
 }
 
 /** La pièce courante d'un type donné (les versions remplacées sont ignorées). */
@@ -667,11 +680,12 @@ export function monthCosts(costs: AgencyCost[], key: string): AgencyCost[] {
 
 // --- Formats ---------------------------------------------------------------
 
-const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
-const eurosCents = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 })
+// Tous les montants s'affichent au centime (deux décimales, jamais arrondis à l'euro) ;
+// les calculs gardent leur précision complète, seul l'affichage est coupé au centime.
+const eurosCents = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-export function formatEuros(value: number, cents = false): string {
-  return (cents ? eurosCents : euros).format(value)
+export function formatEuros(value: number, _cents = true): string {
+  return eurosCents.format(value)
 }
 
 export function formatDay(iso: string): string {

@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
-import { formatDay } from '@/lib/agency'
-import { brandLabel, formatKm, formatPrice, humanTitle, shortTitle } from '@/lib/listings'
+import { formatDay, formatEuros } from '@/lib/agency'
+import { brandLabel, formatKm, humanTitle, shortTitle } from '@/lib/listings'
 import { HISTORY_STATUS_LABELS, type HistoryStatus, type VehicleRow, priceDropPercent } from '@/lib/vehicles'
 import { Kpi, cardCls, fieldCls, tdCls, tdRight, thCls, thRight } from './ui'
 
@@ -30,6 +30,7 @@ export function HistoryChip({ status }: { status: HistoryStatus | null }) {
   return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${CHIP[status]}`}>{HISTORY_STATUS_LABELS[status]}</span>
 }
 
+const formatPrice = (value: number | null | undefined) => (value == null ? 'Prix sur demande' : formatEuros(value))
 const daysSince = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000))
 
 /**

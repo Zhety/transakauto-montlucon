@@ -3,12 +3,14 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { formatDay } from '@/lib/agency'
-import { type Listing, formatPrice, listingSpecs, listingUrl, shortTitle } from '@/lib/listings'
+import { formatDay, formatEuros } from '@/lib/agency'
+import { type Listing, listingSpecs, listingUrl, shortTitle } from '@/lib/listings'
 import { SOCIAL_KIND_LABELS, type SocialPost } from '@/lib/social'
 import { HISTORY_STATUS_LABELS, type ListingHistory, type ListingPriceChange, historySummaryText, priceDropPercent } from '@/lib/vehicles'
 import { ErrorBanner, cardCls, fieldCls, ghostBtn, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
 import { HistoryChip } from './vehicles-view'
+
+const formatPrice = (value: number | null | undefined) => (value == null ? 'Prix sur demande' : formatEuros(value))
 
 type VehicleListing = Listing & { price_previous: number | null; price_changed_at: string | null }
 

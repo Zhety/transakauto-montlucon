@@ -242,8 +242,8 @@ export function SaleForm({
   )
 
   // Commission et marge visibles seulement quand toutes les pièces exigées sont au vert
-  // (conformes selon l'agent ou contrôlées par un admin). Sans garantie vendue (0 € en vente
-  // ou en achat), la pièce « garantie » n'est pas demandée : cinq pièces au lieu de six.
+  // (conformes selon l'agent ou contrôlées par un admin). Sept pièces depuis le 14/12/2026
+  // (contrôle technique et contrat de garantie compris) ; avant, cinq ou six selon la garantie vendue.
   const presentKinds = new Set<DocumentKind>([...documents.filter(isCurrent).map((doc) => doc.kind), ...pending.map((item) => item.kind)])
   const required = docsRequired({ sold_at: payload.sold_at || todayIso(), docs_exempt: showAgency ? draft.docs_exempt : (initial?.docs_exempt ?? false) })
   const kinds = requiredKinds(payload)
@@ -488,7 +488,7 @@ export function SaleForm({
         <fieldset>
           <legend className="text-sm font-semibold">Facturé au client (TTC)</legend>
           <div className="mt-3 grid gap-4 sm:grid-cols-3">
-            <AmountField id="road_fees_ttc" label="Mise à la route TTC" value={draft.road_fees_ttc} onChange={set('road_fees_ttc')} />
+            <AmountField id="road_fees_ttc" label="Mise à la route (acompte) TTC" value={draft.road_fees_ttc} onChange={set('road_fees_ttc')} />
             <AmountField
               id="intermediation_ttc"
               label="Intermédiation TTC"
