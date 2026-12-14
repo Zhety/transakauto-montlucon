@@ -24,11 +24,11 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { buildPlaquette, filenameFor, loadDossier, slug, type AgentKind, type LoadedDossier } from '../src/lib/plaquette/build'
 import { writeContentWithClaudeCode } from '../src/lib/plaquette/claude-code'
-import { DEFAULT_SHOP, collectMandateHistory, mandateUrl } from '../src/lib/plaquette/history'
+import { DEFAULT_SHOP, collectMandateHistory, findMandateByRef, mandateUrl } from '../src/lib/plaquette/history'
 import { PlaquetteError } from '../src/lib/plaquette/types'
 import { prepareWorkDir } from '../src/lib/plaquette/workdir'
 
-const VERSION = '1.1.0'
+const VERSION = '1.2.0'
 const SITE = (process.env.PLAQUETTE_SITE_URL ?? 'https://leads.transakautomontlucon.com').replace(/\/$/, '')
 const TOKEN = process.env.PLAQUETTE_WORKER_TOKEN ?? ''
 const POLL_MS = Number(process.env.PLAQUETTE_POLL_MS ?? 15_000)
@@ -48,7 +48,16 @@ interface Produced {
 }
 
 /** Fiche → dossier de travail → Claude Code → PDF. Repli générique si Claude Code échoue. */
-async function produce(url: string, requestId: string, feesEur: number | null = null): Promise<Produced> {
+async function produce(input: string, requestId: string, feesEur: number | null = null): Promise<Produced> {
+  // Demande déposée depuis la fiche véhicule de l'espace agence : seulement le numéro VO.
+  let url = input.trim()
+  if (/^VO\d{4,12}$/i.test(url)) {
+    const ref = url.toUpperCase()
+    log(`Recherche du mandat ${ref} sur mytransak`)
+    const found = await findMandateByRef(DEFAULT_SHOP, ref, log)
+    if (!found) throw new PlaquetteError(`Aucun mandat ${ref} trouvé sur mytransak`, 'upstream')
+    url = found.sourceUrl
+  }
   const loaded: LoadedDossier = await loadDossier(url, log)
   const { dossier, assets } = loaded
   const dir = path.join(WORK_ROOT, `${slug(dossier.ref)}-${requestId.slice(0, 8)}`)

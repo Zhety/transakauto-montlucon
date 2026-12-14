@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { formatDay, formatEuros } from '@/lib/agency'
 import { type Listing, listingSpecs, listingUrl, shortTitle } from '@/lib/listings'
+import { PLAQUETTE_STATUS_LABELS } from '@/lib/plaquette/queue'
 import { SOCIAL_KIND_LABELS, type SocialPost } from '@/lib/social'
-import { HISTORY_STATUS_LABELS, type ListingHistory, type ListingPriceChange, historySummaryText, priceDropPercent } from '@/lib/vehicles'
+import { HISTORY_STATUS_LABELS, type ListingHistory, type ListingPriceChange, type VehiclePlaquette, type VehicleSale, historySummaryText, priceDropPercent } from '@/lib/vehicles'
 import { ErrorBanner, cardCls, fieldCls, ghostBtn, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
 import { HistoryChip } from './vehicles-view'
 
@@ -34,15 +35,21 @@ export function VehicleView({
   history,
   changes,
   posts,
+  sales,
+  plaquettes,
   listBase,
   publicationsHref,
+  ventesHref,
 }: {
   listing: VehicleListing
   history: ListingHistory | null
   changes: ListingPriceChange[]
   posts: SocialPost[]
+  sales: VehicleSale[]
+  plaquettes: VehiclePlaquette[]
   listBase: string
   publicationsHref: string
+  ventesHref: string
 }) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
@@ -96,6 +103,24 @@ export function VehicleView({
   }
 
   const pendingDrop = posts.find((post) => post.kind === 'baisse_prix' && post.status === 'a_valider')
+  const sale = sales.find((item) => !item.draft) ?? sales[0] ?? null
+  const plaquetteOpen = plaquettes.find((item) => item.status === 'en_attente' || item.status === 'en_cours') ?? null
+
+  /** Demande de plaquette : le service du Mac la produit et la dépose ici (quelques minutes). */
+  async function requestPlaquette() {
+    setBusy('plaquette')
+    setError(null)
+    try {
+      const response = await fetch('/api/agence/vehicules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'plaquette', listingId: listing.id }) })
+      const json = (await response.json().catch(() => ({}))) as { error?: string }
+      if (!response.ok) throw new Error(json.error ?? 'Demande impossible')
+      router.refresh()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Demande impossible')
+    } finally {
+      setBusy(null)
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -337,6 +362,60 @@ export function VehicleView({
               </ul>
             ) : (
               <p className="mt-3 text-sm text-muted">Aucun changement de prix depuis la mise en ligne.</p>
+            )}
+          </section>
+
+          {/* Vente rattachée (même numéro VO dans l'onglet Ventes) */}
+          <section className={cardCls}>
+            <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Vente</h2>
+            {sale ? (
+              <p className="mt-3 text-sm">
+                {sale.draft ? 'Brouillon de vente' : 'Vendu'} le <strong>{formatDay(sale.sold_at)}</strong>
+                {sale.seller_name ? ` par ${sale.seller_name}` : ''}
+                {sales.length > 1 && <span className="text-xs text-muted"> · {sales.length} ventes portent ce numéro VO</span>}
+                <Link href={`${ventesHref}?q=${encodeURIComponent(listing.source_ref)}`} className="ml-2 text-xs text-accent-ink hover:underline">
+                  voir dans Ventes
+                </Link>
+              </p>
+            ) : (
+              <p className="mt-3 text-sm text-muted">
+                Aucune vente saisie avec ce numéro VO.{' '}
+                <Link href={`${ventesHref}?vo=${listing.source_ref}&vehicule=${encodeURIComponent(shortTitle(listing))}`} className="text-accent-ink hover:underline">
+                  Saisir la vente
+                </Link>
+              </p>
+            )}
+          </section>
+
+          {/* Plaquette PDF (produite par le service du Mac) */}
+          <section className={cardCls}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Plaquette PDF</h2>
+              <button type="button" onClick={() => void requestPlaquette()} disabled={busy === 'plaquette' || Boolean(plaquetteOpen)} className={ghostBtn}>
+                {plaquetteOpen ? 'Plaquette en préparation…' : busy === 'plaquette' ? 'Envoi…' : plaquettes.length ? 'Refaire la plaquette' : 'Demander la plaquette'}
+              </button>
+            </div>
+            {plaquettes.length === 0 ? (
+              <p className="mt-3 text-sm text-muted">Aucune plaquette pour ce véhicule. La demande est traitée par le service du Mac de l’agence en quelques minutes.</p>
+            ) : (
+              <ul className="mt-3 space-y-1.5 text-sm">
+                {plaquettes.map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs text-muted">{formatWhen(item.created_at)}</span>
+                    <span>
+                      {item.status === 'prete' && item.download_url ? (
+                        <a href={item.download_url} className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:underline">
+                          Télécharger le PDF
+                        </a>
+                      ) : (
+                        <span className={`rounded-full px-2 py-0.5 text-xs ${item.status === 'erreur' ? 'bg-red-50 text-red-700' : 'bg-sky-50 text-sky-700'}`} title={item.error ?? undefined}>
+                          {PLAQUETTE_STATUS_LABELS[item.status]}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
 

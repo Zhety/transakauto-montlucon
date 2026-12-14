@@ -58,6 +58,12 @@ export interface ListingPriceChange {
 }
 
 /** Ce que la liste des véhicules affiche pour chaque voiture. */
+/** Vente de l'espace agence rattachée à un numéro VO. */
+export type VehicleSale = { id: string; sold_at: string; draft: boolean; seller_name: string | null }
+
+/** Plaquette PDF demandée pour un numéro VO (file `plaquettes`). */
+export type VehiclePlaquette = { id: string; created_at: string; status: 'en_attente' | 'en_cours' | 'prete' | 'erreur'; error: string | null; download_url: string | null }
+
 export type VehicleRow = Pick<
   Listing,
   'id' | 'source_ref' | 'slug' | 'title' | 'brand' | 'model' | 'price' | 'mileage' | 'year' | 'energy' | 'transmission' | 'color' | 'photos' | 'status' | 'first_seen_at' | 'removed_at'
@@ -67,6 +73,8 @@ export type VehicleRow = Pick<
   history_status: HistoryStatus | null
   history_read_at: string | null
   history_items: number
+  /** Date de la vente saisie dans l'espace agence avec ce numéro VO, s'il y en a une. */
+  sold_at: string | null
 }
 
 const favorable = (result: string) => /favorable/i.test(result) && !/d[ée]favorable/i.test(result)

@@ -81,6 +81,8 @@ export interface AgencySale {
   sold_at: string
   vehicle: string
   plate: string | null
+  /** Numéro VO du véhicule sur le site annonces (relie la vente à la fiche, aux plaquettes, à l'historique). */
+  source_ref: string | null
   road_fees_ttc: number
   intermediation_ttc: number
   warranty_extension: number

@@ -202,7 +202,10 @@ export function VehiclesView({ rows, detailBase }: { rows: VehicleRow[]; detailB
                       </span>
                     </Link>
                   </td>
-                  <td className={`${tdCls} whitespace-nowrap font-mono text-xs`}>{row.source_ref}</td>
+                  <td className={`${tdCls} whitespace-nowrap font-mono text-xs`}>
+                    {row.source_ref}
+                    {row.sold_at && <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-medium text-emerald-700">Vendu le {formatDay(row.sold_at)}</span>}
+                  </td>
                   <td className={`${tdRight} whitespace-nowrap`}>
                     <span className="font-semibold tabular-nums">{formatPrice(row.price)}</span>
                     {drop !== null && (

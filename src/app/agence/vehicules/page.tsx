@@ -16,10 +16,12 @@ async function loadRows(): Promise<VehicleRow[]> {
   if (!canWriteLeads) return []
   const admin = createAdminSupabase()
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString()
-  const [{ data: listings, error }, { data: histories }] = await Promise.all([
+  const [{ data: listings, error }, { data: histories }, { data: sales }] = await Promise.all([
     admin.from('listings').select(LISTING_FIELDS).or(`status.eq.active,removed_at.gte.${since}`).order('first_seen_at', { ascending: false }).order('source_ref', { ascending: false }),
     admin.from('listing_histories').select('listing_id, status, read_at, history'),
+    admin.from('agency_sales').select('source_ref, sold_at').not('source_ref', 'is', null).eq('draft', false),
   ])
+  const soldByRef = new Map((sales ?? []).map((row) => [row.source_ref as string, row.sold_at as string]))
   if (error) throw new Error(`Véhicules indisponibles : ${error.message}`)
   const byListing = new Map((histories ?? []).map((row) => [row.listing_id as string, row as Pick<ListingHistory, 'listing_id' | 'status' | 'read_at' | 'history'>]))
   return ((listings ?? []) as unknown as (Listing & { price_previous: number | null; price_changed_at: string | null })[]).map((listing) => {
@@ -29,6 +31,7 @@ async function loadRows(): Promise<VehicleRow[]> {
       history_status: history?.status ?? null,
       history_read_at: history?.read_at ?? null,
       history_items: (history?.history?.maintenance?.items.length ?? 0) + (history?.history?.inspection ? 1 : 0),
+      sold_at: soldByRef.get(listing.source_ref) ?? null,
     }
   })
 }

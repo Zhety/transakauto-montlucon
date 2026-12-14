@@ -1,7 +1,7 @@
 'use client'
 
 import type { AgencySale, AgencyUser } from '@/lib/agency'
-import { SaleForm } from './sale-form'
+import { SaleForm, type SalePrefill } from './sale-form'
 import { Modal } from './ui'
 import type { useDocuments } from './use-documents'
 
@@ -13,8 +13,11 @@ export function SaleModal({
   docs,
   onSaved,
   onClose,
+  prefill,
 }: {
   editing: AgencySale | null
+  /** Nouvelle vente ouverte depuis une fiche véhicule. */
+  prefill?: SalePrefill
   user: AgencyUser
   users: AgencyUser[]
   docs: ReturnType<typeof useDocuments>
@@ -38,6 +41,7 @@ export function SaleModal({
         sellerId={sellerId}
         showAgency={admin}
         initial={editing}
+        prefill={prefill}
         documents={editing ? docs.bySale.get(editing.id) ?? [] : []}
         onSaved={onSaved}
         onDocumentAdded={docs.add}

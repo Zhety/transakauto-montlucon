@@ -6,7 +6,7 @@ export async function listPlaquetteRequests(): Promise<PlaquetteQueueState> {
   if (!canWriteLeads) return { requests: [], workerSeenAt: null, error: 'Supabase non configuré' }
   const admin = createAdminSupabase()
 
-  const [{ data: rows, error }, { data: members }, { data: worker }] = await Promise.all([
+  const [{ data: rows, error }, { data: members }, { data: worker }, { data: agencyUsers }] = await Promise.all([
     admin
       .from('plaquettes')
       .select('*')
@@ -14,6 +14,7 @@ export async function listPlaquetteRequests(): Promise<PlaquetteQueueState> {
       .limit(30),
     admin.from('members').select('id, first_name, last_name'),
     admin.from('plaquette_worker').select('seen_at').eq('id', 'mac').maybeSingle(),
+    admin.from('agency_users').select('id, first_name, last_name'),
   ])
 
   if (error) {
@@ -28,7 +29,7 @@ export async function listPlaquetteRequests(): Promise<PlaquetteQueueState> {
   }
 
   const names = new Map(
-    (members ?? []).map((member) => [member.id as string, [member.first_name, member.last_name].filter(Boolean).join(' ')]),
+    [...(members ?? []), ...(agencyUsers ?? [])].map((member) => [member.id as string, [member.first_name, member.last_name].filter(Boolean).join(' ')]),
   )
 
   // Un seul appel au stockage pour tous les liens : signer les PDF un par un
@@ -68,7 +69,7 @@ export async function listPlaquetteRequests(): Promise<PlaquetteQueueState> {
       error: (row.error as string | null) ?? null,
       pdf_filename: (row.pdf_filename as string | null) ?? null,
       download_url: downloadUrl,
-      requested_by_name: row.requested_by ? (names.get(row.requested_by as string) ?? null) : null,
+      requested_by_name: names.get((row.requested_by ?? row.requested_by_agency) as string) ?? null,
       started_at: (row.started_at as string | null) ?? null,
       finished_at: (row.finished_at as string | null) ?? null,
     }

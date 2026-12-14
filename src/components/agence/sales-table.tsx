@@ -1,5 +1,7 @@
 'use client'
 
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { type AgencySale, type AgencySaleDocument, type AgencyUser, agentShare, buyerName, computeSale, docsRequired, dossierValidated, formatDay, formatEuros, greenKinds, requiredKinds, sumSales } from '@/lib/agency'
 import { DossierDots } from './documents'
 import { ReviewCell } from './review-modal'
@@ -44,6 +46,9 @@ export function SalesTable({
   if (sales.length === 0) return <p className="mt-3 text-sm text-muted">{emptyText}</p>
   const admin = mode === 'admin'
   const actions = Boolean(onEdit || onRemove)
+  // Fiche véhicule de l'espace agence : même base que la page courante (/agence sur le domaine principal, rien sur agence.).
+  const pathname = usePathname()
+  const vehiclesBase = `${pathname.startsWith('/agence') ? '/agence' : ''}/vehicules`
   // La commission du commercial n'apparaît (et n'est comptée) que sur les dossiers validés : toutes les pièces exigées au vert.
   // Les brouillons ne comptent dans aucun total.
   const counted = sales.filter((sale) => !sale.draft)
@@ -105,6 +110,11 @@ export function SalesTable({
                 {admin && <td className={`${tdCls} whitespace-nowrap`}>{seller ? seller.first_name : '—'}</td>}
                 <td className={`${tdCls} max-w-64`}>
                   <span className="block truncate font-medium" title={sale.vehicle}>{sale.vehicle}</span>
+                  {sale.source_ref && (
+                    <Link href={`${vehiclesBase}/${sale.source_ref}`} className="font-mono text-[11px] text-accent-ink hover:underline">
+                      {sale.source_ref}
+                    </Link>
+                  )}
                   <span className="block truncate text-xs text-muted" title={sale.comment ?? undefined}>
                     {sale.plate ?? ''}
                     {sale.comment ? `${sale.plate ? ' · ' : ''}${sale.comment}` : ''}

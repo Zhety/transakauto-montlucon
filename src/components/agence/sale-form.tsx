@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   type AgencySale,
   type AgencySaleDocument,
@@ -25,6 +25,7 @@ import { Money, describeError, fieldCls, ghostBtn, labelCls, primaryBtn } from '
 type Draft = {
   seller_id: string
   sold_at: string
+  source_ref: string
   vehicle: string
   plate: string
   road_fees_ttc: string
@@ -52,11 +53,17 @@ type Draft = {
   eplaque_done: boolean
 }
 
-function emptyDraft(sellerId: string): Draft {
+/** Véhicule du stock proposé dans la liste des numéros VO. */
+export type StockItem = { source_ref: string; title: string; status: string }
+
+export type SalePrefill = { source_ref?: string; vehicle?: string }
+
+function emptyDraft(sellerId: string, prefill?: SalePrefill): Draft {
   return {
     seller_id: sellerId,
     sold_at: todayIso(),
-    vehicle: '',
+    source_ref: prefill?.source_ref ?? '',
+    vehicle: prefill?.vehicle ?? '',
     plate: '',
     road_fees_ttc: '',
     intermediation_ttc: '',
@@ -89,6 +96,7 @@ function fromSale(sale: AgencySale): Draft {
   return {
     seller_id: sale.seller_id,
     sold_at: sale.sold_at,
+    source_ref: sale.source_ref ?? '',
     vehicle: sale.vehicle,
     plate: sale.plate ?? '',
     road_fees_ttc: s(sale.road_fees_ttc),
@@ -135,6 +143,7 @@ export function SaleForm({
   sellerId,
   showAgency,
   initial,
+  prefill,
   documents = [],
   onSaved,
   onDocumentAdded,
@@ -151,6 +160,8 @@ export function SaleForm({
   /** Afficher la part agence (admins). */
   showAgency: boolean
   initial?: AgencySale | null
+  /** Nouvelle vente ouverte depuis une fiche véhicule : numéro VO et désignation déjà remplis. */
+  prefill?: SalePrefill
   /** Pièces déjà déposées sur la vente modifiée. */
   documents?: AgencySaleDocument[]
   onSaved: (sale: AgencySale) => void
@@ -159,7 +170,22 @@ export function SaleForm({
   onPreview?: (doc: AgencySaleDocument) => void
   onCancel?: () => void
 }) {
-  const [draft, setDraft] = useState<Draft>(() => (initial ? fromSale(initial) : emptyDraft(sellerId)))
+  const [draft, setDraft] = useState<Draft>(() => (initial ? fromSale(initial) : emptyDraft(sellerId, prefill)))
+  const [stock, setStock] = useState<StockItem[]>([])
+
+  // Numéros VO du stock (et des véhicules retirés récemment) pour relier la vente à la fiche.
+  useEffect(() => {
+    fetch('/api/agence/vehicules', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((json: { stock?: StockItem[] } | null) => setStock(json?.stock ?? []))
+      .catch(() => undefined)
+  }, [])
+
+  function chooseRef(value: string) {
+    const ref = value.trim().toUpperCase()
+    const item = stock.find((entry) => entry.source_ref === ref)
+    setDraft((current) => ({ ...current, source_ref: value, vehicle: item && !current.vehicle.trim() ? item.title : current.vehicle }))
+  }
   const [pending, setPending] = useState<PendingDocument[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -211,6 +237,7 @@ export function SaleForm({
     () => ({
       seller_id: draft.seller_id,
       sold_at: draft.sold_at,
+      source_ref: draft.source_ref.trim().toUpperCase() || null,
       vehicle: draft.vehicle.trim(),
       plate: draft.plate.trim().toUpperCase() || null,
       road_fees_ttc: amount(draft.road_fees_ttc),
@@ -376,6 +403,26 @@ export function SaleForm({
             Date de vente
           </label>
           <input id="sold_at" type="date" required className={fieldCls} value={draft.sold_at} onChange={set('sold_at')} />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="source_ref">
+            Numéro VO
+          </label>
+          <input
+            id="source_ref"
+            list="sale-stock-refs"
+            placeholder="VO12345678"
+            className={`${fieldCls} font-mono uppercase`}
+            value={draft.source_ref}
+            onChange={(event) => chooseRef(event.target.value)}
+          />
+          <datalist id="sale-stock-refs">
+            {stock.map((item) => (
+              <option key={item.source_ref} value={item.source_ref}>
+                {item.title}{item.status !== 'active' ? ' (retiré)' : ''}
+              </option>
+            ))}
+          </datalist>
         </div>
         <div className={pickSeller ? '' : 'sm:col-span-1 lg:col-span-2'}>
           <label className={labelCls} htmlFor="vehicle">

@@ -1,5 +1,6 @@
 'use client'
 
+import { useSearchParams } from 'next/navigation'
 import { useCallback, useMemo, useState } from 'react'
 import { type AgencySale, type AgencySaleDocument, type AgencyUser, addMonths, buyerName, currentMonthKey, dossierComplete, formatEuros, monthKey, monthLabel, sumSales } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
@@ -24,11 +25,15 @@ const fold = (value: string | null | undefined) => (value ?? '').normalize('NFD'
  */
 export function SalesHistory({ initialSales, initialDocuments, user, users }: { initialSales: AgencySale[]; initialDocuments: AgencySaleDocument[]; user: AgencyUser; users: AgencyUser[] }) {
   const admin = user.role === 'admin'
+  const params = useSearchParams()
+  // Depuis une fiche véhicule : le formulaire s'ouvre avec le numéro VO et la désignation.
+  const prefillRef = params.get('vo')?.toUpperCase() ?? ''
+  const prefill = /^VO\d{4,12}$/.test(prefillRef) ? { source_ref: prefillRef, vehicle: params.get('vehicule') ?? '' } : undefined
   const [sales, setSales] = useState(initialSales)
-  const [modal, setModal] = useState<'closed' | 'new' | AgencySale>('closed')
+  const [modal, setModal] = useState<'closed' | 'new' | AgencySale>(prefill ? 'new' : 'closed')
   const [reviewing, setReviewing] = useState<AgencySale | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(params.get('q') ?? '')
   const [month, setMonth] = useState(currentMonthKey)
   const [sellerId, setSellerId] = useState('')
   const [incompleteOnly, setIncompleteOnly] = useState(false)
@@ -49,7 +54,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
       .filter((sale) => !sellerId || sale.seller_id === sellerId || sale.split_with === sellerId)
       .filter((sale) => !incompleteOnly || !dossierComplete(sale, docs.bySale.get(sale.id)))
       .filter((sale) => !draftsOnly || sale.draft)
-      .filter((sale) => !needle || fold(`${sale.vehicle} ${sale.plate ?? ''} ${buyerName(sale) ?? ''} ${sale.vendor_name ?? ''}`).includes(needle))
+      .filter((sale) => !needle || fold(`${sale.vehicle} ${sale.plate ?? ''} ${sale.source_ref ?? ''} ${buyerName(sale) ?? ''} ${sale.vendor_name ?? ''}`).includes(needle))
       .sort((a, b) => b.sold_at.localeCompare(a.sold_at) || b.created_at.localeCompare(a.created_at))
   }, [sales, month, sellerId, incompleteOnly, draftsOnly, query, docs.bySale])
   const totals = useMemo(() => sumSales(filtered.filter((sale) => !sale.draft)), [filtered])
@@ -165,7 +170,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
           onClose={() => setReviewing(null)}
         />
       )}
-      {modal !== 'closed' && <SaleModal editing={editing} user={user} users={users} docs={docs} onSaved={upsert} onClose={closeModal} />}
+      {modal !== 'closed' && <SaleModal editing={editing} user={user} users={users} docs={docs} prefill={prefill} onSaved={upsert} onClose={closeModal} />}
 
       {docs.preview && (
         <DocumentPreview
