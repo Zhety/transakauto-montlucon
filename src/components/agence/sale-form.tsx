@@ -242,8 +242,7 @@ export function SaleForm({
   )
 
   // Commission et marge visibles seulement quand toutes les pièces exigées sont au vert
-  // (conformes selon l'agent ou contrôlées par un admin). Sept pièces depuis le 14/12/2026
-  // (contrôle technique et contrat de garantie compris) ; avant, cinq ou six selon la garantie vendue.
+  // (conformes selon l'agent ou contrôlées par un admin). Sept pièces pour toutes les ventes.
   const presentKinds = new Set<DocumentKind>([...documents.filter(isCurrent).map((doc) => doc.kind), ...pending.map((item) => item.kind)])
   const required = docsRequired({ sold_at: payload.sold_at || todayIso(), docs_exempt: showAgency ? draft.docs_exempt : (initial?.docs_exempt ?? false) })
   const kinds = requiredKinds(payload)

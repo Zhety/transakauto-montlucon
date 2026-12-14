@@ -283,11 +283,7 @@ export function needsReview(doc: Pick<AgencySaleDocument, 'check_status' | 'revi
 
 export const REVIEW_STATUSES: CheckStatus[] = ['ecart', 'doute', 'illisible', 'erreur']
 
-/**
- * Types de pièces du dossier de vente. Les sept premiers sont obligatoires : contrôle
- * technique et contrat de garantie pour les ventes à partir du 14/12/2026 (avant,
- * le contrat de garantie n'était demandé que si une extension avait été vendue).
- */
+/** Types de pièces du dossier de vente. Les sept premiers sont obligatoires sur toutes les ventes (contrôle technique et contrat de garantie compris). */
 export type DocumentKind = 'bon_reservation' | 'attestation_vente' | 'infos_vente' | 'cession' | 'carte_grise' | 'controle_technique' | 'garantie' | 'autre'
 
 export const REQUIRED_KINDS: Exclude<DocumentKind, 'autre'>[] = ['bon_reservation', 'attestation_vente', 'infos_vente', 'cession', 'carte_grise', 'controle_technique', 'garantie']
@@ -328,8 +324,6 @@ const DOCUMENT_KIND_FILE: Record<Exclude<DocumentKind, 'autre'>, string> = {
 
 /** Les pièces sont exigées pour toutes les ventes saisies dans l'espace (ouvert en novembre 2026). */
 export const DOCS_REQUIRED_FROM = '2000-01-01'
-/** Contrôle technique et contrat de garantie exigés sur toutes les ventes à partir de cette date. */
-export const CT_AND_WARRANTY_FROM = '2026-12-14'
 
 type WarrantyScope = Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at'>
 type DossierScope = Pick<AgencySale, 'sold_at' | 'docs_exempt'> & WarrantyScope
@@ -345,13 +339,9 @@ export function hasWarranty(sale: Pick<AgencySale, 'warranty_extension' | 'warra
   return Number(sale.warranty_extension) > 0 && Number(sale.warranty_cost) > 0
 }
 
-/**
- * Pièces exigées pour cette vente : les sept à partir du 14/12/2026 ; avant, ni le
- * contrôle technique, ni le contrat de garantie quand aucune extension n'a été vendue.
- */
-export function requiredKinds(sale: WarrantyScope): RequiredKind[] {
-  const recent = (sale.sold_at || '9999') >= CT_AND_WARRANTY_FROM
-  return REQUIRED_KINDS.filter((kind) => (kind === 'controle_technique' ? recent : kind === 'garantie' ? recent || hasWarranty(sale) : true))
+/** Pièces exigées pour cette vente : les sept, quelle que soit la date et même sans extension de garantie vendue (demande de Théo, 14/12/2026). */
+export function requiredKinds(_sale: WarrantyScope): RequiredKind[] {
+  return REQUIRED_KINDS
 }
 
 /** La pièce courante d'un type donné (les versions remplacées sont ignorées). */
