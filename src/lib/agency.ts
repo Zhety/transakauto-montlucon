@@ -138,6 +138,13 @@ export const REVIEW_PARTY_LABEL: Record<ReviewParty, string> = { vendor: 'Vendeu
 /** Objectif : la moitié des avis possibles (deux par vente : vendeur et acheteur). */
 export const REVIEW_TARGET = 0.5
 export const REVIEWS_PER_SALE = 2
+/** Objectif : une vente sur trois avec extension de garantie (objectif fixé le 15/12/2026). */
+export const WARRANTY_TARGET = 0.3
+
+/** Nombre de garanties (ou d'avis) qu'il manque pour atteindre un objectif, 0 s'il est atteint. */
+export function missingForTarget(count: number, total: number, target: number): number {
+  return Math.max(0, Math.ceil(total * target - 1e-9) - count)
+}
 
 export type ReviewFields = Pick<AgencySale, 'vendor_review_stars' | 'vendor_review_text' | 'vendor_review_at' | 'buyer_review_stars' | 'buyer_review_text' | 'buyer_review_at'>
 
@@ -174,9 +181,10 @@ export function reviewStat(sales: (ReviewFields & Pick<AgencySale, 'draft'>)[]):
 }
 
 /** Ventes avec une extension de garantie vendue (case « Extension de garantie » renseignée, > 0), sur les ventes comptées. */
-export function warrantyStat(sales: Pick<AgencySale, 'warranty_extension' | 'draft'>[]): RatioStat {
+export function warrantyStat(sales: Pick<AgencySale, 'warranty_extension' | 'draft'>[]): RatioStat & { target: number } {
   const counted = sales.filter((sale) => !sale.draft)
-  return ratio(counted.filter((sale) => Number(sale.warranty_extension) > 0).length, counted.length)
+  const stat = ratio(counted.filter((sale) => Number(sale.warranty_extension) > 0).length, counted.length)
+  return { ...stat, target: Math.ceil(stat.total * WARRANTY_TARGET - 1e-9) }
 }
 
 /** Dossiers Eplaque (carte grise via Eplaque) sur les ventes comptées : nombre, part, en cours / terminés. */

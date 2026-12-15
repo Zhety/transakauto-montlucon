@@ -17,9 +17,12 @@ import {
   dossierValidated,
   formatEuros,
   formatRate,
+  missingForTarget,
   monthCosts,
   monthKey,
   monthLabel,
+  REVIEW_TARGET,
+  WARRANTY_TARGET,
   reviewStat,
   royaltyHt,
   sumSales,
@@ -38,6 +41,11 @@ import { Kpi, Money, cardCls, primaryBtn, tdCls, tdRight, thCls, thRight } from 
 import { monthOptions, useDocuments } from './use-documents'
 
 const pct = (value: number) => `${Math.round(value * 100)} %`
+/** Couleur d'un ratio face à son objectif : vert atteint, rouge en dessous, neutre sans donnée. */
+const goal = (rate: number | null, target: number): 'good' | 'bad' | 'default' => (rate === null ? 'default' : rate >= target ? 'good' : 'bad')
+const goalCls = (rate: number | null, target: number) => (rate === null ? '' : rate >= target ? 'text-emerald-700' : 'text-red-700')
+const TARGET_WARRANTY = `objectif ${Math.round(WARRANTY_TARGET * 100)} %`
+const TARGET_REVIEWS = `objectif ${Math.round(REVIEW_TARGET * 100)} %`
 const avg = (total: number, count: number) => (count ? total / count : 0)
 const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? 's' : ''}`
 
@@ -148,6 +156,9 @@ export function DashboardView({
   const result = s.agencyNet - threshold
   const coverage = threshold > 0 ? Math.min(100, Math.max(0, (s.agencyNet / threshold) * 100)) : 100
   const profitable = result >= 0
+  /** Garanties et avis qu'il manque sur la période pour atteindre les objectifs (30 % des ventes, 50 % des avis possibles). */
+  const warrantyMissing = missingForTarget(s.warranties, s.count, WARRANTY_TARGET)
+  const reviewsMissing = missingForTarget(s.reviews.count, s.reviews.total, REVIEW_TARGET)
   const label = periodLabel(period)
 
   /** Une ligne de chiffres par mois affiché dans les graphiques. */
@@ -263,10 +274,20 @@ export function DashboardView({
         <Kpi label="Inter. + MAR HT moy." value={euros(s.interRoadAvg)} hint={`par vente · inter. ${euros(s.interHtAvg)} + MAR ${euros(s.roadHtAvg)}`} />
         <Kpi label="Panier TTC moyen" value={euros(s.basketTtcAvg)} hint="par vente" />
         <Kpi label="Garanties vendues" value={String(s.warranties)} hint={`sur ${plural(s.count, 'vente')}`} />
-        <Kpi label="Ratio garantie" value={pct(s.warrantyRatio)} tone={s.warrantyRatio >= 0.5 ? 'good' : 'default'} hint="ventes avec garantie" />
+        <Kpi
+          label="Ratio garantie"
+          value={pct(s.warrantyRatio)}
+          tone={goal(s.count ? s.warrantyRatio : null, WARRANTY_TARGET)}
+          hint={s.count ? (warrantyMissing ? `${TARGET_WARRANTY} · manque ${plural(warrantyMissing, 'garantie')}` : `${TARGET_WARRANTY} atteint`) : TARGET_WARRANTY}
+        />
         <Kpi label="Garantie moyenne" value={euros(s.warrantyAvg)} hint="prix de vente TTC" />
         <Kpi label="Marge garantie" value={euros(s.warrantyMargin)} hint={s.tca > 0 ? `TCA ${euros(s.tca)}` : 'vente − achat'} />
-        <Kpi label="Avis Google" value={`${s.reviews.count} / ${s.reviews.total}`} tone={s.reviews.rate !== null && s.reviews.rate >= 0.5 ? 'good' : 'default'} hint={`${formatRate(s.reviews.rate)} des avis possibles · note ${stars(s.reviews.averageStars)}`} />
+        <Kpi
+          label="Avis Google"
+          value={`${s.reviews.count} / ${s.reviews.total}`}
+          tone={goal(s.reviews.rate, REVIEW_TARGET)}
+          hint={`${formatRate(s.reviews.rate)} des avis possibles · ${reviewsMissing ? `${TARGET_REVIEWS} · manque ${reviewsMissing} avis` : `${TARGET_REVIEWS} atteint`} · note ${stars(s.reviews.averageStars)}`}
+        />
       </div>
 
       {/* Évolution mois par mois : trait = moyenne des mois avec activité */}
@@ -390,8 +411,8 @@ export function DashboardView({
                         <div><dt className="text-muted">CA HT</dt><dd className="font-medium text-ink">{euros(row.revenueHt)}</dd></div>
                         <div><dt className="text-muted">Net agence</dt><dd className="font-medium text-ink">{euros(row.agencyNet)}</dd></div>
                         <div><dt className="text-muted">Inter. HT moy.</dt><dd className="font-medium text-ink">{row.count ? euros(row.interHtAvg) : '—'}</dd></div>
-                        <div><dt className="text-muted">Garanties</dt><dd className="font-medium text-ink">{row.count ? `${row.warranties} · ${pct(row.warrantyRatio)}` : '—'}</dd></div>
-                        <div><dt className="text-muted">Avis Google</dt><dd className="font-medium text-ink">{row.reviews.total ? `${row.reviews.count} / ${row.reviews.total} · ${formatRate(row.reviews.rate)} · ${stars(row.reviews.averageStars)}` : '—'}</dd></div>
+                        <div><dt className="text-muted">Garanties</dt><dd className={`font-medium ${row.count ? goalCls(row.warrantyRatio, WARRANTY_TARGET) : 'text-ink'}`}>{row.count ? `${row.warranties} · ${pct(row.warrantyRatio)}` : '—'}</dd></div>
+                        <div><dt className="text-muted">Avis Google</dt><dd className={`font-medium ${goalCls(row.reviews.rate, REVIEW_TARGET) || 'text-ink'}`}>{row.reviews.total ? `${row.reviews.count} / ${row.reviews.total} · ${formatRate(row.reviews.rate)} · ${stars(row.reviews.averageStars)}` : '—'}</dd></div>
                         <div><dt className="text-muted">Leads traités</dt><dd className="font-medium text-ink">{row.activity.leads ? `${row.activity.handled} / ${row.activity.leads}${row.activity.pending ? ` · ${row.activity.pending} à traiter` : ''}` : '—'}</dd></div>
                         <div><dt className="text-muted">Réponses</dt><dd className="font-medium text-ink">{row.activity.handled ? `${row.activity.rdv} RDV · ${row.activity.noRdv} non · ${row.activity.callback} à rappeler` : '—'}</dd></div>
                         <div><dt className="text-muted">Sans réponse</dt><dd className="font-medium text-ink">{row.activity.handled ? `${row.activity.noAnswer} · taux de réponse ${formatRate(answerRate(row.activity))}` : '—'}</dd></div>
@@ -446,9 +467,9 @@ export function DashboardView({
                       <td className={tdRight}><Money value={row.interRoadAvg} /></td>
                       <td className={tdRight}><Money value={row.interHtAvg} /></td>
                       <td className={tdRight}>{row.warranties}</td>
-                      <td className={tdRight}>{pct(row.warrantyRatio)}</td>
+                      <td className={`${tdRight} ${row.count ? goalCls(row.warrantyRatio, WARRANTY_TARGET) : ''}`}>{pct(row.warrantyRatio)}</td>
                       <td className={tdRight}><Money value={row.warrantyAvg} /></td>
-                      <td className={`${tdRight} whitespace-nowrap`}>{row.reviews.total ? `${row.reviews.count}/${row.reviews.total} · ${stars(row.reviews.averageStars)}` : '—'}</td>
+                      <td className={`${tdRight} whitespace-nowrap ${goalCls(row.reviews.rate, REVIEW_TARGET)}`}>{row.reviews.total ? `${row.reviews.count}/${row.reviews.total} · ${stars(row.reviews.averageStars)}` : '—'}</td>
                       <td className={tdRight}><Money value={row.commission} /></td>
                       <td className={`${tdRight} text-accent-ink`}><Money value={row.agencyNet} strong /></td>
                       <td className={`${tdRight} whitespace-nowrap`}>{row.activity.leads ? `${row.activity.handled}/${row.activity.leads}` : '—'}</td>
@@ -468,9 +489,9 @@ export function DashboardView({
                     <td className={tdRight}><Money value={s.interRoadAvg} /></td>
                     <td className={tdRight}><Money value={s.interHtAvg} /></td>
                     <td className={tdRight}>{s.warranties}</td>
-                    <td className={tdRight}>{pct(s.warrantyRatio)}</td>
+                    <td className={`${tdRight} ${s.count ? goalCls(s.warrantyRatio, WARRANTY_TARGET) : ''}`}>{pct(s.warrantyRatio)}</td>
                     <td className={tdRight}><Money value={s.warrantyAvg} /></td>
-                    <td className={`${tdRight} whitespace-nowrap`}>{s.reviews.total ? `${s.reviews.count}/${s.reviews.total} · ${stars(s.reviews.averageStars)}` : '—'}</td>
+                    <td className={`${tdRight} whitespace-nowrap ${goalCls(s.reviews.rate, REVIEW_TARGET)}`}>{s.reviews.total ? `${s.reviews.count}/${s.reviews.total} · ${stars(s.reviews.averageStars)}` : '—'}</td>
                     <td className={tdRight}><Money value={s.agentCommission} /></td>
                     <td className={`${tdRight} text-accent-ink`}><Money value={s.agencyNet} /></td>
                     <td className={`${tdRight} whitespace-nowrap`}>{agencyActivity.leads ? `${agencyActivity.handled}/${agencyActivity.leads}` : '—'}</td>
@@ -535,7 +556,7 @@ export function DashboardView({
                   <td className={tdRight}><Money value={row.interRoadHt} /></td>
                   <td className={tdRight}><Money value={row.interRoadAvg} /></td>
                   <td className={tdRight}>{row.warranties}</td>
-                  <td className={tdRight}>{pct(row.warrantyRatio)}</td>
+                  <td className={`${tdRight} ${row.count ? goalCls(row.warrantyRatio, WARRANTY_TARGET) : ''}`}>{pct(row.warrantyRatio)}</td>
                   {admin ? (
                     <>
                       <td className={tdRight}><Money value={row.agentCommission} /></td>
