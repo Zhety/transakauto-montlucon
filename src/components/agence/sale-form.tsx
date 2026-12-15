@@ -8,6 +8,7 @@ import {
   type DocumentKind,
   DEFAULT_CASH_SENTINEL,
   DOCUMENT_KIND_LABEL,
+  ctRequired,
   requiredKinds,
   agencyUserName,
   agentShare,
@@ -29,6 +30,7 @@ type Draft = {
   source_ref: string
   vehicle: string
   plate: string
+  first_registration: string
   road_fees_ttc: string
   intermediation_ttc: string
   warranty_extension: string
@@ -55,7 +57,7 @@ type Draft = {
 }
 
 /** Véhicule du stock proposé dans la liste des numéros VO. */
-export type StockItem = { source_ref: string; title: string; status: string; brand: string | null; model: string | null; year: number | null; mileage: number | null }
+export type StockItem = { source_ref: string; title: string; status: string; brand: string | null; model: string | null; year: number | null; mileage: number | null; first_registration: string | null }
 
 export type SalePrefill = { source_ref?: string; vehicle?: string }
 
@@ -66,6 +68,7 @@ function emptyDraft(sellerId: string, prefill?: SalePrefill): Draft {
     source_ref: prefill?.source_ref ?? '',
     vehicle: prefill?.vehicle ?? '',
     plate: '',
+    first_registration: '',
     road_fees_ttc: '',
     intermediation_ttc: '',
     warranty_extension: '',
@@ -100,6 +103,7 @@ function fromSale(sale: AgencySale): Draft {
     source_ref: sale.source_ref ?? '',
     vehicle: sale.vehicle,
     plate: sale.plate ?? '',
+    first_registration: sale.first_registration ?? '',
     road_fees_ttc: s(sale.road_fees_ttc),
     intermediation_ttc: s(sale.intermediation_ttc),
     warranty_extension: s(sale.warranty_extension),
@@ -218,7 +222,13 @@ export function SaleForm({
   }
   function chooseStockVehicle(ref: string) {
     const item = stock.find((entry) => entry.source_ref === ref)
-    setDraft((current) => ({ ...current, source_ref: item ? item.source_ref : '', vehicle: item ? item.title : current.vehicle }))
+    setDraft((current) => ({
+      ...current,
+      source_ref: item ? item.source_ref : '',
+      vehicle: item ? item.title : current.vehicle,
+      // Date de mise en circulation de la fiche (année seule : 1er janvier, à corriger si besoin) : décide si le CT est exigé.
+      first_registration: item ? (item.first_registration ?? (item.year ? `${item.year}-01-01` : current.first_registration)) : current.first_registration,
+    }))
   }
 
   const [pending, setPending] = useState<PendingDocument[]>([])
@@ -275,6 +285,7 @@ export function SaleForm({
       source_ref: draft.source_ref.trim().toUpperCase() || null,
       vehicle: draft.vehicle.trim(),
       plate: draft.plate.trim().toUpperCase() || null,
+      first_registration: draft.first_registration || null,
       road_fees_ttc: amount(draft.road_fees_ttc),
       intermediation_ttc: amount(draft.intermediation_ttc),
       warranty_extension: amount(draft.warranty_extension),
@@ -304,7 +315,7 @@ export function SaleForm({
   )
 
   // Commission et marge visibles seulement quand toutes les pièces exigées sont au vert
-  // (conformes selon l'agent ou contrôlées par un admin). Sept pièces pour toutes les ventes.
+  // (conformes selon l’agent ou contrôlées par un admin). Sept pièces, six sans contrôle technique pour un véhicule de moins de 4 ans.
   const presentKinds = new Set<DocumentKind>([...documents.filter(isCurrent).map((doc) => doc.kind), ...pending.map((item) => item.kind)])
   const required = docsRequired({ sold_at: payload.sold_at || todayIso(), docs_exempt: showAgency ? draft.docs_exempt : (initial?.docs_exempt ?? false) })
   const kinds = requiredKinds(payload)
@@ -499,6 +510,19 @@ export function SaleForm({
             Immatriculation
           </label>
           <input id="plate" placeholder="AB-123-CD" className={`${fieldCls} uppercase`} value={draft.plate} onChange={set('plate')} />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="first_registration">
+            1<sup>re</sup> mise en circulation
+          </label>
+          <input id="first_registration" type="date" className={fieldCls} value={draft.first_registration} onChange={set('first_registration')} max={payload.sold_at || undefined} />
+          <p className="mt-1 text-xs text-muted">
+            {draft.first_registration
+              ? ctRequired(payload)
+                ? 'Véhicule de 4 ans ou plus : contrôle technique exigé.'
+                : 'Moins de 4 ans à la vente : pas de contrôle technique à fournir.'
+              : 'Sans date, le contrôle technique est exigé.'}
+          </p>
         </div>
       </div>
 

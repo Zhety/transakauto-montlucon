@@ -171,7 +171,7 @@ export function LightDot({ light, title, size = 'md' }: { light: Light; title?: 
 }
 
 /** Les feux d'un dossier (une pièce exigée = un feu), cliquables. */
-export function DossierDots({ sale, documents, onPick }: { sale: Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at'>; documents: AgencySaleDocument[] | undefined; onPick?: (kind: DocumentKind, doc: AgencySaleDocument | null) => void }) {
+export function DossierDots({ sale, documents, onPick }: { sale: Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at' | 'first_registration'>; documents: AgencySaleDocument[] | undefined; onPick?: (kind: DocumentKind, doc: AgencySaleDocument | null) => void }) {
   const kinds = requiredKinds(sale)
   const missing = kinds.filter((kind) => !documentOfKind(documents, kind)).length
   return (

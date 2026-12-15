@@ -83,6 +83,8 @@ export interface AgencySale {
   plate: string | null
   /** Numéro VO du véhicule sur le site annonces (relie la vente à la fiche, aux plaquettes, à l'historique). */
   source_ref: string | null
+  /** Date ISO de première mise en circulation ; en dessous de 4 ans à la vente, pas de contrôle technique exigé. Null = inconnue (CT exigé). */
+  first_registration: string | null
   road_fees_ttc: number
   intermediation_ttc: number
   warranty_extension: number
@@ -335,7 +337,7 @@ const DOCUMENT_KIND_FILE: Record<Exclude<DocumentKind, 'autre'>, string> = {
 /** Les pièces sont exigées pour toutes les ventes saisies dans l'espace (ouvert en novembre 2026). */
 export const DOCS_REQUIRED_FROM = '2000-01-01'
 
-type WarrantyScope = Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at'>
+type WarrantyScope = Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at' | 'first_registration'>
 type DossierScope = Pick<AgencySale, 'sold_at' | 'docs_exempt'> & WarrantyScope
 
 export type RequiredKind = Exclude<DocumentKind, 'autre'>
@@ -349,9 +351,21 @@ export function hasWarranty(sale: Pick<AgencySale, 'warranty_extension' | 'warra
   return Number(sale.warranty_extension) > 0 && Number(sale.warranty_cost) > 0
 }
 
-/** Pièces exigées pour cette vente : les sept, quelle que soit la date et même sans extension de garantie vendue (demande de Théo, 14/12/2026). */
-export function requiredKinds(_sale: WarrantyScope): RequiredKind[] {
-  return REQUIRED_KINDS
+/** Âge (en années) à partir duquel un véhicule passe au contrôle technique : en dessous, la pièce n'existe pas. */
+export const CT_AGE_YEARS = 4
+
+/** Le contrôle technique est exigé sauf si le véhicule a moins de 4 ans à la date de vente (date de mise en circulation connue). */
+export function ctRequired(sale: Pick<AgencySale, 'sold_at' | 'first_registration'>): boolean {
+  if (!sale.first_registration || !sale.sold_at) return true
+  const [year, month, day] = sale.first_registration.slice(0, 10).split('-').map(Number)
+  if (!year || !month || !day) return true
+  const fourth = `${String(year + CT_AGE_YEARS).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  return sale.sold_at.slice(0, 10) >= fourth
+}
+
+/** Pièces exigées pour cette vente : les sept, quelle que soit la date et même sans extension de garantie vendue (demande de Théo, 14/12/2026) ; le contrôle technique saute pour un véhicule de moins de 4 ans (15/12/2026). */
+export function requiredKinds(sale: WarrantyScope): RequiredKind[] {
+  return ctRequired(sale) ? REQUIRED_KINDS : REQUIRED_KINDS.filter((kind) => kind !== 'controle_technique')
 }
 
 /** La pièce courante d'un type donné (les versions remplacées sont ignorées). */
