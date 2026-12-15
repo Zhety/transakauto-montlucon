@@ -7,7 +7,7 @@ import { JsonLd } from '@/components/json-ld'
 import { RelatedLinks } from '@/components/related-links'
 import type { LandingPageContent } from '@/lib/landing-pages'
 import { AGENCY_ID, MAPS_URL, absoluteUrl, breadcrumbJsonLd, faqJsonLd } from '@/lib/seo'
-import { SITE } from '@/lib/site'
+import { SITE, SITE_AREAS } from '@/lib/site'
 
 const tel = `tel:${SITE.phone.replace(/\s/g, '')}`
 
@@ -46,7 +46,7 @@ export function LandingPage({ page }: { page: LandingPageContent }) {
           serviceType: page.serviceType,
           url: absoluteUrl(path),
           provider: { '@type': 'AutoDealer', '@id': AGENCY_ID, name: SITE.name },
-          areaServed: (page.places ?? SITE.areas).map((name) => ({ '@type': 'Place', name })),
+          areaServed: (page.places ?? SITE_AREAS).map((name) => ({ '@type': 'Place', name })),
         }
 
   return (

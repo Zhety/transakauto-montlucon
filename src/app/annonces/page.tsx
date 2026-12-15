@@ -5,7 +5,7 @@ import { JsonLd } from '@/components/json-ld'
 import Link from 'next/link'
 import { ANNONCES_URL, applyFilters, brandCounts, distinct, listingUrl, parseFilters } from '@/lib/listings'
 import { fetchActiveListings } from '@/lib/listings-data'
-import { SITE } from '@/lib/site'
+import { SITE, SITE_AREAS } from '@/lib/site'
 
 export const revalidate = 600
 
@@ -192,7 +192,7 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
           openingHoursSpecification: [
             { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], opens: '10:00', closes: '19:00' },
           ],
-          areaServed: SITE.areas,
+          areaServed: [...SITE_AREAS],
           sameAs: [SITE.url, ...SITE.profiles],
           makesOffer: { '@type': 'Offer', itemOffered: { '@type': 'Car', name: "Voitures d'occasion garanties 3 mois" } },
         }}

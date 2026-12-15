@@ -43,21 +43,76 @@ export const SITE = {
   director: 'François Gayon',
   hosting: 'Vercel Inc., 440 N Barranca Ave #4133, Covina, CA 91723, USA',
 
-  areas: [
-    'Montluçon',
-    'Domérat',
-    'Désertines',
-    'Commentry',
-    'Néris-les-Bains',
-    'Vallon-en-Sully',
-    'Saint-Éloy-les-Mines',
-    'Saint-Amand-Montrond',
-    'Guéret',
-    "tout l'Allier (03)",
-    'le Cher (18)',
-    'la Creuse (23)',
+  /** Zone d'intervention : les communes par département, de la plus proche à la plus éloignée. */
+  areaGroups: [
+    {
+      label: 'Allier (03)',
+      towns: [
+        'Montluçon',
+        'Domérat',
+        'Désertines',
+        'Prémilhat',
+        'Lavault-Sainte-Anne',
+        'Quinssaines',
+        'Commentry',
+        'Néris-les-Bains',
+        'Huriel',
+        'Villefranche-d\'Allier',
+        'Cosne-d\'Allier',
+        'Vallon-en-Sully',
+        'Marcillat-en-Combraille',
+        'Montmarault',
+        'Cérilly',
+        'Bourbon-l\'Archambault',
+        'Souvigny',
+        'Moulins',
+        'Yzeure',
+        'Avermes',
+        'Saint-Pourçain-sur-Sioule',
+        'Gannat',
+        'Vichy',
+        'Cusset',
+        'Bellerive-sur-Allier',
+        'Lapalisse',
+        'Dompierre-sur-Besbre',
+      ],
+    },
+    {
+      label: 'Cher (18)',
+      towns: [
+        'Saint-Amand-Montrond',
+        'Orval',
+        'Châteaumeillant',
+        'Culan',
+        'Lignières',
+        'Dun-sur-Auron',
+        'Sancoins',
+        'Saint-Florent-sur-Cher',
+        'Bourges',
+        'Saint-Doulchard',
+        'Mehun-sur-Yèvre',
+        'Vierzon',
+      ],
+    },
+    {
+      label: 'Creuse (23)',
+      towns: ['Guéret', 'Boussac', 'Chambon-sur-Voueize', 'Évaux-les-Bains', 'Auzances', 'Gouzon', 'Ahun', 'Aubusson', 'Bourganeuf', 'La Souterraine', 'Dun-le-Palestel'],
+    },
+    {
+      label: 'Nord du Puy-de-Dôme (63)',
+      towns: ['Saint-Éloy-les-Mines', 'Pionsat', 'Montaigut-en-Combraille', 'Saint-Gervais-d\'Auvergne'],
+    },
   ],
 } as const
+
+/** Toutes les communes de la zone, puis les départements : données structurées `areaServed`, pied de page. */
+export const SITE_AREAS: readonly string[] = [
+  ...SITE.areaGroups.flatMap((group) => group.towns),
+  "tout l'Allier (03)",
+  'le Cher (18)',
+  'la Creuse (23)',
+  'le nord du Puy-de-Dôme (63)',
+]
 
 export const NAV = [
   { href: '/#services', label: 'Nos services' },

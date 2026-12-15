@@ -8,7 +8,7 @@ import { RelatedLinks } from '@/components/related-links'
 import type { ContentSection } from '@/lib/landing-pages'
 import type { LeadIntent } from '@/lib/lead'
 import { AGENCY_ID, absoluteUrl, breadcrumbJsonLd, faqJsonLd, type FaqItem } from '@/lib/seo'
-import { SITE } from '@/lib/site'
+import { SITE, SITE_AREAS } from '@/lib/site'
 
 export interface RequestPageProps {
   intent: LeadIntent
@@ -61,7 +61,7 @@ export function RequestPage({
               serviceType: intent === 'estimation' ? "Estimation de véhicule d'occasion" : "Reprise de véhicule d'occasion",
               url: absoluteUrl(path),
               provider: { '@type': 'AutoDealer', name: SITE.name, '@id': AGENCY_ID },
-              areaServed: SITE.areas.map((area) => ({ '@type': 'Place', name: area })),
+              areaServed: SITE_AREAS.map((area) => ({ '@type': 'Place', name: area })),
               offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR', availability: 'https://schema.org/InStock' },
             },
             breadcrumbJsonLd(crumbs),

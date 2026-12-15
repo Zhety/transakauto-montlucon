@@ -136,7 +136,13 @@ export function SiteFooter() {
               </li>
             ))}
           </ul>
-          <p className="mt-4 text-sm leading-relaxed">{SITE.areas.join(', ')}.</p>
+          <div className="mt-4 space-y-2 text-sm leading-relaxed">
+            {SITE.areaGroups.map((group) => (
+              <p key={group.label}>
+                <span className="font-medium">{group.label} :</span> {group.towns.join(', ')}.
+              </p>
+            ))}
+          </div>
         </div>
       </div>
 

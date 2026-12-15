@@ -5,7 +5,7 @@ import { FaqList } from '@/components/faq-list'
 import { JsonLd } from '@/components/json-ld'
 import { CITY_PAGES, PAGE_LINKS } from '@/lib/landing-pages'
 import { AGENCY_ID, MAPS_URL, faqJsonLd, pageMetadata } from '@/lib/seo'
-import { SITE } from '@/lib/site'
+import { SITE, SITE_AREAS } from '@/lib/site'
 
 export const metadata: Metadata = pageMetadata({
   title: "Vendre sa voiture à Montluçon et dans l'Allier | Transakauto",
@@ -338,25 +338,33 @@ export default function HomePage() {
           <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Une agence locale, de Montluçon à Guéret</h2>
           <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-graphite">
             Nous connaissons le marché bourbonnais : ce qui se vend vite, ce qui se négocie, et à quel prix. Nous
-            intervenons à {SITE.areas.slice(0, -1).join(', ')} et dans {SITE.areas.at(-1)}.
+            intervenons dans tout l&apos;Allier (03), le Cher (18), la Creuse (23) et le nord du Puy-de-Dôme (63), à
+            domicile ou à l&apos;agence.
           </p>
-          <div className="mt-8 flex flex-wrap gap-2">
-            {SITE.areas.map((area) => {
-              const href = CITY_LINKS.get(area)
-              return href ? (
-                <Link
-                  key={area}
-                  href={href}
-                  className="rounded-full border border-ink px-4 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-ink hover:text-white"
-                >
-                  {area}
-                </Link>
-              ) : (
-                <span key={area} className="rounded-full border border-line px-4 py-1.5 text-sm text-graphite">
-                  {area}
-                </span>
-              )
-            })}
+          <div className="mt-8 space-y-5">
+            {SITE.areaGroups.map((group) => (
+              <div key={group.label}>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">{group.label}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {group.towns.map((area) => {
+                    const href = CITY_LINKS.get(area)
+                    return href ? (
+                      <Link
+                        key={area}
+                        href={href}
+                        className="rounded-full border border-ink px-4 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-ink hover:text-white"
+                      >
+                        {area}
+                      </Link>
+                    ) : (
+                      <span key={area} className="rounded-full border border-line px-4 py-1.5 text-sm text-graphite">
+                        {area}
+                      </span>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="mt-10 grid gap-6 border-t border-line pt-8 sm:grid-cols-3">
@@ -436,7 +444,7 @@ export default function HomePage() {
                   closes: '19:00',
                 },
               ],
-              areaServed: SITE.areas.map((area) => ({ '@type': 'Place', name: area })),
+              areaServed: SITE_AREAS.map((area) => ({ '@type': 'Place', name: area })),
               makesOffer: [
                 {
                   '@type': 'Offer',
