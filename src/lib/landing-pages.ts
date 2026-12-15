@@ -74,6 +74,9 @@ export const PAGE_LINKS: Record<string, { label: string; hint: string }> = {
     hint: 'Saint-Amand-Montrond et le sud du Cher.',
   },
   '/vendre-sa-voiture-commentry': { label: 'Vendre sa voiture à Commentry', hint: 'Commentry, Néris-les-Bains et alentours.' },
+  '/vendre-sa-voiture-vichy': { label: 'Vendre sa voiture à Vichy', hint: 'Vichy, Cusset, Bellerive-sur-Allier : nous venons chez vous.' },
+  '/vendre-sa-voiture-allier': { label: "Vendre sa voiture dans l'Allier", hint: 'Tout le département, depuis notre agence de Montluçon.' },
+  '/vendre-sa-voiture-sans-arnaque': { label: 'Vendre sa voiture sans arnaque', hint: 'Faux chèques, faux acheteurs, essais risqués : les pièges et les parades.' },
 }
 
 const SERVICES = [
@@ -641,6 +644,225 @@ export const LANDING_PAGES: LandingPageContent[] = [
       },
     ],
     related: ['/estimation', '/vendre-sa-voiture-rapidement-montlucon', '/vendre-voiture-credit-loa-montlucon'],
+  },
+
+  {
+    slug: 'vendre-sa-voiture-vichy',
+    kind: 'city',
+    updated: '2026-12-15',
+    metaTitle: 'Vendre sa voiture à Vichy et Cusset | Transakauto',
+    metaDescription:
+      "Vichy, Cusset, Bellerive-sur-Allier : estimation gratuite sous 24h, photos et visites chez vous, paiement sécurisé. Nous vendons votre voiture à votre place, sans déplacement à l'agence.",
+    label: 'Vendre sa voiture à Vichy',
+    eyebrow: 'Vichy · Allier (03)',
+    title: 'Vendre sa voiture à Vichy, sans vous déplacer',
+    intro:
+      "Vichy est à un peu plus d'une heure de notre agence de Montluçon. Pour autant, vous n'avez rien à faire de ce trajet : estimation à distance, reportage photo à votre domicile, visites organisées chez vous et paiement sécurisé. Vous gardez votre voiture jusqu'au jour de la vente.",
+    serviceType: 'Vente accompagnée de véhicule d’occasion',
+    places: ['Vichy', 'Cusset', 'Bellerive-sur-Allier', 'Saint-Yorre', 'Gannat', 'Saint-Pourçain-sur-Sioule', 'Lapalisse'],
+    sections: [
+      {
+        title: 'Comment ça se passe quand on habite Vichy',
+        paragraphs: [
+          "Tout commence par une estimation gratuite : vous décrivez la voiture en deux minutes sur le formulaire, un conseiller vous rappelle sous 24h ouvrées avec une fourchette de prix fondée sur les ventes récentes de modèles comparables dans l'Allier et les départements voisins.",
+          "Si vous décidez de vendre, nous venons chez vous à Vichy, Cusset ou Bellerive-sur-Allier pour le reportage photo et la prise des documents. L'annonce part ensuite sur les grandes plateformes, et les acheteurs nous appellent, pas vous.",
+          "Les visites et les essais se font à votre domicile ou dans un lieu convenu, en présence de votre conseiller. Le paiement passe par une plateforme sécurisée avant la remise des clés, et nous faisons la déclaration de cession.",
+        ],
+      },
+      {
+        title: 'Le marché de l’occasion autour de Vichy',
+        paragraphs: [
+          "L'agglomération de Vichy compte une population plus âgée que la moyenne, avec beaucoup de voitures bien entretenues, à faible kilométrage, souvent de première main. Ce profil se vend bien, à condition de le présenter correctement : carnet d'entretien, factures, photos nettes et prix juste dès le départ.",
+          "Les citadines et les petits SUV essence partent vite. Les berlines diesel récentes trouvent preneur auprès des gros rouleurs, les acheteurs viennent alors de plus loin. Dans les deux cas, une annonce bien placée et des appels filtrés font gagner des semaines.",
+        ],
+      },
+      {
+        title: 'Vente accompagnée ou reprise immédiate',
+        paragraphs: [
+          "La vente accompagnée vise le meilleur prix : nous vendons votre voiture au prix du marché, moyennant une commission prélevée uniquement le jour de la vente. La reprise vise la rapidité : une offre de rachat ferme, un paiement sécurisé, et votre voiture part en quelques jours.",
+          "L'estimation vous donne les deux chiffres. Vous choisissez ensuite, sans engagement.",
+        ],
+        link: { href: '/reprise', label: 'Demander une offre de reprise' },
+      },
+      {
+        title: 'Ce que nous prenons en charge',
+        bullets: SERVICES,
+      },
+    ],
+    faq: [
+      {
+        q: 'Faut-il venir à Montluçon ?',
+        a: "Non. L'estimation se fait à distance, les photos et les visites chez vous à Vichy ou dans l'agglomération. Vous ne vous déplacez que si vous le souhaitez.",
+      },
+      {
+        q: 'Intervenez-vous aussi à Cusset, Bellerive ou Saint-Yorre ?',
+        a: 'Oui, dans toute l’agglomération de Vichy et jusqu’à Gannat, Saint-Pourçain-sur-Sioule et Lapalisse.',
+      },
+      {
+        q: 'Combien de temps pour vendre ?',
+        a: "En moyenne 22 jours entre la mise en ligne et la vente, pour une voiture au prix du marché. Si vous êtes pressé, la reprise se conclut en quelques jours.",
+      },
+      {
+        q: 'Que se passe-t-il si la voiture ne se vend pas ?',
+        a: "Vous ne payez rien : la commission n'est due que le jour de la vente. Nous ajustons le prix avec vous si le marché le demande.",
+      },
+    ],
+    related: ['/estimation', '/reprise', '/vendre-sa-voiture-allier'],
+  },
+
+  {
+    slug: 'vendre-sa-voiture-allier',
+    kind: 'city',
+    updated: '2026-12-15',
+    metaTitle: "Vendre sa voiture dans l'Allier (03) | Transakauto Montluçon",
+    metaDescription:
+      "Vous vendez votre voiture dans l'Allier ? Estimation gratuite sous 24h, annonce, visites et paiement sécurisé depuis notre agence de Montluçon. Nous nous déplaçons dans tout le département.",
+    label: "Vendre sa voiture dans l'Allier",
+    eyebrow: 'Allier (03) · Auvergne',
+    title: "Vendre sa voiture dans l'Allier, au prix du marché et sans démarches",
+    intro:
+      "De Montluçon à Vichy en passant par Commentry, Cérilly, Montmarault, Gannat ou Saint-Pourçain-sur-Sioule, notre agence accompagne les vendeurs de tout l'Allier. Un conseiller, une estimation sérieuse, des acheteurs filtrés et un paiement sécurisé : vous vendez mieux, sans y passer vos week-ends.",
+    serviceType: 'Vente accompagnée de véhicule d’occasion',
+    places: ['Allier', 'Montluçon', 'Commentry', 'Huriel', 'Cérilly', 'Montmarault', 'Gannat', 'Saint-Pourçain-sur-Sioule', 'Vichy'],
+    sections: [
+      {
+        title: 'Un département rural, un marché à part',
+        paragraphs: [
+          "Dans l'Allier, la voiture n'est pas un choix mais une nécessité : les distances sont longues, les transports rares. Résultat, les kilométrages sont souvent élevés, les SUV et les breaks très demandés, et les utilitaires légers se revendent bien auprès des artisans et des exploitants agricoles.",
+          "Un vendeur isolé se heurte à deux difficultés : peu d'acheteurs à proximité immédiate, et des acheteurs lointains qui hésitent à faire la route sans garantie sur l'état du véhicule. Une agence lève les deux freins : annonce diffusée largement, dossier complet, essai accompagné et paiement sécurisé qui rassure l'acheteur venu de loin.",
+        ],
+      },
+      {
+        title: 'Où intervenons-nous ?',
+        paragraphs: [
+          "Partout dans le département, à votre domicile. Le bassin de Montluçon (Domérat, Désertines, Prémilhat, Quinssaines, Lavault-Sainte-Anne), la vallée du Cher (Vallon-en-Sully, Huriel), les Combrailles bourbonnaises (Commentry, Marcillat-en-Combraille, Montmarault), le bocage (Cérilly, Cosne-d'Allier, Bourbon-l'Archambault, Souvigny), la Limagne bourbonnaise (Gannat, Saint-Pourçain-sur-Sioule) et l'agglomération de Vichy.",
+          "Pour Montluçon et ses environs, l'agence vous reçoit aussi sur rendez-vous, 56 rue Eugène Sue.",
+        ],
+        link: { href: '/vendre-sa-voiture-vichy', label: 'Vous habitez Vichy ? Voir la page dédiée' },
+      },
+      {
+        title: 'Combien vaut votre voiture dans l’Allier ?',
+        paragraphs: [
+          "Les simulateurs nationaux donnent une cote moyenne qui ignore le marché local. Nous estimons votre voiture d'après les ventes réelles de modèles comparables dans le département et autour, en tenant compte de l'entretien, du kilométrage, des options et de la saison. Vous recevez une fourchette de prix réaliste, et le prix de reprise immédiate si vous préférez vendre vite.",
+        ],
+        link: { href: '/estimation', label: 'Demander une estimation gratuite' },
+      },
+      {
+        title: 'Ce que comprend notre accompagnement',
+        bullets: SERVICES,
+      },
+      {
+        title: 'Vendre vite ou vendre au meilleur prix ?',
+        table: {
+          head: ['', 'Reprise immédiate', 'Vente accompagnée'],
+          rows: [
+            ['Délai', 'Quelques jours', '22 jours en moyenne'],
+            ['Prix', 'Offre ferme, un peu sous le marché', 'Prix du marché'],
+            ['Votre rôle', 'Signer, remettre les clés', 'Garder la voiture, nous gérons le reste'],
+            ['Coût', 'Aucun', 'Commission le jour de la vente uniquement'],
+          ],
+        },
+      },
+    ],
+    faq: [
+      {
+        q: "Vous déplacez-vous vraiment dans tout l'Allier ?",
+        a: "Oui, à domicile, pour le reportage photo, les visites et la remise des clés. Les frais de déplacement ne vous sont jamais facturés.",
+      },
+      {
+        q: 'Acceptez-vous les voitures à fort kilométrage ?',
+        a: 'Oui. Dans l’Allier, c’est la norme. Un fort kilométrage avec un entretien suivi se vend très bien, en particulier les diesels récents et les utilitaires.',
+      },
+      {
+        q: 'Et les voitures encore en crédit ou en LOA ?',
+        a: "Nous les prenons en charge : le solde du financement est réglé dans la vente et vous encaissez la différence.",
+      },
+      {
+        q: 'Combien coûte le service ?',
+        a: "L'estimation est gratuite. En vente accompagnée, la commission est fixée avec vous et prélevée uniquement le jour de la vente. En reprise, il n'y a aucun frais.",
+      },
+    ],
+    related: ['/estimation', '/reprise', '/vendre-voiture-credit-loa-montlucon'],
+  },
+
+  {
+    slug: 'vendre-sa-voiture-sans-arnaque',
+    kind: 'guide',
+    updated: '2026-12-15',
+    metaTitle: 'Vendre sa voiture sans arnaque : les pièges à éviter | Transakauto',
+    metaDescription:
+      "Faux chèque de banque, virement annulé, faux acheteur étranger, essai sans assurance, carte grise envoyée trop tôt : les arnaques à la vente de voiture et comment s'en protéger.",
+    label: 'Vendre sa voiture sans arnaque',
+    eyebrow: 'Guide · Sécurité',
+    title: 'Vendre sa voiture sans se faire arnaquer : les pièges et comment les éviter',
+    intro:
+      "Une voiture est souvent le deuxième bien le plus cher d'un foyer, et sa vente attire des escrocs bien rodés. La plupart des arnaques reposent sur les mêmes ressorts : la précipitation, un paiement qui semble sûr mais ne l'est pas, et un vendeur seul face à l'acheteur. Voici les schémas les plus courants, et les réflexes qui les déjouent.",
+    serviceType: 'Guide de sécurité pour la vente d’un véhicule',
+    sections: [
+      {
+        title: 'Le faux chèque de banque',
+        paragraphs: [
+          "Le grand classique. L'acheteur remet un chèque de banque parfaitement imité, repart avec la voiture, et la banque rejette le chèque quelques jours plus tard. Un vrai chèque de banque se vérifie en appelant l'agence émettrice, avec un numéro trouvé par vous-même, jamais celui imprimé sur le chèque. Mieux : évitez-le, et privilégiez un virement confirmé sur votre compte avant de remettre les clés.",
+        ],
+      },
+      {
+        title: 'Le virement qui n’en est pas un',
+        paragraphs: [
+          "Capture d'écran d'un ordre de virement, faux e-mail de confirmation, « virement instantané » qui n'arrive jamais : ne remettez jamais les clés sur la foi d'un justificatif. Seule la présence des fonds sur votre compte, visible depuis votre propre espace bancaire, compte. Un virement instantané authentique est crédité en quelques secondes.",
+        ],
+      },
+      {
+        title: 'Le trop-perçu et l’acheteur à l’étranger',
+        paragraphs: [
+          "Un acheteur à distance, souvent à l'étranger, paie « par erreur » plus que le prix et vous demande de rembourser la différence, ou de payer un transporteur. Le premier paiement est ensuite annulé, et vous avez perdu ce que vous avez renvoyé. Règle simple : aucun remboursement, aucun paiement à un tiers, et pas de vente à quelqu'un qui n'a jamais vu la voiture.",
+        ],
+      },
+      {
+        title: 'Les documents envoyés trop tôt',
+        paragraphs: [
+          "Ne transmettez jamais une photo de votre carte grise, de votre pièce d'identité ou du certificat de cession avant la vente. Ces documents servent à usurper votre identité, à créer de fausses annonces ou à faire immatriculer un véhicule à votre insu. Le certificat de cession se remplit le jour de la vente, en présence de l'acheteur, une fois le paiement reçu.",
+        ],
+        link: { href: '/documents-pour-vendre-sa-voiture', label: 'La liste des documents pour vendre' },
+      },
+      {
+        title: 'L’essai qui tourne mal',
+        bullets: [
+          "Vérifiez le permis de conduire de l'acheteur et prenez-le en photo avant de lui confier le volant.",
+          "Montez toujours à bord : un essai seul est un vol qui ne dit pas son nom.",
+          "Prévenez votre assureur en cas de doute : en cas d'accident lors d'un essai, votre contrat s'applique en général, mais avec une franchise.",
+          'Choisissez un lieu de rendez-vous public et de jour, pas votre garage à la nuit tombée.',
+        ],
+      },
+      {
+        title: 'La négociation de la dernière minute',
+        paragraphs: [
+          "Moins dangereuse mais très courante : l'acheteur, parfois accompagné d'un « mécanicien », découvre des défauts imaginaires au moment de payer et exige une remise de plusieurs centaines d'euros. Si la voiture est au prix du marché avec un dossier complet, tenez bon. Un acheteur sérieux ne négocie pas la main sur les clés.",
+        ],
+      },
+      {
+        title: 'Ce qui change quand une agence s’en charge',
+        paragraphs: [
+          "Avec Transakauto Montluçon, vous n'êtes plus seul face à l'acheteur. Les appels sont filtrés, les visites et les essais se font en présence de votre conseiller, et le paiement passe par une plateforme sécurisée : les fonds sont bloqués jusqu'à la remise du véhicule et des documents, puis virés sur votre compte. Nous préparons le certificat de cession et faisons la déclaration de vente.",
+          "Votre voiture reste chez vous jusqu'à la vente, et vous ne payez de commission que le jour où elle est vendue.",
+        ],
+        link: { href: '/estimation', label: 'Demander une estimation gratuite' },
+      },
+    ],
+    faq: [
+      {
+        q: 'Peut-on accepter des espèces ?',
+        a: "C'est risqué : faux billets, et aucune trace en cas de litige. Au-delà de 1 500 €, un écrit est de toute façon nécessaire pour prouver le paiement. Préférez un virement reçu avant la remise des clés, ou un paiement sécurisé.",
+      },
+      {
+        q: 'Comment reconnaître un faux acheteur ?',
+        a: "Il est pressé, ne pose aucune question sur la voiture, ne veut pas la voir, propose de payer plus que le prix ou par un moyen inhabituel, et demande des documents avant tout rendez-vous.",
+      },
+      {
+        q: 'Que faire si je me suis fait avoir ?',
+        a: "Faites opposition auprès de votre banque si c'est encore possible, déposez plainte au commissariat ou en gendarmerie, et déclarez la cession en ligne sans attendre pour ne pas être tenu responsable des infractions commises avec le véhicule.",
+      },
+    ],
+    related: ['/estimation', '/documents-pour-vendre-sa-voiture', '/vendre-sa-voiture-rapidement-montlucon'],
   },
 ]
 

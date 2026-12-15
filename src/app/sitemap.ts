@@ -8,7 +8,7 @@ import { absoluteUrl } from '@/lib/seo'
  * Mettre la date à jour quand le texte d'une page change.
  */
 const CORE_PAGES: Array<{ path: string; updated: string; changeFrequency: 'monthly' | 'yearly'; priority: number }> = [
-  { path: '/', updated: '2026-11-09', changeFrequency: 'monthly', priority: 1 },
+  { path: '/', updated: '2026-12-15', changeFrequency: 'monthly', priority: 1 },
   { path: '/estimation', updated: '2026-11-09', changeFrequency: 'monthly', priority: 0.9 },
   { path: '/reprise', updated: '2026-11-09', changeFrequency: 'monthly', priority: 0.9 },
   { path: '/mentions-legales', updated: '2026-10-21', changeFrequency: 'yearly', priority: 0.2 },

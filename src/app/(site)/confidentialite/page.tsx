@@ -1,11 +1,8 @@
 import type { Metadata } from 'next'
+import { pageMetadata } from '@/lib/seo'
 import { SITE } from '@/lib/site'
 
-export const metadata: Metadata = {
-  title: 'Politique de confidentialité',
-  description: `Comment ${SITE.name} collecte et utilise vos données personnelles.`,
-  alternates: { canonical: '/confidentialite' },
-}
+export const metadata: Metadata = pageMetadata({ title: 'Politique de confidentialité | Transakauto Montluçon', description: 'Comment Transakauto Montluçon collecte et utilise vos données personnelles, et vos droits.', path: '/confidentialite' })
 
 export default function ConfidentialitePage() {
   return (

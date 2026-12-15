@@ -31,7 +31,11 @@ export const SITE = {
    * `sameAs`). Y ajouter l'URL de la fiche Google Business Profile et de la
    * page Facebook dès qu'elles existent.
    */
-  profiles: ['https://annonces.transakauto.com/concessionnaire-voiture-occasion/agence-montlucon'],
+  profiles: [
+    'https://annonces.transakauto.com/concessionnaire-voiture-occasion/agence-montlucon',
+    'https://www.facebook.com/624474297409236',
+    'https://www.instagram.com/transakautomontlucon/',
+  ],
 
   /** Voitures en vente à l'agence : nos annonces (recopiées depuis la page agence du réseau). */
   stockUrl: 'https://annonces.transakautomontlucon.com',

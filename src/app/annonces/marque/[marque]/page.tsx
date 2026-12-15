@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const prices = listings.map((listing) => listing.price).filter((value): value is number => value != null)
   const from = prices.length ? ` à partir de ${formatPrice(Math.min(...prices))}` : ''
   return {
-    title: `${brand} d'occasion à Montluçon : ${listings.length} véhicule${listings.length > 1 ? 's' : ''} en vente`,
+    title: { absolute: `${brand} d'occasion à Montluçon : ${listings.length} véhicule${listings.length > 1 ? 's' : ''} | Transakauto` },
     description: `${brand} d'occasion en vente à l'agence Transakauto de Montluçon (Allier)${from} : ${Array.from(
       new Set(listings.map((listing) => humanTitle(listing.model ?? listing.title.split(' ').slice(1, 3).join(' ')))),
     )

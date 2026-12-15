@@ -10,11 +10,18 @@ import { SITE, SITE_AREAS } from '@/lib/site'
 export const revalidate = 600
 
 export const metadata: Metadata = {
-  title: "Voitures d'occasion à Montluçon : nos véhicules en vente",
+  title: { absolute: "Voitures d'occasion à Montluçon (Allier) | Transakauto" },
   description:
     "Toutes les voitures d'occasion en vente à l'agence Transakauto de Montluçon (Allier) : garantie 3 mois incluse, paiement sécurisé, essai sur rendez-vous. Prix et photos à jour.",
   alternates: { canonical: ANNONCES_URL },
-  openGraph: { title: "Voitures d'occasion à Montluçon — Transakauto", url: ANNONCES_URL },
+  openGraph: {
+    type: 'website',
+    locale: 'fr_FR',
+    siteName: SITE.name,
+    title: "Voitures d'occasion à Montluçon — Transakauto",
+    url: ANNONCES_URL,
+    images: [{ url: `${SITE.url}/opengraph-image`, width: 1200, height: 630 }],
+  },
 }
 
 const FAQ = [
@@ -57,7 +64,7 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
             Transakauto Montluçon : achat et vente de voitures d&apos;occasion dans l&apos;Allier
           </p>
           <h1 className="mt-4 text-3xl font-light sm:text-5xl">
-            Trouvez le véhicule <strong className="font-semibold">qui vous correspond</strong>
+            Voitures d&apos;occasion <strong className="font-semibold">à Montluçon</strong>
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-white/70">
             Des voitures d&apos;occasion vendues par l&apos;agence Transakauto de Montluçon, avec un conseiller qui vous accompagne

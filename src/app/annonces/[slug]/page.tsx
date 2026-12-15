@@ -63,7 +63,7 @@ export default async function ListingPage({ params }: { params: Params }) {
                 </>
               )}
             </nav>
-            <h1 className="mt-3 text-2xl font-semibold uppercase leading-snug sm:text-3xl">{listing.title}</h1>
+            <h1 className="mt-3 text-2xl font-semibold leading-snug sm:text-3xl">{humanTitle(listing.title)}</h1>
             {listing.model && <p className="mt-2 text-lg uppercase tracking-wide text-accent">{listing.model}</p>}
             <p className="mt-5 text-4xl font-semibold">{sold ? 'Vendu' : formatPrice(listing.price)}</p>
             {!sold && listing.fees != null && (

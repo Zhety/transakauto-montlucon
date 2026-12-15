@@ -1,11 +1,8 @@
 import type { Metadata } from 'next'
+import { pageMetadata } from '@/lib/seo'
 import { SITE } from '@/lib/site'
 
-export const metadata: Metadata = {
-  title: 'Mentions légales',
-  description: `Mentions légales du site ${SITE.name}.`,
-  alternates: { canonical: '/mentions-legales' },
-}
+export const metadata: Metadata = pageMetadata({ title: 'Mentions légales | Transakauto Montluçon', description: 'Mentions légales du site Transakauto Montluçon : éditeur, hébergeur, propriété intellectuelle.', path: '/mentions-legales' })
 
 export default function MentionsLegalesPage() {
   return (
