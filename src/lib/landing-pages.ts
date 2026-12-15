@@ -771,7 +771,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
       },
       {
         q: 'Acceptez-vous les voitures à fort kilométrage ?',
-        a: 'Oui. Dans l’Allier, c’est la norme. Un fort kilométrage avec un entretien suivi se vend très bien, en particulier les diesels récents et les utilitaires.',
+        a: 'Oui. Dans l’Allier, c’est la norme. Un fort kilométrage avec un entretien suivi se vend très bien, notamment les diesels récents et les utilitaires.',
       },
       {
         q: 'Et les voitures encore en crédit ou en LOA ?',
