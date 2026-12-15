@@ -50,6 +50,9 @@ export interface SocialPost {
   /** Baisse de prix : ancien et nouveau prix (€), pour le texte et l'affichage. */
   previous_price: number | null
   new_price: number | null
+  /** Dernière modification appliquée après publication, et combien de fois. */
+  amended_at: string | null
+  amendments: number
 }
 
 /** Ce que l'onglet affiche pour chaque proposition : la publication et l'annonce concernée. */
@@ -360,6 +363,66 @@ async function publishInstagram(text: string, photos: string[]): Promise<{ id: s
   if (!published.id) throw new MetaError("Instagram n'a pas publié le carrousel.", 'api')
   const link = await graph<{ permalink?: string }>('GET', published.id, { fields: 'permalink' }).catch(() => ({ permalink: undefined }))
   return { id: published.id, url: link.permalink ?? `https://www.instagram.com/` }
+}
+
+/** Jeton de la page (droit pages_manage_posts), pour modifier ou supprimer une publication Facebook. */
+async function pageToken(): Promise<string> {
+  const page = await graph<{ access_token?: string }>('GET', PAGE_ID, { fields: 'access_token' })
+  if (!page.access_token) throw new MetaError("Le jeton n'autorise pas la gestion des publications de la page (droit pages_manage_posts manquant).", 'config')
+  return page.access_token
+}
+
+/** Corrige le texte d'une publication Facebook existante (les photos, j'aime et commentaires restent). */
+async function editFacebookPost(postId: string, text: string): Promise<void> {
+  const result = await graph<{ success?: boolean }>('POST', postId, { message: text }, await pageToken())
+  if (result.success === false) throw new MetaError("Facebook n'a pas accepté la modification.", 'api')
+}
+
+async function deleteFacebookPost(postId: string): Promise<void> {
+  await graph('DELETE', postId, {}, await pageToken())
+}
+
+/** Instagram ne sait pas modifier une légende : on supprime la publication (le carrousel entier) avant d'en publier une autre. */
+async function deleteInstagramMedia(mediaId: string): Promise<void> {
+  await graph('DELETE', mediaId)
+}
+
+export type Amendment = { text: string; photos: string[]; apply: SocialChannel[] }
+
+/**
+ * Applique une modification à une publication déjà envoyée, canal par canal :
+ * Facebook corrige le texte sur place quand seules les lettres changent, sinon
+ * supprime et republie ; Instagram supprime et republie toujours (pas de
+ * modification de légende dans l'API). Un canal coché mais jamais publié est
+ * simplement publié.
+ */
+export async function amendSocialPost(post: Pick<SocialPost, 'text' | 'photos' | 'facebook_post_id' | 'facebook_url' | 'instagram_media_id' | 'instagram_url'>, next: Amendment): Promise<Published> {
+  const out: Published = { errors: {} }
+  const photos = next.photos.slice(0, 10)
+  const photosChanged = photos.join('\n') !== post.photos.join('\n')
+  const textChanged = next.text.trim() !== post.text.trim()
+  if (next.apply.includes('facebook')) {
+    try {
+      if (post.facebook_post_id && !photosChanged) {
+        if (textChanged) await editFacebookPost(post.facebook_post_id, next.text)
+        out.facebook = { id: post.facebook_post_id, url: post.facebook_url ?? `https://www.facebook.com/${post.facebook_post_id}` }
+      } else {
+        if (post.facebook_post_id) await deleteFacebookPost(post.facebook_post_id)
+        out.facebook = await publishFacebook(next.text, photos)
+      }
+    } catch (cause) {
+      out.errors.facebook = describe(cause)
+    }
+  }
+  if (next.apply.includes('instagram')) {
+    try {
+      if (post.instagram_media_id && (textChanged || photosChanged)) await deleteInstagramMedia(post.instagram_media_id)
+      out.instagram = post.instagram_media_id && !textChanged && !photosChanged ? { id: post.instagram_media_id, url: post.instagram_url ?? 'https://www.instagram.com/' } : await publishInstagram(next.text, photos)
+    } catch (cause) {
+      out.errors.instagram = describe(cause)
+    }
+  }
+  return out
 }
 
 /** Publie sur les canaux demandés qui n'ont pas encore reçu la publication. */

@@ -30,6 +30,8 @@ export function PublicationsView() {
   const [dropListing, setDropListing] = useState('')
   const [dropPrevious, setDropPrevious] = useState('')
   const [busy, setBusy] = useState(false)
+  /** Publication de l'historique en cours de modification (texte ou photos corrigés après envoi). */
+  const [amending, setAmending] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     const response = await fetch('/api/agence/publications', { cache: 'no-store' })
@@ -183,9 +185,29 @@ export function PublicationsView() {
             )}
           </section>
 
+          {amending && data.posts.some((item) => item.id === amending) && (
+            <section className="space-y-3">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Modifier une publication en ligne</h2>
+              <PostEditor
+                key={`amend-${amending}`}
+                post={data.posts.find((item) => item.id === amending)!}
+                amend
+                onChange={(next) => {
+                  replace(next)
+                  if (next.status === 'publie') setAmending(null)
+                }}
+                onError={setError}
+                onClose={() => setAmending(null)}
+              />
+            </section>
+          )}
+
           {done.length > 0 && (
             <section className={cardCls}>
               <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Historique</h2>
+              <p className="mt-1 text-[11px] text-muted">
+                « Modifier » corrige le texte sur Facebook sans perdre les j&apos;aime ; sur Instagram, l&apos;ancienne publication est supprimée et une nouvelle est publiée.
+              </p>
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -195,6 +217,7 @@ export function PublicationsView() {
                       <th className={thCls}>Décision</th>
                       <th className={thCls}>Liens</th>
                       <th className={thCls}>Par</th>
+                      <th className={thCls} />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -209,7 +232,10 @@ export function PublicationsView() {
                         </td>
                         <td className={tdCls}>
                           {item.status === 'publie' ? (
-                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Publiée</span>
+                            <>
+                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Publiée</span>
+                              {item.amended_at && <span className="ml-2 text-xs text-muted">modifiée le {formatDay(item.amended_at)}</span>}
+                            </>
                           ) : (
                             <span className="rounded-full bg-paper px-2 py-0.5 text-xs font-medium text-muted">Ignorée</span>
                           )}
@@ -227,6 +253,13 @@ export function PublicationsView() {
                           )}
                         </td>
                         <td className={`${tdCls} text-muted`}>{item.decided_by ?? '—'}</td>
+                        <td className={`${tdCls} whitespace-nowrap text-right`}>
+                          {item.status === 'publie' && (
+                            <button type="button" onClick={() => setAmending(item.id)} className="text-xs text-accent-ink hover:underline">
+                              Modifier
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -242,16 +275,22 @@ export function PublicationsView() {
 
 function PostEditor({
   post: initial,
+  amend = false,
   onChange,
   onError,
+  onClose,
 }: {
   post: SocialPostWithListing
+  /** Modification d'une publication déjà en ligne : on applique la correction aux canaux cochés. */
+  amend?: boolean
   onChange: (post: SocialPostWithListing) => void
   onError: (message: string | null) => void
+  onClose?: () => void
 }) {
   const [text, setText] = useState(initial.text)
   const [photos, setPhotos] = useState<string[]>(initial.photos)
   const [channels, setChannels] = useState<SocialChannel[]>(initial.channels)
+  const [apply, setApply] = useState<SocialChannel[]>(initial.channels)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirm, setConfirm] = useState(false)
   const [preview, setPreview] = useState(false)
@@ -265,6 +304,13 @@ function PostEditor({
   const listing = initial.listing
   const dirty = text !== initial.text || photos.join() !== initial.photos.join() || channels.join() !== initial.channels.join()
   const posted = { facebook: Boolean(initial.facebook_post_id), instagram: Boolean(initial.instagram_media_id) }
+  const photosChanged = photos.join() !== initial.photos.join()
+  const textChanged = text.trim() !== initial.text.trim()
+  /** Ce que la modification fera sur chaque canal, pour le dire avant de confirmer. */
+  const amendEffect: Record<SocialChannel, string> = {
+    facebook: !posted.facebook ? 'publiée' : photosChanged ? 'supprimée puis republiée (photos changées, j’aime perdus)' : 'texte corrigé sur place',
+    instagram: !posted.instagram ? 'publiée' : 'ancienne supprimée, nouvelle publiée (j’aime et commentaires perdus)',
+  }
 
   function togglePhoto(url: string) {
     setPhotos((current) => {
@@ -274,12 +320,13 @@ function PostEditor({
     })
   }
 
-  async function run(action: 'texte' | 'enregistrer' | 'ignorer' | 'publier') {
+  async function run(action: 'texte' | 'enregistrer' | 'ignorer' | 'publier' | 'modifier') {
     setBusy(action)
     onError(null)
     try {
       const body: Record<string, unknown> = { action, id: initial.id }
       if (action === 'enregistrer' || action === 'publier') Object.assign(body, { text, photos, channels })
+      if (action === 'modifier') Object.assign(body, { text, photos, channels, apply })
       onChange(await post(body))
     } catch (cause) {
       onError(cause instanceof Error ? cause.message : 'Action impossible.')
@@ -298,7 +345,8 @@ function PostEditor({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
-            {initial.status === 'erreur' ? 'Échec de publication' : 'Proposition'} · {formatDay(initial.created_at)}
+            {amend ? `Publiée le ${formatDay(initial.published_at ?? initial.created_at)} · modification` : initial.status === 'erreur' ? 'Échec de publication' : 'Proposition'}
+            {!amend && ` · ${formatDay(initial.created_at)}`}
             <span className={`ml-2 rounded-full px-2 py-0.5 ${initial.kind === 'baisse_prix' ? 'bg-accent text-white' : 'bg-paper text-graphite'}`}>{SOCIAL_KIND_LABELS[initial.kind]}</span>
             {listing.status !== 'active' && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-red-700">Annonce retirée</span>}
           </p>
@@ -372,9 +420,11 @@ function PostEditor({
                     : '· texte de départ, l’agent le réécrit sous peu'}
               </span>
             </label>
-            <button type="button" onClick={() => run('texte')} disabled={busy !== null} className="text-xs text-accent-ink hover:underline disabled:opacity-50">
-              {busy === 'texte' ? 'Nouvelle proposition…' : 'Autre proposition'}
-            </button>
+            {!amend && (
+              <button type="button" onClick={() => run('texte')} disabled={busy !== null} className="text-xs text-accent-ink hover:underline disabled:opacity-50">
+                {busy === 'texte' ? 'Nouvelle proposition…' : 'Autre proposition'}
+              </button>
+            )}
           </div>
           <textarea
             id={`text-${initial.id}`}
@@ -388,6 +438,55 @@ function PostEditor({
             <span>{text.length} caractères · Instagram coupe à 2 200</span>
           </p>
 
+          {amend ? (
+            <>
+              <div className="mt-3 space-y-1.5 text-sm">
+                {SOCIAL_CHANNELS.map((item) => (
+                  <label key={item.key} className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      checked={apply.includes(item.key)}
+                      onChange={(event) => setApply((current) => (event.target.checked ? [...current, item.key] : current.filter((key) => key !== item.key)))}
+                      className="mt-0.5 h-4 w-4 accent-[var(--color-accent)]"
+                    />
+                    <span>
+                      {item.label} <span className="text-xs text-muted">· {amendEffect[item.key]}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {confirm ? (
+                  <>
+                    <span className="text-sm">
+                      Appliquer la modification sur {SOCIAL_CHANNELS.filter((item) => apply.includes(item.key)).map((item) => item.label).join(' et ')} ?
+                    </span>
+                    <button type="button" onClick={() => run('modifier')} disabled={busy !== null} className={primaryBtn}>
+                      {busy === 'modifier' ? 'Modification…' : 'Oui, appliquer'}
+                    </button>
+                    <button type="button" onClick={() => setConfirm(false)} disabled={busy !== null} className={ghostBtn}>
+                      Annuler
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setConfirm(true)}
+                      disabled={busy !== null || !apply.length || !photos.length || text.trim().length < 10 || (!textChanged && !photosChanged)}
+                      className={primaryBtn}
+                    >
+                      Appliquer la modification
+                    </button>
+                    <button type="button" onClick={onClose} disabled={busy !== null} className={ghostBtn}>
+                      Fermer
+                    </button>
+                  </>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
           <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
             {SOCIAL_CHANNELS.map((item) => (
               <label key={item.key} className="inline-flex items-center gap-2">
@@ -436,6 +535,8 @@ function PostEditor({
               </>
             )}
           </div>
+            </>
+          )}
         </div>
       </div>
 

@@ -4,7 +4,7 @@ import { agencyUserName } from '@/lib/agency'
 import { getAgencySession } from '@/lib/agency-auth'
 import type { Listing } from '@/lib/listings'
 import { metaAdsConfigured } from '@/lib/meta-ads'
-import { type SocialChannel, type SocialPost, type SocialPostWithListing, buildSocialText, pickPhotos, proposePriceDropPost, publishSocialPost, seedFor } from '@/lib/social'
+import { type SocialChannel, type SocialPost, type SocialPostWithListing, amendSocialPost, buildSocialText, pickPhotos, proposePriceDropPost, publishSocialPost, seedFor } from '@/lib/social'
 import { createAdminSupabase } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -22,6 +22,7 @@ export const maxDuration = 60
  *   POST { action: 'enregistrer', id, text, photos, channels }
  *   POST { action: 'ignorer', id }
  *   POST { action: 'publier', id, text, photos, channels }
+ *   POST { action: 'modifier', id, text, photos, channels, apply }   après publication : Facebook corrigé sur place, Instagram supprimé puis republié
  */
 const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status })
 
@@ -72,6 +73,7 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('enregistrer'), id: z.string().uuid() }).merge(draftSchema),
   z.object({ action: z.literal('ignorer'), id: z.string().uuid() }),
   z.object({ action: z.literal('publier'), id: z.string().uuid() }).merge(draftSchema),
+  z.object({ action: z.literal('modifier'), id: z.string().uuid(), apply: z.array(channelSchema).min(1) }).merge(draftSchema),
 ])
 
 export async function POST(request: NextRequest) {
@@ -145,6 +147,33 @@ export async function POST(request: NextRequest) {
 
   if (body.action === 'enregistrer') {
     const { error } = await admin.from('social_posts').update({ ...textPatch, photos, channels }).eq('id', post.id)
+    if (error) return fail(error.message, 500)
+    return NextResponse.json({ post: await loadPost(post.id) })
+  }
+
+  // Modification après publication : on applique canal par canal, puis on garde la version en ligne.
+  if (body.action === 'modifier') {
+    if (post.status !== 'publie' && !post.facebook_post_id && !post.instagram_media_id) return fail('Cette publication n’est pas encore en ligne : publiez-la.')
+    if (!metaAdsConfigured) return fail('Accès Meta non configuré sur le serveur (META_ADS_TOKEN).', 503)
+    const apply = Array.from(new Set(body.apply)) as SocialChannel[]
+    const result = await amendSocialPost(post, { text: body.text, photos, apply })
+    const failures = Object.entries(result.errors)
+    const patch: Partial<SocialPost> = {
+      ...(textPatch as Partial<SocialPost>),
+      photos,
+      channels: Array.from(new Set([...post.channels, ...apply])) as SocialChannel[],
+      facebook_post_id: result.facebook?.id ?? post.facebook_post_id,
+      facebook_url: result.facebook?.url ?? post.facebook_url,
+      instagram_media_id: result.instagram?.id ?? post.instagram_media_id,
+      instagram_url: result.instagram?.url ?? post.instagram_url,
+      amended_at: now,
+      amendments: (post.amendments ?? 0) + 1,
+      decided_by: who,
+      error: failures.length ? failures.map(([channel, message]) => `${channel === 'facebook' ? 'Facebook' : 'Instagram'} : ${message}`).join('\n') : null,
+      status: failures.length ? 'erreur' : 'publie',
+      published_at: post.published_at ?? now,
+    }
+    const { error } = await admin.from('social_posts').update(patch).eq('id', post.id)
     if (error) return fail(error.message, 500)
     return NextResponse.json({ post: await loadPost(post.id) })
   }
