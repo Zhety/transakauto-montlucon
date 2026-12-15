@@ -24,7 +24,7 @@ export const SITE = {
   /** Coordonnées GPS de l'adresse (Base Adresse Nationale). */
   geo: { latitude: 46.36267, longitude: 2.599386 },
 
-  hours: 'Du mardi au vendredi, 10h - 18h30 · Samedi, 10h - 17h',
+  hours: 'Du lundi au samedi, 10h - 19h · Fermé le dimanche',
 
   /**
    * Pages qui présentent l'agence ailleurs sur le web (données structurées

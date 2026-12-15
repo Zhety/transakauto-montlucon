@@ -27,7 +27,7 @@ export const AGENCIES: readonly Agency[] = [
     phoneDisplay: '06 14 90 25 48',
     email: 'montlucon@transakauto.com',
     address: { street: '56 rue Eugène Sue', postalCode: '03100', city: 'Montluçon' },
-    hours: 'Du mardi au vendredi, 10h - 18h30 · Samedi, 10h - 17h',
+    hours: 'Du lundi au samedi, 10h - 19h · Fermé le dimanche',
     rcs: 'RCS Montluçon 939 743 308',
   },
   {
