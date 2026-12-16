@@ -85,6 +85,9 @@ export interface AgencySale {
   source_ref: string | null
   /** Date ISO de première mise en circulation ; en dessous de 4 ans à la vente, pas de contrôle technique exigé. Null = inconnue (CT exigé). */
   first_registration: string | null
+  /** Vente déclarée sans contrôle technique par le commercial (vente à un professionnel, véhicule de collection…) : avec `no_ct_reason`, la pièce compte au vert. */
+  no_ct: boolean
+  no_ct_reason: string | null
   road_fees_ttc: number
   intermediation_ttc: number
   warranty_extension: number
@@ -337,7 +340,7 @@ const DOCUMENT_KIND_FILE: Record<Exclude<DocumentKind, 'autre'>, string> = {
 /** Les pièces sont exigées pour toutes les ventes saisies dans l'espace (ouvert en novembre 2026). */
 export const DOCS_REQUIRED_FROM = '2000-01-01'
 
-type WarrantyScope = Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at' | 'first_registration'>
+type WarrantyScope = Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at' | 'first_registration' | 'no_ct' | 'no_ct_reason'>
 type DossierScope = Pick<AgencySale, 'sold_at' | 'docs_exempt'> & WarrantyScope
 
 export type RequiredKind = Exclude<DocumentKind, 'autre'>
@@ -363,9 +366,26 @@ export function ctRequired(sale: Pick<AgencySale, 'sold_at' | 'first_registratio
   return sale.sold_at.slice(0, 10) >= fourth
 }
 
+/** Vente déclarée sans contrôle technique par le commercial, justification à l'appui : la pièce « contrôle technique » reste exigée mais compte au vert (16/12/2026). Sans justification, la case ne vaut rien. */
+export function ctWaived(sale: Pick<AgencySale, 'no_ct' | 'no_ct_reason'>): boolean {
+  return Boolean(sale.no_ct && sale.no_ct_reason && sale.no_ct_reason.trim())
+}
+
 /** Pièces exigées pour cette vente : les sept, quelle que soit la date et même sans extension de garantie vendue (demande de Théo, 14/12/2026) ; le contrôle technique saute pour un véhicule de moins de 4 ans (15/12/2026). */
 export function requiredKinds(sale: WarrantyScope): RequiredKind[] {
   return ctRequired(sale) ? REQUIRED_KINDS : REQUIRED_KINDS.filter((kind) => kind !== 'controle_technique')
+}
+
+/** Une pièce exigée compte comme fournie : déposée, ou contrôle technique justifié absent. */
+export function kindProvided(sale: WarrantyScope, docs: AgencySaleDocument[] | undefined, kind: RequiredKind): boolean {
+  return Boolean(documentOfKind(docs, kind)) || (kind === 'controle_technique' && ctWaived(sale))
+}
+
+/** Feu d'une pièce exigée : celui du document déposé, vert pour un contrôle technique justifié absent. */
+export function kindLight(sale: WarrantyScope, docs: AgencySaleDocument[] | undefined, kind: RequiredKind): Light {
+  const doc = documentOfKind(docs, kind)
+  if (!doc && kind === 'controle_technique' && ctWaived(sale)) return 'vert'
+  return documentLight(doc)
 }
 
 /** La pièce courante d'un type donné (les versions remplacées sont ignorées). */
@@ -381,7 +401,7 @@ export function documentHistory(docs: AgencySaleDocument[] | undefined, saleId: 
 }
 
 export function missingKinds(sale: WarrantyScope, docs: AgencySaleDocument[] | undefined): RequiredKind[] {
-  return requiredKinds(sale).filter((kind) => !documentOfKind(docs, kind))
+  return requiredKinds(sale).filter((kind) => !kindProvided(sale, docs, kind))
 }
 
 /** Dossier complet : toutes les pièces exigées déposées (ou vente antérieure à l'obligation). */
@@ -389,9 +409,9 @@ export function dossierComplete(sale: DossierScope, docs: AgencySaleDocument[] |
   return !docsRequired(sale) || missingKinds(sale, docs).length === 0
 }
 
-/** Pièces exigées au vert : conformes selon l'agent, ou contrôlées par un admin. */
+/** Pièces exigées au vert : conformes selon l'agent, contrôlées par un admin, ou contrôle technique justifié absent. */
 export function greenKinds(sale: WarrantyScope, docs: AgencySaleDocument[] | undefined): RequiredKind[] {
-  return requiredKinds(sale).filter((kind) => documentLight(documentOfKind(docs, kind)) === 'vert')
+  return requiredKinds(sale).filter((kind) => kindLight(sale, docs, kind) === 'vert')
 }
 
 /** Dossier validé : toutes les pièces exigées au vert. La commission ne s'affiche qu'à ce moment-là. */

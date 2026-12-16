@@ -11,12 +11,14 @@ import {
   DOCUMENT_KIND_SHORT,
   REQUIRED_KINDS,
   requiredKinds,
+  ctWaived,
   docsRequired,
   documentHistory,
   documentLight,
   documentOfKind,
   formatDay,
   isCurrent,
+  kindLight,
   needsReview,
   redeposited,
 } from '@/lib/agency'
@@ -81,9 +83,9 @@ export function AlertsView({
       .filter((sale) => docsRequired(sale) && !sale.draft)
       .map((sale) => {
         const docs = bySale.get(sale.id) ?? []
-        // Sans garantie vendue, la colonne « garantie » n'est pas exigée (feu absent).
+        // Véhicule de moins de 4 ans : la colonne « CT » n'est pas exigée (feu absent). Vente déclarée sans CT avec justification : feu vert.
         const kinds = requiredKinds(sale)
-        const lights = REQUIRED_KINDS.map((kind) => (kinds.includes(kind) ? documentLight(documentOfKind(docs, kind)) : null))
+        const lights = REQUIRED_KINDS.map((kind) => (kinds.includes(kind) ? kindLight(sale, docs, kind) : null))
         const others = othersLight(docs)
         const attention = lights.some((light) => light === 'jaune' || light === 'rouge') || others.light === 'jaune'
         return { sale, docs, lights, others, attention }
@@ -234,7 +236,22 @@ export function AlertsView({
                         if (!light && !doc) {
                           return (
                             <td key={kind} className={`${tdCls} text-center`}>
-                              <span className="text-xs text-muted" title="Aucune garantie vendue : pièce non demandée">—</span>
+                              <span className="text-xs text-muted" title="Véhicule de moins de 4 ans : pas de contrôle technique">—</span>
+                            </td>
+                          )
+                        }
+                        if (!doc && kind === 'controle_technique' && ctWaived(sale)) {
+                          return (
+                            <td key={kind} className={`${tdCls} text-center`}>
+                              <button
+                                type="button"
+                                onClick={() => setSlot({ sale, kind })}
+                                className="inline-flex items-center gap-1 rounded-full p-1 hover:bg-paper"
+                                title={`Vente sans contrôle technique · justification du commercial : ${sale.no_ct_reason}`}
+                              >
+                                <LightDot light="vert" title={`Vente sans CT : ${sale.no_ct_reason}`} />
+                                <span className="text-[10px] font-semibold text-emerald-800">sans CT</span>
+                              </button>
                             </td>
                           )
                         }

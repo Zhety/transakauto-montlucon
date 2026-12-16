@@ -9,6 +9,7 @@ import {
   DEFAULT_CASH_SENTINEL,
   DOCUMENT_KIND_LABEL,
   ctRequired,
+  ctWaived,
   requiredKinds,
   agencyUserName,
   agentShare,
@@ -31,6 +32,8 @@ type Draft = {
   vehicle: string
   plate: string
   first_registration: string
+  no_ct: boolean
+  no_ct_reason: string
   road_fees_ttc: string
   intermediation_ttc: string
   warranty_extension: string
@@ -69,6 +72,8 @@ function emptyDraft(sellerId: string, prefill?: SalePrefill): Draft {
     vehicle: prefill?.vehicle ?? '',
     plate: '',
     first_registration: '',
+    no_ct: false,
+    no_ct_reason: '',
     road_fees_ttc: '',
     intermediation_ttc: '',
     warranty_extension: '',
@@ -104,6 +109,8 @@ function fromSale(sale: AgencySale): Draft {
     vehicle: sale.vehicle,
     plate: sale.plate ?? '',
     first_registration: sale.first_registration ?? '',
+    no_ct: sale.no_ct,
+    no_ct_reason: sale.no_ct_reason ?? '',
     road_fees_ttc: s(sale.road_fees_ttc),
     intermediation_ttc: s(sale.intermediation_ttc),
     warranty_extension: s(sale.warranty_extension),
@@ -286,6 +293,8 @@ export function SaleForm({
       vehicle: draft.vehicle.trim(),
       plate: draft.plate.trim().toUpperCase() || null,
       first_registration: draft.first_registration || null,
+      no_ct: draft.no_ct,
+      no_ct_reason: draft.no_ct ? draft.no_ct_reason.trim() || null : null,
       road_fees_ttc: amount(draft.road_fees_ttc),
       intermediation_ttc: amount(draft.intermediation_ttc),
       warranty_extension: amount(draft.warranty_extension),
@@ -319,7 +328,8 @@ export function SaleForm({
   const presentKinds = new Set<DocumentKind>([...documents.filter(isCurrent).map((doc) => doc.kind), ...pending.map((item) => item.kind)])
   const required = docsRequired({ sold_at: payload.sold_at || todayIso(), docs_exempt: showAgency ? draft.docs_exempt : (initial?.docs_exempt ?? false) })
   const kinds = requiredKinds(payload)
-  const missing = required ? kinds.filter((kind) => !presentKinds.has(kind)) : []
+  const waived = ctWaived(payload)
+  const missing = required ? kinds.filter((kind) => !presentKinds.has(kind) && !(kind === 'controle_technique' && waived)) : []
   const green = new Set<DocumentKind>(greenKinds(payload, documents))
   const notGreen = required ? kinds.filter((kind) => !green.has(kind)) : []
   const marginVisible = notGreen.length === 0
@@ -375,6 +385,10 @@ export function SaleForm({
     }
     if (draft.split && !payload.split_with) {
       setError('Choisissez le commercial avec qui la vente est scindée.')
+      return
+    }
+    if (draft.no_ct && !payload.no_ct_reason) {
+      setError('Vente sans contrôle technique : indiquez la justification (pourquoi le véhicule est vendu sans CT).')
       return
     }
     return save(false)
@@ -714,16 +728,41 @@ export function SaleForm({
                 ? `${kinds.length - missing.length}/${kinds.length} pièces · PDF ou photo (plusieurs photos = un PDF), converties en PDF et vérifiées par l'agent`
                 : notGreen.length
                   ? `${kinds.length - notGreen.length}/${kinds.length} pièces au vert · l'agent vérifie les autres`
-                  : `Dossier validé : ${kinds.length === 6 ? 'six' : 'cinq'} pièces au vert`
+                  : `Dossier validé : ${kinds.length} pièces au vert`
               : 'Pièces facultatives (vente de l\'historique)'}
           </p>
         </div>
         <div className="mt-2">
-          {required && !kinds.includes('garantie') && <p className="mb-2 text-xs text-muted">Aucune garantie vendue : la pièce « garantie » n&apos;est pas demandée.</p>}
+          {required && kinds.includes('controle_technique') && (
+            <div className={`mb-2 rounded-xl border px-3 py-2.5 text-sm ${draft.no_ct ? 'border-emerald-200 bg-emerald-50/40' : 'border-line bg-paper/60'}`}>
+              <label className="flex items-center gap-2 text-graphite">
+                <input type="checkbox" checked={draft.no_ct} onChange={(event) => setDraft((current) => ({ ...current, no_ct: event.target.checked }))} />
+                Vente sans contrôle technique
+              </label>
+              {draft.no_ct && (
+                <div className="mt-2">
+                  <label className={labelCls} htmlFor="no_ct_reason">
+                    Justification du commercial <span className="font-normal text-muted">(obligatoire)</span>
+                  </label>
+                  <input
+                    id="no_ct_reason"
+                    className={fieldCls}
+                    value={draft.no_ct_reason}
+                    onChange={set('no_ct_reason')}
+                    placeholder="Pourquoi le véhicule est vendu sans CT : vente à un professionnel, véhicule de collection…"
+                  />
+                  <p className="mt-1 text-xs text-muted">
+                    {payload.no_ct_reason ? 'La pièce « contrôle technique » passe au vert ; les administrateurs lisent la justification dans les contrôles.' : 'Sans justification, le contrôle technique reste exigé.'}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
           <DossierSlots
             kinds={kinds}
             documents={documents}
             pending={pending}
+            waived={waived && payload.no_ct_reason ? { controle_technique: payload.no_ct_reason } : undefined}
             busy={uploading}
             onFiles={(kind, files) => void addFiles(kind, files)}
             onRemove={initial ? (doc) => void removeDocument(doc) : undefined}
@@ -747,7 +786,7 @@ export function SaleForm({
           <div className="sm:col-span-2">
             <p className="text-xs uppercase tracking-wide text-muted">Commission</p>
             <p className="mt-0.5 text-sm text-graphite">
-              Visible quand les {kinds.length === 6 ? 'six' : 'cinq'} pièces sont au vert
+              Visible quand les {kinds.length} pièces sont au vert
               {missing.length > 0 && ` · manquantes : ${missing.map((kind) => DOCUMENT_KIND_LABEL[kind].toLowerCase()).join(', ')}`}
               {notGreen.length > missing.length && ` · en vérification ou à contrôler : ${notGreen.filter((kind) => !missing.includes(kind)).map((kind) => DOCUMENT_KIND_LABEL[kind].toLowerCase()).join(', ')}`}.
             </p>

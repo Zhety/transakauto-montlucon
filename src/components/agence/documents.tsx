@@ -16,6 +16,8 @@ import {
   documentLight,
   documentOfKind,
   formatDay,
+  kindLight,
+  missingKinds,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { CheckChip, IconPaperclip, Modal, linkBtn } from './ui'
@@ -171,15 +173,15 @@ export function LightDot({ light, title, size = 'md' }: { light: Light; title?: 
 }
 
 /** Les feux d'un dossier (une pièce exigée = un feu), cliquables. */
-export function DossierDots({ sale, documents, onPick }: { sale: Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at' | 'first_registration'>; documents: AgencySaleDocument[] | undefined; onPick?: (kind: DocumentKind, doc: AgencySaleDocument | null) => void }) {
+export function DossierDots({ sale, documents, onPick }: { sale: Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at' | 'first_registration' | 'no_ct' | 'no_ct_reason'>; documents: AgencySaleDocument[] | undefined; onPick?: (kind: DocumentKind, doc: AgencySaleDocument | null) => void }) {
   const kinds = requiredKinds(sale)
-  const missing = kinds.filter((kind) => !documentOfKind(documents, kind)).length
+  const missing = missingKinds(sale, documents).length
   return (
     <span className="inline-flex items-center gap-1.5" title={missing ? `${kinds.length - missing}/${kinds.length} pièces` : 'Dossier complet'}>
       {kinds.map((kind) => {
         const doc = documentOfKind(documents, kind)
-        const light = documentLight(doc)
-        const title = `${DOCUMENT_KIND_LABEL[kind]} · ${LIGHT_LABEL[light]}`
+        const light = kindLight(sale, documents, kind)
+        const title = !doc && kind === 'controle_technique' && light === 'vert' ? `Contrôle technique · vente sans CT : ${sale.no_ct_reason}` : `${DOCUMENT_KIND_LABEL[kind]} · ${LIGHT_LABEL[light]}`
         return onPick ? (
           <button key={kind} type="button" onClick={() => onPick(kind, doc)} className="rounded-full p-0.5 hover:bg-paper" title={title}>
             <LightDot light={light} title={title} size="sm" />
@@ -316,12 +318,28 @@ export function DocumentSlot({
   )
 }
 
-/** Les emplacements du dossier (six, ou cinq sans garantie vendue), puis les autres pièces libres. */
+/** Emplacement d'une pièce exigée que la vente dispense, avec la justification : feu vert, pas de dépôt. */
+function WaivedSlot({ kind, reason }: { kind: RequiredKind; reason: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-2.5 text-sm">
+      <LightDot light="vert" title="Pièce non exigée, justifiée" />
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">
+          {DOCUMENT_KIND_LABEL[kind]} <span className="font-normal text-emerald-800">· vente sans CT</span>
+        </p>
+        <p className="text-xs text-graphite">Justification : {reason}</p>
+      </div>
+    </div>
+  )
+}
+
+/** Les emplacements du dossier (les pièces exigées pour la vente), puis les autres pièces libres. */
 export function DossierSlots({
   kinds,
   documents,
   pending = [],
   busy = false,
+  waived,
   onFiles,
   onRemove,
   onRemovePending,
@@ -329,6 +347,8 @@ export function DossierSlots({
 }: {
   kinds: RequiredKind[]
   documents: AgencySaleDocument[]
+  /** Pièces dispensées avec leur justification (contrôle technique d'une vente déclarée sans CT) : feu vert au lieu de l'emplacement de dépôt. */
+  waived?: Partial<Record<RequiredKind, string>>
   pending?: PendingDocument[]
   busy?: boolean
   onFiles: (kind: DocumentKind, files: File[]) => void
@@ -344,7 +364,10 @@ export function DossierSlots({
   const shown = REQUIRED_KINDS.filter((kind) => kinds.includes(kind) || documentOfKind(documents, kind))
   return (
     <div className="space-y-2">
-      {shown.map((kind) => (
+      {shown.map((kind) =>
+        waived?.[kind] && !documentOfKind(documents, kind) && !pending.some((item) => item.kind === kind) ? (
+          <WaivedSlot key={kind} kind={kind} reason={waived[kind]!} />
+        ) : (
         <DocumentSlot
           key={kind}
           kind={kind}
@@ -357,7 +380,8 @@ export function DossierSlots({
           onRemovePending={onRemovePending ? () => onRemovePending(kind) : undefined}
           onPreview={onPreview}
         />
-      ))}
+        ),
+      )}
       <div className="rounded-xl border border-dashed border-line px-3 py-2.5 text-sm">
         <div className="flex flex-wrap items-center gap-3">
           <IconPaperclip className="h-4 w-4 shrink-0 text-muted" />
