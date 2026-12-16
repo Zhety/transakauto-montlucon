@@ -110,6 +110,16 @@ const NAV: NavItem[] = [
     ),
   },
   {
+    page: 'commissions',
+    label: 'Commissions',
+    admin: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <circle cx="10" cy="10" r="7" /><path d="M12.5 7.5a2.5 2 0 00-2.5-1c-1.4 0-2.5.8-2.5 1.8s1 1.5 2.5 1.7 2.5.7 2.5 1.7-1.1 1.8-2.5 1.8a2.6 2 0 01-2.5-1M10 5v1.5M10 13.5V15" />
+      </svg>
+    ),
+  },
+  {
     page: 'charges',
     label: 'Charges',
     admin: true,

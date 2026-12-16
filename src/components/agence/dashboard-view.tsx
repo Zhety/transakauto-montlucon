@@ -22,6 +22,7 @@ import {
   monthKey,
   monthLabel,
   REVIEW_TARGET,
+  SETTINGS_DEFAULTS,
   WARRANTY_TARGET,
   reviewStat,
   royaltyHt,
@@ -101,7 +102,7 @@ export function DashboardView({
   costs,
   documents,
   appointments = [],
-  settings = { call_center_rdv_price_ht: 0 },
+  settings = SETTINGS_DEFAULTS,
   activity = EMPTY_ACTIVITY,
   base,
 }: {
