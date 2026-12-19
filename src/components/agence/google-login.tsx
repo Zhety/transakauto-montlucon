@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createBrowserSupabase } from '@/lib/supabase'
 
 /**
@@ -11,6 +11,16 @@ import { createBrowserSupabase } from '@/lib/supabase'
 export function GoogleLogin({ error, callback = '/api/agence/callback', hint }: { error: string | null; callback?: string; hint?: string }) {
   const [message, setMessage] = useState<string | null>(error)
   const [busy, setBusy] = useState(false)
+
+  // Le message arrive par `?erreur=` : on l'efface de l'adresse une fois affiché,
+  // sinon il revient à chaque rechargement ou réouverture de la page.
+  useEffect(() => {
+    if (!error) return
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has('erreur')) return
+    url.searchParams.delete('erreur')
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+  }, [error])
 
   async function signIn() {
     setBusy(true)
