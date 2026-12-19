@@ -30,6 +30,20 @@ const fail = (message: string, status = 400) => NextResponse.json({ error: messa
  * que créer ou supprimer un compte de connexion (identifiant + mot de passe)
  * demande la clé de service de Supabase Auth, jamais exposée au navigateur.
  */
+/**
+ * Fiche `members` du tableau des leads pour un nouveau membre de l'agence : la
+ * fiche existante au même prénom + nom, sinon une fiche créée. La personne ouvre
+ * ainsi le tableau avec son identifiant ou son adresse Google (`member_id()` en base).
+ */
+async function boardMemberId(admin: ReturnType<typeof createAdminSupabase>, firstName: string, lastName: string | null, role: AgencyRole): Promise<string | null> {
+  const fold = (value: string | null) => (value ?? '').trim().toLowerCase()
+  const { data: members } = await admin.from('members').select('id, first_name, last_name')
+  const found = (members ?? []).find((member) => fold(member.first_name as string) === fold(firstName) && fold(member.last_name as string | null) === fold(lastName))
+  if (found) return found.id as string
+  const { data: created } = await admin.from('members').insert({ first_name: firstName, last_name: lastName, role: role === 'admin' ? 'admin' : 'commercial' }).select('id').single()
+  return (created?.id as string | undefined) ?? null
+}
+
 export async function POST(request: NextRequest) {
   const session = await getAgencySession()
   if (session.status !== 'ok' || session.user.role !== 'admin') return fail('Réservé aux administrateurs.', 403)
@@ -41,7 +55,8 @@ export async function POST(request: NextRequest) {
   const admin = createAdminSupabase()
 
   if (body.action === 'create') {
-    const names = { first_name: body.firstName, last_name: body.lastName || null, role: body.role as AgencyRole }
+    const member_id = await boardMemberId(admin, body.firstName, body.lastName || null, body.role as AgencyRole)
+    const names = { first_name: body.firstName, last_name: body.lastName || null, role: body.role as AgencyRole, member_id }
 
     if (body.login === 'identifiant') {
       const username = body.username ?? ''

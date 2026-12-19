@@ -1,9 +1,17 @@
+import { redirect } from 'next/navigation'
+import { GoogleLogin } from '@/components/agence/google-login'
 import { LoginForm } from '@/components/board/login-form'
+import { getCurrentMember } from '@/lib/board-auth'
+import { boardHref } from '@/lib/board-path'
 import { currentBoardBase } from '@/lib/board-path-server'
 import { isSupabaseConfigured } from '@/lib/supabase'
 
-export default async function BoardLoginPage() {
+export const dynamic = 'force-dynamic'
+
+export default async function BoardLoginPage({ searchParams }: { searchParams: Promise<{ erreur?: string }> }) {
   const base = await currentBoardBase()
+  if (await getCurrentMember()) redirect(boardHref(base, ''))
+  const { erreur } = await searchParams
 
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-16">
@@ -17,7 +25,15 @@ export default async function BoardLoginPage() {
       </div>
 
       {isSupabaseConfigured ? (
-        <LoginForm base={base} />
+        <div className="rounded-2xl border border-line bg-card p-6 shadow-sm">
+          <LoginForm base={base} />
+          <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-wide text-muted">
+            <span className="h-px flex-1 bg-line" />
+            ou
+            <span className="h-px flex-1 bg-line" />
+          </div>
+          <GoogleLogin error={erreur ?? null} callback="/api/board/callback" hint="Avec l'adresse Gmail de votre compte. Une adresse inconnue n'a accès à rien." />
+        </div>
       ) : (
         <div className="rounded-2xl border border-line bg-card p-6 text-sm leading-relaxed text-graphite">
           Le tableau n&apos;est pas encore relié à sa base de données. Renseignez

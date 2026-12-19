@@ -23,6 +23,8 @@ export interface AgencyUser {
   username: string | null
   /** Compte Supabase Auth créé pour l'identifiant, supprimé avec le membre. */
   auth_id: string | null
+  /** Fiche `members` du tableau des leads reliée à ce compte : la personne ouvre le tableau avec son identifiant ou son adresse Google. */
+  member_id: string | null
   first_name: string
   last_name: string | null
   role: AgencyRole

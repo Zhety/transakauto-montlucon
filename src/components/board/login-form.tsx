@@ -2,12 +2,14 @@
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { loginToEmail } from '@/lib/agency'
 import { boardHref } from '@/lib/board-path'
 import { createBrowserSupabase } from '@/lib/supabase'
 
 const field =
   'w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-[15px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-ink'
 
+/** Connexion par e-mail ou identifiant « prenom.nom » (le même que l'espace agence) et mot de passe. */
 export function LoginForm({ base }: { base: string }) {
   const router = useRouter()
   const [email, setEmail] = useState('')
@@ -21,7 +23,7 @@ export function LoginForm({ base }: { base: string }) {
     setError(null)
 
     const { error: authError } = await createBrowserSupabase().auth.signInWithPassword({
-      email: email.trim(),
+      email: loginToEmail(email),
       password,
     })
 
@@ -37,7 +39,7 @@ export function LoginForm({ base }: { base: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="rounded-2xl border border-line bg-card p-6 shadow-sm">
+    <form onSubmit={submit}>
       {error && (
         <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {error}
@@ -45,12 +47,15 @@ export function LoginForm({ base }: { base: string }) {
       )}
 
       <label className="block text-sm font-medium text-graphite" htmlFor="email">
-        Email
+        Email ou identifiant
       </label>
       <input
         id="email"
-        type="email"
-        autoComplete="email"
+        type="text"
+        inputMode="email"
+        autoComplete="username"
+        autoCapitalize="none"
+        placeholder="prenom.nom ou adresse e-mail"
         required
         className={`mt-1.5 ${field}`}
         value={email}

@@ -12,8 +12,8 @@ const fold = (value: string | null | undefined) =>
 /**
  * Leads et plaquettes de toute l'agence, chaque ligne rattachée au commercial
  * de l'espace agence. Le tableau des leads a ses propres comptes (`members`,
- * id = compte Supabase Auth) : on rapproche par compte Auth (`agency_users.auth_id`),
- * par e-mail de connexion, puis par prénom + nom. Un lead sans commercial affecté
+ * id = compte Supabase Auth) : on rapproche par la fiche reliée (`agency_users.member_id`),
+ * puis par compte Auth (`agency_users.auth_id`), par e-mail de connexion, puis par prénom + nom. Un lead sans commercial affecté
  * revient à l'auteur de sa dernière note. Lecture avec la clé de service, réservée
  * aux pages admin.
  */
@@ -29,6 +29,7 @@ export async function loadAgencyActivity(users: AgencyUser[]): Promise<AgencyAct
   ])
 
   const emails = new Map((auth.data?.users ?? []).map((user) => [user.id, (user.email ?? '').toLowerCase()]))
+  const byMember = new Map(users.filter((user) => user.member_id).map((user) => [user.member_id as string, user.id]))
   const byAuth = new Map(users.filter((user) => user.auth_id).map((user) => [user.auth_id as string, user.id]))
   const byEmail = new Map(users.filter((user) => user.email).map((user) => [(user.email as string).toLowerCase(), user.id]))
   const byName = new Map(users.map((user) => [fold(user.first_name) + fold(user.last_name), user.id]))
@@ -36,7 +37,7 @@ export async function loadAgencyActivity(users: AgencyUser[]): Promise<AgencyAct
   const memberToUser = new Map<string, string>()
   for (const member of members ?? []) {
     const id = member.id as string
-    const match = byAuth.get(id) ?? byEmail.get(emails.get(id) ?? '') ?? byName.get(fold(member.first_name as string) + fold(member.last_name as string | null))
+    const match = byMember.get(id) ?? byAuth.get(id) ?? byEmail.get(emails.get(id) ?? '') ?? byName.get(fold(member.first_name as string) + fold(member.last_name as string | null))
     if (match) memberToUser.set(id, match)
   }
 

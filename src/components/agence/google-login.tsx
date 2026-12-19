@@ -4,11 +4,11 @@ import { useState } from 'react'
 import { createBrowserSupabase } from '@/lib/supabase'
 
 /**
- * Connexion par compte Google. Le retour se fait sur /api/agence/callback, qui
- * pose la session puis renvoie vers l'accueil de la section. Cette adresse
- * doit figurer dans Supabase → Authentication → URL Configuration.
+ * Connexion par compte Google. Le retour se fait sur `callback` (/api/agence/callback
+ * ou /api/board/callback), qui pose la session puis renvoie vers l'accueil de la
+ * section. Cette adresse doit figurer dans Supabase → Authentication → URL Configuration.
  */
-export function GoogleLogin({ error }: { error: string | null }) {
+export function GoogleLogin({ error, callback = '/api/agence/callback', hint }: { error: string | null; callback?: string; hint?: string }) {
   const [message, setMessage] = useState<string | null>(error)
   const [busy, setBusy] = useState(false)
 
@@ -18,7 +18,7 @@ export function GoogleLogin({ error }: { error: string | null }) {
     const { error: authError } = await createBrowserSupabase().auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/api/agence/callback`,
+        redirectTo: `${window.location.origin}${callback}`,
         // Sans `select_account`, Google reconnecte en silence le dernier compte
         // utilisé : gênant sur un poste partagé.
         queryParams: { prompt: 'select_account' },
@@ -54,7 +54,7 @@ export function GoogleLogin({ error }: { error: string | null }) {
       </button>
 
       <p className="mt-3 text-center text-xs leading-relaxed text-muted">
-        Pour les comptes déclarés avec une adresse Gmail. Une adresse inconnue n&apos;a accès à rien.
+        {hint ?? "Pour les comptes déclarés avec une adresse Gmail. Une adresse inconnue n'a accès à rien."}
       </p>
     </div>
   )
