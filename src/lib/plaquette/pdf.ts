@@ -105,6 +105,8 @@ function topBar(label: string) {
   return h(
     View,
     {
+      // `fixed` : si une page déborde malgré tout, la suite garde le bandeau et le pied.
+      fixed: true,
       style: {
         height: mm(16),
         backgroundColor: C.night,
@@ -123,6 +125,7 @@ function footer(agency: Agency) {
   return h(
     View,
     {
+      fixed: true,
       style: {
         position: 'absolute',
         left: mm(14),
@@ -153,11 +156,20 @@ interface Frame {
   agency: Agency
 }
 
+/** Gabarit en mm : bandeau, marge haute du contenu, réserve du pied de page, hauteur utile qui en résulte. */
+const FRAME_TOP = 16
+const FRAME_PAD = 10
+const FRAME_BOTTOM = 18
+const CONTENT_H = 297 - FRAME_TOP - FRAME_PAD - FRAME_BOTTOM
+/** Hauteur estimée d'un `sectionHead` avec son chapeau. */
+const SECTION_HEAD_H = 22
+
 function innerPage(frame: Frame, ...children: React.ReactNode[]) {
   return h(
     Page,
     // Pas de `wrap: false` ici : react-pdf ajusterait alors la page à son contenu.
-    { size: 'A4', style: { width: PAGE_W, height: PAGE_H, fontFamily: 'Poppins', backgroundColor: '#ffffff', color: C.ink } },
+    // `paddingBottom` réserve la place du pied de page sur chaque page, y compris une page de suite.
+    { size: 'A4', style: { width: PAGE_W, height: PAGE_H, paddingBottom: mm(FRAME_BOTTOM), fontFamily: 'Poppins', backgroundColor: '#ffffff', color: C.ink } },
     topBar(frame.label),
     h(View, { style: { paddingTop: mm(10), paddingHorizontal: mm(14) } }, ...children),
     footer(frame.agency),
@@ -373,6 +385,20 @@ function galleryPage(frame: Frame, kicker: string, title: string, lead: string, 
   return innerPage(frame, sectionHead(kicker, title, lead || undefined), photoGrid(picks, assets, mm(64)))
 }
 
+/** La dotation tient-elle sous les caractéristiques ? Sinon `equipmentPage` la prend. */
+function equipmentFitsSpecsPage(dossier: VehicleDossier): boolean {
+  const columns = buildSpecs(dossier)
+  const equipment = buildEquipment(dossier)
+  const options = equipment.options.slice(0, 12)
+  const specRowH = (row: { label: string; value: string }) => 2.2 + 3.35 * Math.max(Math.ceil(row.label.length / 20), Math.ceil(row.value.length / 26))
+  const specsH = 7 + Math.max(...columns.map((column) => column.rows.reduce((sum, row) => sum + specRowH(row), 0)))
+  const optionsH = options.length ? 4 + 7 + Math.ceil(options.length / 2) * 4.8 : 0
+  const remaining = CONTENT_H - SECTION_HEAD_H - specsH - optionsH - EQUIPMENT_HEAD_H
+  const dense = equipment.serie.reduce((sum, group) => sum + group.items.length, 0) > 36
+  const layout = equipmentLayout(equipment.serie, remaining, dense)
+  return layout.trimmed === 0 && layout.fits
+}
+
 function specsPage(frame: Frame, dossier: VehicleDossier) {
   const columns = buildSpecs(dossier)
   const equipment = buildEquipment(dossier)
@@ -393,29 +419,10 @@ function specsPage(frame: Frame, dossier: VehicleDossier) {
       ),
     )
 
-  // Dotation en trois colonnes : chaque groupe va dans la colonne la moins
-  // remplie, et la liste est plafonnée pour tenir sur la page.
-  const MAX_PER_GROUP = 10
-  const MAX_ITEMS = 54
-  let budget = MAX_ITEMS
-  const groups = equipment.serie
-    .map((group) => {
-      const items = group.items.slice(0, Math.min(MAX_PER_GROUP, budget))
-      budget -= items.length
-      return { name: group.name, items }
-    })
-    .filter((group) => group.items.length > 0)
-  const cost = (group: { name: string; items: string[] }) => 1.8 + group.items.reduce((sum, item) => sum + Math.ceil(item.length / 36), 0)
-  // Dotation fournie : on resserre un peu la typographie pour rester sur la page.
-  const dense = groups.reduce((sum, group) => sum + group.items.length, 0) > 36
-  const itemFont = dense ? 6.8 : 7.2
-  const columnsOfGroups: (typeof groups)[] = [[], [], []]
-  const heights = [0, 0, 0]
-  for (const group of groups) {
-    const column = heights.indexOf(Math.min(...heights))
-    columnsOfGroups[column].push(group)
-    heights[column] += cost(group)
-  }
+  // La dotation reste ici si elle tient en entier sous les caractéristiques ; sinon elle a sa page.
+  const inline = equipmentFitsSpecsPage(dossier)
+  const dense = equipment.serie.reduce((sum, group) => sum + group.items.length, 0) > 36
+  const onSpecsPage = inline ? equipmentLayout(equipment.serie, CONTENT_H, dense) : null
 
   return innerPage(
     frame,
@@ -458,40 +465,111 @@ function specsPage(frame: Frame, dossier: VehicleDossier) {
           ),
         )
       : null,
-    groups.length
+    inline && onSpecsPage
       ? h(
           View,
           { style: { marginTop: mm(4) } },
           h(Text, { style: { color: C.pink, fontSize: 7.5, fontWeight: 700, letterSpacing: 1.4, textTransform: 'uppercase', marginBottom: mm(1) } }, 'Dotation'),
           h(Text, { style: { fontSize: 12.5, fontWeight: 700, textTransform: 'uppercase', marginBottom: mm(2) } }, 'Équipements de série'),
-          h(
-            View,
-            { style: { flexDirection: 'row', gap: mm(6) } },
-            ...columnsOfGroups.map((groupList, index) =>
-              h(
-                View,
-                { key: String(index), style: { flex: 1 } },
-                ...groupList.map((group) =>
-                  h(
-                    View,
-                    { key: group.name, style: { marginBottom: mm(dense ? 1.8 : 2.5) } },
-                    h(Text, { style: { fontSize: dense ? 7.4 : 7.8, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: mm(0.8) } }, group.name),
-                    ...group.items.map((item) =>
-                      h(
-                        View,
-                        { key: item, style: { flexDirection: 'row', marginBottom: mm(dense ? 0.3 : 0.4) } },
-                        h(Text, { style: { width: mm(2.6), fontSize: itemFont, color: C.pink } }, '•'),
-                        h(Text, { style: { flex: 1, fontSize: itemFont, lineHeight: 1.28 } }, item),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          equipmentColumns(onSpecsPage.columns, dense),
         )
       : null,
   )
+}
+
+type EquipmentGroup = { name: string; items: string[] }
+const EQUIPMENT_COLS = 3
+/** Hauteur estimée du titre « Dotation / Équipements de série » posé sous les caractéristiques. */
+const EQUIPMENT_HEAD_H = 13.5
+const MAX_PER_GROUP = 14
+
+/**
+ * Répartit la dotation en trois colonnes (chaque groupe dans la colonne la moins
+ * remplie) et la plafonne pour tenir dans `capacityMm` : tant que la colonne la
+ * plus haute dépasse, on retire le dernier équipement du groupe le plus long.
+ * Hauteurs mesurées sur le rendu : une ligne d'équipement ≈ 4 mm, un titre de groupe ≈ 7 mm.
+ */
+function equipmentLayout(serie: EquipmentGroup[], capacityMm: number, dense: boolean) {
+  // Mesuré sur le rendu Poppins (interligne réel plus haut que fontSize × lineHeight).
+  const lineH = dense ? 3.9 : 4.15
+  const headH = dense ? 7 : 7.5
+  const chars = dense ? 40 : 38
+  const cost = (group: EquipmentGroup) => headH + group.items.reduce((sum, item) => sum + Math.ceil(item.length / chars) * lineH, 0)
+  const groups = serie.map((group) => ({ name: group.name, items: group.items.slice(0, MAX_PER_GROUP) })).filter((group) => group.items.length > 0)
+  let trimmed = serie.reduce((sum, group) => sum + Math.max(0, group.items.length - MAX_PER_GROUP), 0)
+
+  // Les groupes les plus longs sont placés d'abord (colonnes mieux équilibrées),
+  // puis chaque colonne retrouve l'ordre d'origine des groupes.
+  const balance = () => {
+    const columns: EquipmentGroup[][] = Array.from({ length: EQUIPMENT_COLS }, () => [])
+    const heights = columns.map(() => 0)
+    for (const group of [...groups].sort((x, y) => cost(y) - cost(x))) {
+      const column = heights.indexOf(Math.min(...heights))
+      columns[column].push(group)
+      heights[column] += cost(group)
+    }
+    for (const column of columns) column.sort((x, y) => groups.indexOf(x) - groups.indexOf(y))
+    return { columns, height: Math.max(0, ...heights) }
+  }
+
+  // Marge de 6 % : mieux vaut une page dédiée qu'un débordement.
+  const limit = capacityMm * 0.94
+  let layout = balance()
+  while (groups.length && layout.height > limit) {
+    const longest = groups.reduce((best, group) => (group.items.length > best.items.length ? group : best))
+    longest.items.pop()
+    trimmed++
+    if (!longest.items.length) groups.splice(groups.indexOf(longest), 1)
+    layout = balance()
+  }
+  return { ...layout, trimmed, fits: layout.height <= limit }
+}
+
+function equipmentColumns(columns: EquipmentGroup[][], dense: boolean) {
+  const itemFont = dense ? 6.8 : 7.2
+  return h(
+    View,
+    { style: { flexDirection: 'row', gap: mm(6) } },
+    ...columns.map((groupList, index) =>
+      h(
+        View,
+        { key: String(index), style: { flex: 1 } },
+        ...groupList.map((group) =>
+          h(
+            View,
+            // Un groupe ne se coupe jamais entre deux pages.
+            { key: group.name, wrap: false, style: { marginBottom: mm(dense ? 1.8 : 2.5) } },
+            h(Text, { style: { fontSize: dense ? 7.4 : 7.8, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: mm(0.8) } }, group.name),
+            ...group.items.map((item) =>
+              h(
+                View,
+                { key: item, style: { flexDirection: 'row', marginBottom: mm(dense ? 0.3 : 0.4) } },
+                h(Text, { style: { width: mm(2.6), fontSize: itemFont, color: C.pink } }, '•'),
+                h(Text, { style: { flex: 1, fontSize: itemFont, lineHeight: 1.28 } }, item),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  )
+}
+
+/**
+ * Page « Équipements de série » à part entière, quand la dotation ne tient pas
+ * sous les caractéristiques (gros SUV premium : 60 équipements et plus).
+ * Renvoie null si la dotation tient déjà sur la fiche technique.
+ */
+function equipmentPage(frame: Frame, dossier: VehicleDossier) {
+  const equipment = buildEquipment(dossier)
+  if (!equipment.serie.length) return null
+  const total = equipment.serie.reduce((sum, group) => sum + group.items.length, 0)
+  const dense = total > 60
+  const layout = equipmentLayout(equipment.serie, CONTENT_H - SECTION_HEAD_H - 8, dense)
+  const lead = layout.trimmed
+    ? `${total - layout.trimmed} équipements présentés sur ${total} · liste complète disponible en agence.`
+    : `${total} équipements de série recensés sur ce véhicule.`
+  return innerPage(frame, sectionHead('Dotation', 'Équipements de série', lead), equipmentColumns(layout.columns, dense))
 }
 
 function allPhotosPage(frame: Frame, assets: PhotoAsset[]) {
@@ -742,6 +820,7 @@ export async function renderBrochurePdf(dossier: VehicleDossier, content: Brochu
     galleryPage(frame, 'Galerie', 'Extérieur', content.exteriorLead, content.exterior, assets),
     galleryPage(frame, 'Galerie', 'Intérieur & habitabilité', content.interiorLead, content.interior, assets),
     specsPage(frame, dossier),
+    equipmentFitsSpecsPage(dossier) ? null : equipmentPage(frame, dossier),
     allPhotosPage(frame, assets),
     historyPage(frame, content),
     warrantyPage(frame, dossier, content),
