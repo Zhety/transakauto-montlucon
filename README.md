@@ -413,6 +413,25 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
 
 Aucune variable d'environnement nouvelle : l'outil réutilise celles du tableau des leads.
 
+### Point du jour par e-mail (depuis le 20 décembre 2026)
+
+Du lundi au samedi à 9 h 45 (heure de Paris), les administrateurs reçoivent les chiffres du mois
+en cours, commercial par commercial : ventes, CA HT (et moyennes par commercial et par vente),
+entrées en mandat déclarées sur les RDV call center, avis Google obtenus sur les deux possibles
+par vente (avec %), garanties vendues (avec % des ventes), suivi call center (RDV du mois, à
+venir, mandat oui / non / sans réponse, rappels à faire et en retard), stock en ligne et ventes
+de la veille. Mêmes formules que le tableau de bord (`src/lib/daily-report.ts`).
+
+- Route : `GET /api/agence/rapport` avec `Authorization: Bearer <RAPPORT_TOKEN>` (variable Vercel).
+  `?dry=1` renvoie le HTML sans envoyer, `?force=1` envoie hors créneau, `?to=a@b.fr` remplace
+  les destinataires pour un essai.
+- Destinataires : réglage `rapport_quotidien_destinataires` de `agency_settings` (adresses
+  séparées par des virgules).
+- Déclenchement : deux tâches **pg_cron** Supabase, `rapport-quotidien-ete` (7 h 45 UTC) et
+  `rapport-quotidien-hiver` (8 h 45 UTC), appellent la route via `pg_net` avec le jeton lu dans
+  le Vault (`rapport_token`) ; la route n'envoie que si l'heure de Paris est 9 h, donc une seule
+  des deux passe selon la saison. Journal : `select * from cron.job_run_details order by start_time desc`.
+
 ## Plaquette PDF
 
 Onglet **Plaquette PDF** du tableau (`leads.<domaine>/plaquette`) : on colle le lien d'une fiche
