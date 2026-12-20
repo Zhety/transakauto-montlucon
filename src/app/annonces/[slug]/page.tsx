@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 import { preload } from 'react-dom'
 import { Gallery } from '@/components/annonces/gallery'
 import { ListingCard } from '@/components/annonces/listing-card'
@@ -30,6 +30,7 @@ import {
   photoAlt,
 } from '@/lib/listings'
 import { jpegPhotoUrl } from '@/lib/social'
+import { getLandingPage } from '@/lib/landing-pages'
 import { fetchListingBySlug, fetchSimilarListings } from '@/lib/listings-data'
 import { SITE } from '@/lib/site'
 
@@ -44,10 +45,26 @@ type Params = Promise<{ slug: string }>
  * AutoDealer, fil d'Ariane, ItemPage, FAQPage). Une fiche vendue reste
  * indexable trente jours puis sort de l'index (unavailable_after).
  */
+/** Pages du site principal : un lien vers l'une d'elles sur le sous-domaine annonces est renvoyé vers le site, pas vers une « annonce introuvable ». */
+const SITE_ROUTES = new Set(['estimation', 'reprise', 'merci', 'mentions-legales', 'confidentialite'])
+
+/**
+ * Annonce du slug, ou sortie immédiate : redirection définitive vers le site
+ * principal si le slug est une de ses pages, sinon 404. Appelé dès
+ * `generateMetadata` pour que le statut parte avant le début de la page
+ * (sinon Next diffuse un 200 avec une page « introuvable », vue par Google
+ * comme une page noindex).
+ */
+async function listingOrLeave(slug: string) {
+  const listing = await fetchListingBySlug(slug)
+  if (listing) return listing
+  if (SITE_ROUTES.has(slug) || getLandingPage(slug)) permanentRedirect(`${SITE.url}/${slug}`)
+  notFound()
+}
+
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params
-  const listing = await fetchListingBySlug(slug)
-  if (!listing) return { title: 'Annonce introuvable', robots: { index: false } }
+  const listing = await listingOrLeave(slug)
   const title = listingSeoTitle(listing)
   const description = listingSeoDescription(listing)
   const url = listingUrl(listing)
@@ -88,8 +105,7 @@ const contactSubject = (name: string, ref: string) => encodeURIComponent(`Véhic
 
 export default async function ListingPage({ params }: { params: Params }) {
   const { slug } = await params
-  const listing = await fetchListingBySlug(slug)
-  if (!listing) notFound()
+  const listing = await listingOrLeave(slug)
   if (listing.photos[0]) preload(listing.photos[0], { as: 'image', fetchPriority: 'high' })
 
   const similar = await fetchSimilarListings(listing)

@@ -39,6 +39,8 @@ export async function GET(request: NextRequest) {
         'Content-Type': 'image/jpeg',
         'Content-Length': String(output.length),
         'Cache-Control': 'public, max-age=86400, s-maxage=2592000, immutable',
+        // Copie technique pour les réseaux sociaux : les photos à indexer sont celles du réseau, citées sur la fiche et dans le plan du site.
+        'X-Robots-Tag': 'noindex',
       },
     })
   } catch {

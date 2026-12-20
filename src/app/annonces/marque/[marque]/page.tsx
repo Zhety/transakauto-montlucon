@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { permanentRedirect } from 'next/navigation'
 import { ListingCard } from '@/components/annonces/listing-card'
 import { JsonLd } from '@/components/json-ld'
 import { ANNONCES_URL, brandCounts, brandLabel, brandPath, brandSlug, formatPrice, humanTitle, listingName, listingUrl } from '@/lib/listings'
@@ -14,7 +14,9 @@ type Params = Promise<{ marque: string }>
 /**
  * Page « marque » : toutes les voitures d'une marque en vente à l'agence,
  * indexable (une requête type « BMW occasion Montluçon »). Elle disparaît
- * du plan du site quand la marque n'a plus de véhicule en ligne.
+ * du plan du site quand la marque n'a plus de véhicule en ligne, et son URL
+ * renvoie alors vers la liste (plutôt qu'une 404 signalée par Search Console),
+ * dès `generateMetadata` pour que le statut parte avant la page.
  */
 async function brandListings(slug: string) {
   const all = await fetchActiveListings()
@@ -26,7 +28,7 @@ async function brandListings(slug: string) {
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { marque } = await params
   const { brand, listings } = await brandListings(marque)
-  if (!brand) return { title: 'Marque introuvable', robots: { index: false } }
+  if (!brand) permanentRedirect(ANNONCES_URL)
   const prices = listings.map((listing) => listing.price).filter((value): value is number => value != null)
   const from = prices.length ? ` à partir de ${formatPrice(Math.min(...prices))}` : ''
   return {
@@ -44,7 +46,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 export default async function BrandPage({ params }: { params: Params }) {
   const { marque } = await params
   const { all, brand, listings } = await brandListings(marque)
-  if (!brand) notFound()
+  if (!brand) permanentRedirect(ANNONCES_URL)
   const others = brandCounts(all).filter((item) => item.slug !== marque)
   const models = Array.from(new Set(listings.map((listing) => listing.model).filter((value): value is string => Boolean(value)).map(humanTitle)))
 
