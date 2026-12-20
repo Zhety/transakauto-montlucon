@@ -94,14 +94,17 @@ export async function GET(request: Request) {
   if (!to.length) return failure(`Aucun destinataire : renseigner le réglage ${REPORT_RECIPIENTS_KEY}`, 422)
   if (!isSmtpConfigured) return failure('SMTP non configuré')
 
+  let smtp: Awaited<ReturnType<typeof sendMail>>
   try {
-    await sendMail({ to, subject: reportSubject(report), text: reportText(report), html, fromLabel: 'Transakauto Montluçon — point du jour' })
+    smtp = await sendMail({ to, subject: reportSubject(report), text: reportText(report), html, fromLabel: 'Transakauto Montluçon — point du jour' })
   } catch (error) {
     return failure(`Envoi impossible : ${error instanceof Error ? error.message : String(error)}`)
   }
   return NextResponse.json({
     ok: true,
     sent: to.length,
+    to,
+    smtp,
     day: report.day,
     sales: report.totals.sales,
     revenueHt: Math.round(report.totals.revenueHt),
