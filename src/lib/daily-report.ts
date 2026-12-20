@@ -27,6 +27,9 @@ import { SITE } from '@/lib/site'
  */
 
 export const REPORT_RECIPIENTS_KEY = 'rapport_quotidien_destinataires'
+/** Objectifs du mois fixés par la direction (20/12/2026) : CA HT de l'agence et moyenne HT par vente. */
+export const REVENUE_TARGET_HT = 36_000
+export const SALE_AVERAGE_TARGET_HT = 1_600
 
 /** Date et heure civiles à Paris, quel que soit le fuseau du serveur. */
 export function parisClock(date = new Date()): { day: string; year: number; month: number; dayOfMonth: number; hour: number; minute: number; weekday: number } {
@@ -235,7 +238,7 @@ export function reportText(report: DailyReport): string {
     `POINT DU JOUR — ${longDate(report.day)} — Agence de Montluçon`,
     `Mois en cours (${monthName(report.day)}, du 1er au ${Number(report.day.slice(8, 10))})`,
     '',
-    `Agence : ${plural(t.sales, 'vente')} · CA HT ${euros(t.revenueHt)} · moyenne par commercial ${euros(t.averagePerSeller)} · moyenne HT par vente ${euros(t.averagePerSale)}`,
+    `Agence : ${plural(t.sales, 'vente')} · CA HT ${euros(t.revenueHt)} (objectif ${euros(REVENUE_TARGET_HT)} HT) · moyenne HT par vente ${euros(t.averagePerSale)} (objectif ${euros(SALE_AVERAGE_TARGET_HT)} HT)`,
     `Avis Google ${ratioText(t.reviews)} (objectif 50 %) · Garanties ${ratioText(t.warranty)} (objectif 30 %)`,
     `Mandats en stock mytransak : ${report.stock ? plural(report.stock.total, 'voiture') : 'non lu'} · RDV call center du mois : ${t.rdv}${t.callbacksLate ? ` · rappels en retard : ${t.callbacksLate}` : ''}`,
     '',
@@ -305,8 +308,8 @@ export function reportHtml(report: DailyReport): string {
 
       <table style="width:100%;border-collapse:separate;border-spacing:8px;margin:10px 8px 0;max-width:884px"><tr>
         ${kpi('Ventes', String(t.sales), `${t.activeSellers} commerciaux actifs`)}
-        ${kpi('CA HT', esc(euros(t.revenueHt)), `moyenne par commercial ${esc(euros(t.averagePerSeller))}`)}
-        ${kpi('Moyenne HT par vente', esc(euros(t.averagePerSale)), 'CA HT / nombre de ventes')}
+        ${kpi('CA HT', `<span style="${good(t.revenueHt >= REVENUE_TARGET_HT)}">${esc(euros(t.revenueHt))}</span>`, `objectif ${esc(euros(REVENUE_TARGET_HT))} HT`)}
+        ${kpi('Moyenne HT par vente', `<span style="${t.sales ? good(t.averagePerSale >= SALE_AVERAGE_TARGET_HT) : ''}">${esc(euros(t.averagePerSale))}</span>`, `objectif ${esc(euros(SALE_AVERAGE_TARGET_HT))} HT`)}
         ${kpi('Voitures en mandat', report.stock ? String(report.stock.total) : '—', report.stock ? 'mandats en stock sur mytransak' : 'mytransak non lu ce matin')}
       </tr><tr>
         ${kpi('Avis Google', `<span style="${t.reviews.rate === null ? '' : good(t.reviews.rate >= 0.5)}">${esc(formatRate(t.reviews.rate))}</span>`, `${t.reviews.count} sur ${t.reviews.total} possibles · objectif 50 %${t.reviews.averageStars ? ` · ${t.reviews.averageStars.toFixed(1)} ★` : ''}`)}
