@@ -119,6 +119,7 @@ export const SITE_AREAS: readonly string[] = [
 ]
 
 export const NAV = [
+  { href: SITE.stockUrl, label: 'Voitures en vente' },
   { href: '/#services', label: 'Nos services' },
   { href: '/#process', label: 'Comment ça marche' },
   { href: '/#faq', label: 'Questions fréquentes' },

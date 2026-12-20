@@ -68,6 +68,11 @@ export function SiteFooter() {
           <h3 className="text-sm font-semibold text-white">Nos services</h3>
           <ul className="mt-4 space-y-2.5 text-sm">
             <li>
+              <a href={SITE.stockUrl} className="transition-colors hover:text-accent">
+                Voitures en vente à l&apos;agence
+              </a>
+            </li>
+            <li>
               <Link href="/estimation" className="transition-colors hover:text-accent">
                 Estimation gratuite
               </Link>
