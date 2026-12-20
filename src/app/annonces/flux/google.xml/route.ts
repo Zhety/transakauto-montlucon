@@ -1,4 +1,4 @@
-import { bodyStyle, humanTitle, listingSeoDescription, listingUrl, shortTitle, type Listing } from '@/lib/listings'
+import { bodyStyle, humanTitle, listingName, listingSeoDescription, listingUrl, type Listing } from '@/lib/listings'
 import { fetchActiveListings } from '@/lib/listings-data'
 import { SITE } from '@/lib/site'
 
@@ -67,7 +67,8 @@ function item(listing: Listing): string {
   const url = `${listingUrl(listing)}?utm_source=google&utm_medium=vehicle_ads`
   const lines: string[] = [
     `<g:id>${escape(listing.source_ref)}</g:id>`,
-    `<g:title>${escape(shortTitle(listing))}</g:title>`,
+    // Forme recommandée par Google pour les véhicules : nom compact puis millésime (« Nissan X-Trail 1.5 Hybride 213 ch 2023 »).
+    `<g:title>${escape(`${listingName(listing)}${listing.year ? ` ${listing.year}` : ''}`)}</g:title>`,
     `<g:description>${escape(listingSeoDescription(listing))}</g:description>`,
     `<g:google_product_category>916</g:google_product_category>`,
     `<g:link>${escape(url)}</g:link>`,
