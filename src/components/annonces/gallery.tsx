@@ -5,11 +5,14 @@ import { useCallback, useEffect, useState } from 'react'
 /**
  * Galerie de la fiche : grande photo, vignettes, visionneuse plein écran
  * (flèches, clavier, fermeture par Échap). Les photos sont celles du réseau.
+ * Dimensions déclarées (pas de saut de mise en page), première photo
+ * prioritaire (LCP), légendes nommant le véhicule et la ville (images Google).
  */
-export function Gallery({ photos, title }: { photos: string[]; title: string }) {
+export function Gallery({ photos, name }: { photos: string[]; name: string }) {
   const [current, setCurrent] = useState(0)
   const [open, setOpen] = useState(false)
   const count = photos.length
+  const alt = (index: number) => `${name} d'occasion à Montluçon – photo ${index + 1}`
 
   const go = useCallback(
     (delta: number) => {
@@ -44,7 +47,7 @@ export function Gallery({ photos, title }: { photos: string[]; title: string }) 
   }
 
   return (
-    <div data-track="photos">
+    <figure data-track="photos" className="m-0">
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -52,11 +55,21 @@ export function Gallery({ photos, title }: { photos: string[]; title: string }) 
         aria-label="Agrandir la photo"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photos[current]} alt={`${title} — photo ${current + 1}`} className="aspect-[4/3] w-full object-cover" />
+        <img
+          src={photos[current]}
+          alt={alt(current)}
+          width={1600}
+          height={1200}
+          loading="eager"
+          fetchPriority={current === 0 ? 'high' : 'auto'}
+          decoding="async"
+          className="aspect-[4/3] w-full object-cover"
+        />
         <span className="absolute bottom-3 right-3 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white">
           {current + 1} / {count}
         </span>
       </button>
+      <figcaption className="sr-only">{alt(current)}</figcaption>
 
       {count > 1 && (
         <ul className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-6">
@@ -70,7 +83,7 @@ export function Gallery({ photos, title }: { photos: string[]; title: string }) 
                 aria-current={index === current}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photo} alt="" loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover" />
+                <img src={photo} alt={alt(index)} width={400} height={300} loading="lazy" decoding="async" className="aspect-[4/3] w-full object-cover" />
               </button>
             </li>
           ))}
@@ -121,7 +134,7 @@ export function Gallery({ photos, title }: { photos: string[]; title: string }) 
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={photos[current]}
-            alt={`${title} — photo ${current + 1}`}
+            alt={alt(current)}
             className="max-h-[90vh] max-w-[95vw] rounded-lg object-contain shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           />
@@ -130,6 +143,6 @@ export function Gallery({ photos, title }: { photos: string[]; title: string }) 
           </span>
         </div>
       )}
-    </div>
+    </figure>
   )
 }

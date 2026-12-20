@@ -1,12 +1,34 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { preload } from 'react-dom'
 import { Gallery } from '@/components/annonces/gallery'
 import { ListingCard } from '@/components/annonces/listing-card'
 import { MetaViewContent } from '@/components/annonces/meta-pixel'
 import { SiteEvents } from '@/components/annonces/site-events'
 import { JsonLd } from '@/components/json-ld'
-import { ANNONCES_URL, brandLabel, brandPath, cleanDescription, formatKm, formatPrice, humanTitle, listingJsonLd, listingSeoDescription, listingSeoTitle, listingSpecs, listingUrl, shortTitle } from '@/lib/listings'
+import {
+  brandLabel,
+  brandPath,
+  cleanDescription,
+  facetPath,
+  formatDateFr,
+  formatPrice,
+  listingFacets,
+  listingFaq,
+  listingHighlights,
+  listingIndexable,
+  listingIntro,
+  listingJsonLd,
+  listingName,
+  listingSeoDescription,
+  listingSeoTitle,
+  listingSpecs,
+  listingTagline,
+  listingUnavailableAfter,
+  listingUrl,
+  photoAlt,
+} from '@/lib/listings'
 import { jpegPhotoUrl } from '@/lib/social'
 import { fetchListingBySlug, fetchSimilarListings } from '@/lib/listings-data'
 import { SITE } from '@/lib/site'
@@ -15,38 +37,76 @@ export const revalidate = 600
 
 type Params = Promise<{ slug: string }>
 
+/**
+ * Fiche d'un véhicule. Tout ce qui compte pour le référencement est calculé
+ * dans lib/listings : nom compact, title et description calibrés, texte de
+ * présentation, points clés, FAQ et graphe schema.org (Car + Product, Offer,
+ * AutoDealer, fil d'Ariane, ItemPage, FAQPage). Une fiche vendue reste
+ * indexable trente jours puis sort de l'index (unavailable_after).
+ */
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params
   const listing = await fetchListingBySlug(slug)
   if (!listing) return { title: 'Annonce introuvable', robots: { index: false } }
   const title = listingSeoTitle(listing)
   const description = listingSeoDescription(listing)
-  const image = listing.photos[0] ? [{ url: jpegPhotoUrl(listing.photos[0]), width: 1600, height: 1200, alt: humanTitle(listing.title) }] : []
+  const url = listingUrl(listing)
+  const sold = listing.status !== 'active'
+  const images = listing.photos.slice(0, 4).map((photo, index) => ({ url: jpegPhotoUrl(photo), width: 1600, height: 1200, alt: photoAlt(listing, index) }))
+  const indexable = process.env.NEXT_PUBLIC_NOINDEX !== 'true' && listingIndexable(listing)
+  const directives = {
+    index: true,
+    follow: true,
+    'max-image-preview': 'large' as const,
+    'max-snippet': -1,
+    'max-video-preview': -1,
+    ...(listingUnavailableAfter(listing) ? { unavailable_after: listingUnavailableAfter(listing) } : {}),
+  }
+  const product: Record<string, string> = {
+    'product:condition': 'used',
+    'product:availability': sold ? 'out of stock' : 'in stock',
+    'product:retailer_item_id': listing.source_ref,
+    'og:updated_time': listing.updated_at,
+  }
+  if (listing.price != null) {
+    product['product:price:amount'] = String(listing.price)
+    product['product:price:currency'] = 'EUR'
+  }
+  if (listing.brand) product['product:brand'] = brandLabel(listing.brand)
   return {
-    title: { absolute: `${title} | Transakauto` },
+    title: { absolute: title },
     description,
-    alternates: { canonical: listingUrl(listing) },
-    robots: listing.status === 'active' ? undefined : { index: false, follow: true },
-    openGraph: { title, description, url: listingUrl(listing), images: image, type: 'website' },
-    twitter: { card: 'summary_large_image', title, description, images: image.map((item) => item.url) },
+    alternates: { canonical: url },
+    robots: indexable ? { ...directives, googleBot: directives } : { index: false, follow: true },
+    openGraph: { type: 'website', locale: 'fr_FR', siteName: SITE.name, title, description, url, images },
+    twitter: { card: 'summary_large_image', title, description, images: images.map((item) => item.url) },
+    other: product,
   }
 }
 
-const contactSubject = (title: string, ref: string) => encodeURIComponent(`Véhicule ${title} (réf. ${ref})`)
+const contactSubject = (name: string, ref: string) => encodeURIComponent(`Véhicule ${name} (réf. ${ref})`)
 
 export default async function ListingPage({ params }: { params: Params }) {
   const { slug } = await params
   const listing = await fetchListingBySlug(slug)
   if (!listing) notFound()
+  if (listing.photos[0]) preload(listing.photos[0], { as: 'image', fetchPriority: 'high' })
+
   const similar = await fetchSimilarListings(listing)
   const specs = listingSpecs(listing)
   const sold = listing.status !== 'active'
+  const name = listingName(listing)
+  const tagline = listingTagline(listing)
   const description = cleanDescription(listing.description)
+  const highlights = listingHighlights(listing)
+  const intro = listingIntro(listing)
+  const faq = listingFaq(listing)
+  const facets = listingFacets(listing)
   const tel = `tel:${SITE.phone.replace(/\s/g, '')}`
-  const mail = `mailto:${SITE.email}?subject=${contactSubject(listing.title, listing.source_ref)}`
+  const mail = `mailto:${SITE.email}?subject=${contactSubject(name, listing.source_ref)}`
 
   return (
-    <>
+    <article>
       <section className="bg-ink text-white">
         <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 lg:grid-cols-2 lg:items-start lg:py-14">
           <div>
@@ -63,13 +123,20 @@ export default async function ListingPage({ params }: { params: Params }) {
                 </>
               )}
             </nav>
-            <h1 className="mt-3 text-2xl font-semibold leading-snug sm:text-3xl">{humanTitle(listing.title)}</h1>
-            {listing.model && <p className="mt-2 text-lg uppercase tracking-wide text-accent">{listing.model}</p>}
-            <p className="mt-5 text-4xl font-semibold">{sold ? 'Vendu' : formatPrice(listing.price)}</p>
+            <h1 className="mt-3 text-2xl font-semibold leading-snug sm:text-3xl">{name}</h1>
+            {tagline && <p className="mt-2 text-sm leading-relaxed text-white/75">{tagline}</p>}
+            <p className="mt-1 text-xs uppercase tracking-[0.2em] text-accent">Voiture d&apos;occasion à Montluçon{listing.year ? ` · ${listing.year}` : ''}</p>
+            <p className="mt-5 text-4xl font-semibold">{sold ? 'Vendue' : formatPrice(listing.price)}</p>
             {!sold && listing.fees != null && (
               <p className="mt-1 text-sm text-white/60">
                 + {formatPrice(listing.fees)} de frais d&apos;intermédiation
                 {listing.total_price != null ? `, soit ${formatPrice(listing.total_price)} clés en main (hors carte grise)` : ''}
+              </p>
+            )}
+            {sold && (
+              <p className="mt-2 max-w-md text-sm text-white/70">
+                Ce véhicule a trouvé preneur. Les véhicules similaires ci-dessous sont disponibles, et l&apos;agence peut rechercher le même modèle
+                pour vous.
               </p>
             )}
             <ul className="mt-6 space-y-2 text-sm text-white/80">
@@ -101,16 +168,31 @@ export default async function ListingPage({ params }: { params: Params }) {
                 Écrire à l&apos;agence
               </a>
             </div>
-            <p className="mt-4 text-xs text-white/50">Référence {listing.source_ref} · Véhicule visible uniquement sur rendez-vous.</p>
+            <p className="mt-4 text-xs text-white/50">
+              Référence {listing.source_ref} · En ligne depuis le {formatDateFr(listing.first_seen_at)} · Actualisée le {formatDateFr(listing.updated_at)} ·
+              Véhicule visible uniquement sur rendez-vous.
+            </p>
           </div>
-          <Gallery photos={listing.photos} title={listing.title} />
+          <Gallery photos={listing.photos} name={name} />
         </div>
       </section>
 
       <section className="mx-auto max-w-7xl px-5 py-12">
         <div className="grid gap-8 lg:grid-cols-5">
           <div className="lg:col-span-2">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Informations principales</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Points clés</h2>
+            <ul className="mt-4 space-y-2 text-sm text-ink">
+              {highlights.map((item) => (
+                <li key={item} className="flex gap-2">
+                  <span className="text-accent" aria-hidden>
+                    ✓
+                  </span>
+                  {item}
+                </li>
+              ))}
+            </ul>
+
+            <h2 className="mt-10 text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Fiche technique</h2>
             <dl className="mt-4 divide-y divide-line rounded-2xl border border-line bg-white">
               {specs.map((row) => (
                 <div key={row.label} className="flex items-center justify-between gap-4 px-5 py-3 text-sm">
@@ -150,9 +232,41 @@ export default async function ListingPage({ params }: { params: Params }) {
           </div>
 
           <div className="lg:col-span-3">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">{name} d&apos;occasion à Montluçon</h2>
+            {intro.map((paragraph) => (
+              <p key={paragraph.slice(0, 40)} className="mt-4 text-sm leading-relaxed text-graphite">
+                {paragraph}
+              </p>
+            ))}
+            <p className="mt-4 text-sm leading-relaxed text-graphite">
+              Voir aussi{' '}
+              {facets.map((facet) => (
+                <span key={facet.slug}>
+                  <Link href={facetPath(facet)} className="font-medium text-accent-ink underline-offset-2 hover:underline">
+                    {facet.kind === 'boite' ? `nos voitures d'occasion à ${facet.label.toLowerCase()}` : facet.kind === 'energie' ? `nos voitures ${facet.label.toLowerCase()} d'occasion` : `nos ${facet.label} d'occasion`}
+                  </Link>
+                  ,{' '}
+                </span>
+              ))}
+              {listing.brand && (
+                <>
+                  <Link href={brandPath(listing.brand)} className="font-medium text-accent-ink underline-offset-2 hover:underline">
+                    nos {brandLabel(listing.brand)} d&apos;occasion
+                  </Link>{' '}
+                  et{' '}
+                </>
+              )}
+              <Link href="/" className="font-medium text-accent-ink underline-offset-2 hover:underline">
+                toutes les voitures d&apos;occasion en vente à Montluçon
+              </Link>
+              .
+            </p>
+
             {listing.equipment.length > 0 && (
               <>
-                <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Équipements</h2>
+                <h2 className="mt-10 text-xs font-semibold uppercase tracking-[0.2em] text-graphite">
+                  Équipements ({listing.equipment.length})
+                </h2>
                 <ul className="mt-4 grid gap-x-6 gap-y-1.5 text-sm text-ink sm:grid-cols-2">
                   {listing.equipment.map((item) => (
                     <li key={item} className="flex gap-2">
@@ -166,42 +280,24 @@ export default async function ListingPage({ params }: { params: Params }) {
               </>
             )}
 
-            <h2 className={`text-xs font-semibold uppercase tracking-[0.2em] text-graphite ${listing.equipment.length ? 'mt-10' : ''}`}>
-              {shortTitle(listing)} d&apos;occasion à Montluçon
-            </h2>
-            <p className="mt-4 text-sm leading-relaxed text-graphite">
-              Cette {shortTitle(listing)}
-              {listing.year ? ` de ${listing.year}` : ''}
-              {listing.mileage != null ? `, ${formatKm(listing.mileage)}` : ''}
-              {listing.energy ? `, ${listing.energy.toLowerCase()}` : ''}
-              {listing.transmission ? ` en boîte ${listing.transmission.toLowerCase()}` : ''}, est {sold ? 'passée' : ''} en vente à l&apos;agence Transakauto de
-              Montluçon (Allier). Garantie 3 mois moteur, boîte et pont comprise, paiement sécurisé, accompagnement d&apos;un conseiller
-              jusqu&apos;à la remise des clés. {sold ? 'Elle a trouvé preneur : ' : 'Visible et essayable sur rendez-vous. '}
-              {listing.brand ? (
-                <>
-                  Voir aussi nos autres{' '}
-                  <Link href={brandPath(listing.brand)} className="font-medium text-accent-ink underline-offset-2 hover:underline">
-                    {brandLabel(listing.brand)} d&apos;occasion
-                  </Link>{' '}
-                  et{' '}
-                </>
-              ) : (
-                <>Voir </>
-              )}
-              <Link href="/" className="font-medium text-accent-ink underline-offset-2 hover:underline">
-                toutes les voitures en vente à Montluçon
-              </Link>
-              .
-            </p>
-
             {description && (
               <>
-                <h2 className="mt-10 text-xs font-semibold uppercase tracking-[0.2em] text-graphite">
-                  Infos agence
-                </h2>
+                <h2 className="mt-10 text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Infos agence</h2>
                 <div className="mt-4 whitespace-pre-line text-sm leading-relaxed text-graphite">{description}</div>
               </>
             )}
+
+            <h2 className="mt-10 text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Questions fréquentes sur ce véhicule</h2>
+            <dl className="mt-4 divide-y divide-line rounded-2xl border border-line bg-white">
+              {faq.map((item, index) => (
+                <details key={item.q} className="group px-5 py-3" open={index === 0}>
+                  <summary className="cursor-pointer list-none text-sm font-semibold text-ink marker:content-none">
+                    <dt className="inline">{item.q}</dt>
+                  </summary>
+                  <dd className="mt-2 text-sm leading-relaxed text-graphite">{item.a}</dd>
+                </details>
+              ))}
+            </dl>
           </div>
         </div>
       </section>
@@ -209,7 +305,7 @@ export default async function ListingPage({ params }: { params: Params }) {
       {similar.length > 0 && (
         <section className="mx-auto max-w-7xl px-5">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-semibold">Véhicules similaires</h2>
+            <h2 className="text-lg font-semibold">Véhicules similaires en vente à Montluçon</h2>
             <Link href="/" className="text-sm font-medium text-accent-ink hover:underline">
               Toutes les annonces
             </Link>
@@ -225,18 +321,8 @@ export default async function ListingPage({ params }: { params: Params }) {
       )}
 
       <JsonLd data={listingJsonLd(listing) as unknown as Record<string, unknown>} />
-      <JsonLd
-        data={{
-          '@type': 'BreadcrumbList',
-          itemListElement: [
-            { '@type': 'ListItem', position: 1, name: "Voitures d'occasion à Montluçon", item: ANNONCES_URL },
-            ...(listing.brand ? [{ '@type': 'ListItem', position: 2, name: `${brandLabel(listing.brand)} d'occasion`, item: `${ANNONCES_URL}${brandPath(listing.brand)}` }] : []),
-            { '@type': 'ListItem', position: listing.brand ? 3 : 2, name: humanTitle(listing.title), item: listingUrl(listing) },
-          ],
-        }}
-      />
       <MetaViewContent vehicleId={listing.source_ref} price={listing.price} title={listing.title} />
       <SiteEvents sourceRef={listing.source_ref} />
-    </>
+    </article>
   )
 }

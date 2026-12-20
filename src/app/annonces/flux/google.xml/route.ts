@@ -11,9 +11,10 @@ export const revalidate = 600
  * image_link, price, brand, model, year, mileage, color, condition. Le VIN
  * est facultatif en France ; l'id (référence réseau) figure sur la fiche.
  *
- * Vente « en ligne » toujours déclarée (paiement sécurisé à distance) ; vente
- * « en magasin » ajoutée quand GOOGLE_STORE_CODE (code de la fiche
- * d'établissement Google) est défini, avec link_template.
+ * Vente « en magasin » uniquement, avec le code de la fiche d'établissement
+ * Google (GOOGLE_STORE_CODE) et un link_template. L'option « online » est
+ * réservée aux comptes approuvés pour la livraison dans tout le pays :
+ * déclarée sans approbation, elle rend tout le flux inéligible (décembre 2026).
  *
  * URL : https://annonces.transakautomontlucon.com/flux/google.xml
  */
@@ -69,7 +70,6 @@ function item(listing: Listing): string {
     `<g:title>${escape(shortTitle(listing))}</g:title>`,
     `<g:description>${escape(listingSeoDescription(listing))}</g:description>`,
     `<g:google_product_category>916</g:google_product_category>`,
-    `<g:vehicle_fulfillment><g:option>online</g:option></g:vehicle_fulfillment>`,
     `<g:link>${escape(url)}</g:link>`,
   ]
   if (STORE_CODE) {
@@ -77,6 +77,9 @@ function item(listing: Listing): string {
       `<g:vehicle_fulfillment><g:option>in_store</g:option><g:store_code>${escape(STORE_CODE)}</g:store_code></g:vehicle_fulfillment>`,
       `<g:link_template>${escape(url)}&amp;store={store_code}</g:link_template>`,
     )
+  } else {
+    // Sans code magasin, Google exige au moins une option : « en magasin » sans code reste accepté en diagnostic.
+    lines.push(`<g:vehicle_fulfillment><g:option>in_store</g:option></g:vehicle_fulfillment>`)
   }
   lines.push(`<g:image_link>${escape(listing.photos[0])}</g:image_link>`)
   for (const photo of listing.photos.slice(1, 11)) lines.push(`<g:additional_image_link>${escape(photo)}</g:additional_image_link>`)

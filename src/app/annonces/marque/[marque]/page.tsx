@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ListingCard } from '@/components/annonces/listing-card'
 import { JsonLd } from '@/components/json-ld'
-import { ANNONCES_URL, brandCounts, brandLabel, brandPath, brandSlug, formatPrice, humanTitle, listingUrl } from '@/lib/listings'
+import { ANNONCES_URL, brandCounts, brandLabel, brandPath, brandSlug, formatPrice, humanTitle, listingName, listingUrl } from '@/lib/listings'
 import { fetchActiveListings } from '@/lib/listings-data'
 import { SITE } from '@/lib/site'
 
@@ -121,7 +121,7 @@ export default async function BrandPage({ params }: { params: Params }) {
           '@type': 'ItemList',
           name: `${brand} d'occasion en vente à Montluçon`,
           numberOfItems: listings.length,
-          itemListElement: listings.map((listing, index) => ({ '@type': 'ListItem', position: index + 1, url: listingUrl(listing), name: listing.title })),
+          itemListElement: listings.map((listing, index) => ({ '@type': 'ListItem', position: index + 1, url: listingUrl(listing), name: listingName(listing), image: listing.photos[0] })),
         }}
       />
     </>

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { SITE } from '@/lib/site'
+import { SITE, SITE_AREAS } from '@/lib/site'
 
 /**
  * Annonces de l'agence, servies sur annonces.transakautomontlucon.com.
@@ -196,14 +196,94 @@ export function humanTitle(text: string): string {
   return text
     .toLowerCase()
     .replace(/(^|[\s\-/(])([a-zà-ÿ])/g, (match, before: string, letter: string) => before + letter.toUpperCase())
-    .replace(/\b(Tdi|Tsi|Tfsi|Hdi|Dci|Cdi|Dsg|Bva|Bvm|Cvt|Gt|Gti|Gtd|Rs|Amg|Awd|Xdrive|4matic|Suv|Led|Gps|Abs|Esp|Usb|Hud|Jbl|Bmw|Ds|Vw|Mini|Ii|Iii|Iv|Vi|Vii|Cv|Bva6|Bva7|Bva8|Edc|Eat8|Eat6|Dct|St|Sw|Jcw|Thp|Vti|Tce|Tdci|Mhev|Phev|Fap|Crdi|Dig-t|Skyactiv)\b/gi, (m) => m.toUpperCase())
-    .replace(/\b(\d+)CH\b/gi, '$1 ch')
+    .replace(
+      /\b(Tdi|Tsi|Tfsi|Hdi|Dci|Cdi|Dsg|Dsg6|Dsg7|Dkg|Dkg7|Bva|Bvm|Bvm5|Bvm6|Cvt|Gt|Gti|Gtd|Gte|Rs|Amg|Awd|4matic|4motion|4xe|Suv|Led|Gps|Abs|Esp|Usb|Hud|Jbl|Bmw|Ds|Vw|Mini|Mg|Ii|Iii|Iv|Vi|Vii|Cv|Bva6|Bva7|Bva8|Edc|Edc7|Eat8|Eat6|Dct|St|Sw|Jcw|Thp|Vti|Tce|Tdci|Mhev|Phev|Fap|Crdi|Dig-t|Skyactiv|Cla|Cle|Cls|Gla|Glb|Glc|Gle|Gls|Glk|Slk|Ml|Xc40|Xc60|Xc90|Rxh|Xf|Xfr|Xj|Xe|Zf6|Sq4|Np300|Rho|Vz|Tl|Jtd|Tdci|Jts|Vtec|Ct|Trd|Xlt|Xdrive|Sdrive|Etsi|Ehybrid)\b/gi,
+      (m) => m.toUpperCase(),
+    )
+    .replace(/\b(\d+)\s?(CH|CV)\b/gi, '$1 ch')
     .replace(/\bCH\b/g, 'ch')
+    .replace(/\bDS(\d)\b/gi, 'DS$1')
+    .replace(/\bI(10|20|30|40)\b/g, 'i$1')
+    .replace(/\bSerie\b/g, 'Série')
+    .replace(/\bDCI\b/g, 'dCi')
+    .replace(/\bHDI\b/g, 'HDi')
+    .replace(/\bTDCI\b/g, 'TDCi')
+    .replace(/\bCRDI\b/g, 'CRDi')
+    .replace(/\bMHEV\b/g, 'mHEV')
+    .replace(/\bXDRIVE\b/g, 'xDrive')
+    .replace(/\bSDRIVE\b/g, 'sDrive')
+    .replace(/\bETSI\b/g, 'eTSI')
+    .replace(/\bEHYBRID\b/g, 'eHybrid')
+    .replace(/\bE-hybrid\b/gi, 'e-Hybrid')
     .replace(/\bEcoboost\b/gi, 'EcoBoost')
     .replace(/\bPuretech\b/gi, 'PureTech')
     .replace(/\bBluehdi\b/gi, 'BlueHDi')
+    .replace(/\bBlue-hdi\b/gi, 'BlueHDi')
     .replace(/\bGtline\b/gi, 'GT Line')
     .replace(/\bSt-line\b/gi, 'ST-Line')
+    .replace(/\bD4d\b/gi, 'D-4D')
+}
+
+const flat = (text: string): string =>
+  text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+
+/**
+ * Nom compact du véhicule : « Nissan X-Trail 1.5 Hybride 213 ch ». Marque et
+ * modèle du réseau, puis la motorisation lue dans le titre jusqu'à la
+ * puissance ; sans puissance, les trois premiers mots qui suivent le modèle.
+ * C'est le nom des balises title, du H1 et des données structurées : court,
+ * lisible, et stable d'une fiche à l'autre.
+ */
+export function listingName(listing: Pick<Listing, 'title' | 'brand' | 'model'>): string {
+  const words = shortTitle(listing).split(/\s+/).filter(Boolean)
+  const brand = listing.brand ? brandLabel(listing.brand) : ''
+  const model = listing.model ? humanTitle(listing.model.trim()) : ''
+  const known = nameTokens(listing, brand, model)
+  let start = 0
+  while (start < words.length && start < 5 && known.has(flat(words[start]))) start++
+  const rest = words.slice(start)
+  const power = rest.findIndex((word, index) => word === 'ch' && index > 0)
+  // Motorisation jusqu'à la puissance ; si elle vient loin, on garde le début et la puissance.
+  const engine = power < 0 ? rest.slice(0, 3) : power <= 5 ? rest.slice(0, power + 1) : [...rest.slice(0, 3), rest[power - 1], rest[power]]
+  // Marque et modèle dans l'ordre du titre (« Navara NP300 »), la marque sous sa forme propre.
+  let head = words.slice(0, start)
+  if (!head.length) head = [brand, model].filter(Boolean).flatMap((value) => value.split(/\s+/))
+  if (brand && head[0] && known.has(flat(head[0])) && flat(brand).startsWith(flat(head[0]))) head[0] = brand
+  // « Classe CLA » : le mot Classe n'accompagne que les lettres seules (Classe A, Classe C).
+  if (head.some((word) => /^[A-Z]{2,3}$/.test(word))) head = head.filter((word) => word !== 'Classe')
+  head = head.filter((word, index) => index === 0 || flat(word) !== flat(head[index - 1]))
+  return [...head, ...engine].join(' ') || shortTitle(listing)
+}
+
+/** Formes aplaties de la marque et du modèle (entières et mot à mot), pour reconnaître leur place dans un titre. */
+function nameTokens(listing: Pick<Listing, 'brand' | 'model'>, brand: string, model: string): Set<string> {
+  return new Set(
+    [listing.brand ?? '', listing.model ?? '', brand, model]
+      .flatMap((value) => [value, ...value.split(/[\s-]+/)])
+      .map(flat)
+      .filter(Boolean),
+  )
+}
+
+/** Ce que le titre du réseau ajoute au nom compact (finition, points forts), pour le sous-titre de la fiche. */
+export function listingTagline(listing: Pick<Listing, 'title' | 'brand' | 'model'>): string {
+  const full = humanTitle(listing.title).replace(/\s[-–]\s/g, ' · ').trim()
+  const name = listingName(listing)
+  const words = full.split(/\s+/)
+  const skip = nameTokens(listing, listing.brand ? brandLabel(listing.brand) : '', listing.model ? humanTitle(listing.model) : '')
+  for (const word of name.split(/\s+/)) skip.add(flat(word))
+  let index = 0
+  while (index < words.length && (skip.has(flat(words[index])) || words[index] === '·')) index++
+  return words
+    .slice(index)
+    .join(' ')
+    .replace(/^(·\s*)+/, '')
+    .replace(/(\s*[·\-])+$/, '')
+    .trim()
 }
 
 /** Titre court : marque, modèle, motorisation, sans la liste d'équipements que le réseau accole au titre. */
@@ -245,19 +325,27 @@ export function brandCounts(listings: Listing[]): { brand: string; slug: string;
 
 /** Carrosserie déduite du titre (le réseau ne la donne pas) : flux Meta et véhicules similaires. */
 export function bodyStyle(listing: Listing): string {
-  const text = `${listing.title} ${listing.model ?? ''}`.toUpperCase()
+  // Le début du titre seulement : la liste d'équipements qui suit le tiret (« radar avant », « toit ouvrant »…) fausserait la lecture.
+  const text = `${listing.title.split(/\s[-–]\s/)[0]} ${listing.model ?? ''}`.toUpperCase()
   const rules: [RegExp, string][] = [
     [/CABRIO|ROADSTER|SPIDER|SPYDER|DECAPOTABLE|DÉCAPOTABLE|ELISE/, 'CONVERTIBLE'],
-    [/PICK.?UP|NAVARA|HILUX|RANGER|L200|AMAROK|DOUBLE CABINE/, 'TRUCK'],
-    [/\bBREAK\b|ESTATE|\bSW\b|TOURING|AVANT\b|VARIANT|TOURER|\bSPORTBREAK\b|\bSHOOTING BRAKE\b/, 'WAGON'],
-    [/MONOSPACE|SCENIC|ESPACE|TOURAN|SHARAN|GALAXY|C4 PICASSO|GRAND C4|SPACETOURER|TRAVELLER|ZAFIRA|5008|7 PLACES|8 PLACES|\bVERSO\b|\b2(1[68]|2[05])\s?[DI]\b|ACTIVE TOURER|GRAN TOURER|B-?MAX|C-?MAX|S-?MAX|MERIVA|PICASSO/, 'MINIVAN'],
+    [/PICK.?UP|NAVARA|HILUX|RANGER|L200|AMAROK|DOUBLE CABINE|\bRAM\b/, 'TRUCK'],
+    [/\bBREAK\b|ESTATE|\bSW\b|TOURING|AVANT\b|VARIANT|TOURER|\bSPORTBREAK\b|\bSHOOTING BRAKE\b|ALL ?ROAD|\bRXH\b/, 'WAGON'],
+    [/MONOSPACE|SCENIC|ESPACE|TOURAN|SHARAN|GALAXY|C4 PICASSO|GRAND C4|SPACETOURER|TRAVELLER|ZAFIRA|5008|7 PLACES|8 PLACES|\bVERSO\b|ACTIVE TOURER|GRAN TOURER|B-?MAX|C-?MAX|S-?MAX|MERIVA|PICASSO|\bC8\b/, 'MINIVAN'],
     [/\bVAN\b|UTILITAIRE|FOURGON|CADDY|KANGOO|BERLINGO|PARTNER|TRANSIT|VITO|TRAFIC|JUMPY|EXPERT|VIVARO|DUCATO|SCUDO|PRIMASTAR|MASTER|BOXER|JUMPER|SPRINTER|CRAFTER|\bL[123]H[123]\b/, 'VAN'],
-    [/COUPE|COUPÉ|GRANTURISMO|M440I|\bM[24]\b|\bGT\b(?!\s?-?LINE)|\bGT-?LINE\b.*COUPE|A110|911|TT\b|SUPRA|GT86|BRZ|RCZ|MUSTANG/, 'COUPE'],
-    [/SUV|4X4|XDRIVE|4MOTION|QUATTRO|4MATIC|CROSS|COMPASS|TIGUAN|KUGA|QASHQAI|CAPTUR|KADJAR|3008|2008|5008|X[1-7]\b|Q[2-8]\b|GL[ABCES]\b|MACAN|CAYENNE|KAMIQ|KAROQ|KODIAQ|FORMENTOR|ATECA|ARONA|T-ROC|T-CROSS|JUKE|DUSTER|C5 AIRCROSS|C3 AIRCROSS|RAV4|CR-V|HR-V|TUCSON|SPORTAGE|XC[469]0|EVOQUE|DISCOVERY|DEFENDER|RANGE ROVER|ECOSPORT|PUMA\b|WRANGLER|RENEGADE|CHEROKEE|DS ?7|DS7 CROSSBACK|\bDS ?3 CROSSBACK\b|TERRANO|PATROL|X-TRAIL|OUTLANDER|ASX|CX-?[35]|SANTA FE|KONA|NIRO|STONIC|XCEED|ARKANA|AUSTRAL|KOLEOS|TAIGO|TROC|T ROC|\bC-HR\b|YARIS CROSS|ECLIPSE CROSS/, 'SUV'],
-    [/\b(108|208|308|C1|C3|CLIO|TWINGO|POLO|GOLF|IBIZA|LEON|FABIA|YARIS|AYGO|FIESTA|FOCUS|CORSA|ASTRA|I10|I20|I30|PICANTO|RIO|CEED|MICRA|SWIFT|SAXO|SERIE 1|CLASSE A|A1|A3|UP|MINI|PANDA|500|PUNTO|TIPO|SANDERO|MEGANE|CIVIC|JAZZ|MAZDA ?[23]|AURIS|COROLLA|MOKKA|DS ?[345]|595|695|BEETLE|R4|4L|SERIE 2|C4|C5|LEON|ADAM|KA|I3|E-?208|E-?GOLF|ZOE|SPRING|UP!|KARL|AGILA|SPLASH|COLT|SPACE STAR|IGNIS|BALENO|SWACE|PRIUS|IONIQ|SOUL|VENGA|RIO|STONIC|ELANTRA|I40)\b|^RENAULT 4\b/, 'HATCHBACK'],
-    [/BERLINE|SEDAN|SERIE [3457]|CLASSE [CES]|A[4-8]\b|PASSAT|INSIGNIA|MONDEO|508|TALISMAN|QUATTROPORTE|GHIBLI|OCTAVIA|SUPERB|MODEL 3|MODEL S|ACCORD|CAMRY|XFR?\b|XE\b|XJ\b|S60|S90|GIULIA|C-CLASS|E-CLASS/, 'SEDAN'],
+    [/COUPE|COUPÉ|GRANTURISMO|M440I|\bM[24]\b|\bGT\b(?!\s?-?LINE)|\bGT-?LINE\b.*COUPE|A110|911|TT\b|SUPRA|GT86|BRZ|RCZ|MUSTANG|\bCLE\b|\bCLS\b/, 'COUPE'],
   ]
   for (const [pattern, style] of rules) if (pattern.test(text)) return style
+  // Deux portes sans autre indice : un coupé (A5, C43 AMG coupé…).
+  if (listing.doors === 2) return 'COUPE'
+  const more: [RegExp, string][] = [
+    [/SUV|CROSS|COMPASS|TIGUAN|KUGA|QASHQAI|CAPTUR|KADJAR|3008|2008|5008|\bX[1-7]\b|\bQ[2-8]\b|\bGL[ABCES]\b|MACAN|CAYENNE|KAMIQ|KAROQ|KODIAQ|FORMENTOR|ATECA|ARONA|T-ROC|T-CROSS|JUKE|DUSTER|C5 AIRCROSS|C3 AIRCROSS|RAV4|CR-V|HR-V|TUCSON|SPORTAGE|XC[469]0|EVOQUE|DISCOVERY|DEFENDER|RANGE ROVER|ECOSPORT|PUMA\b|WRANGLER|RENEGADE|CHEROKEE|DS ?7|DS7 CROSSBACK|\bDS ?3 CROSSBACK\b|TERRANO|PATROL|X-TRAIL|OUTLANDER|ASX|CX-?[35]|SANTA FE|KONA|NIRO|STONIC|XCEED|ARKANA|AUSTRAL|KOLEOS|TAIGO|TROC|T ROC|\bC-HR\b|YARIS CROSS|ECLIPSE CROSS|TOUAREG/, 'SUV'],
+    [/\b(108|208|308|C1|C3|CLIO|TWINGO|POLO|GOLF|IBIZA|LEON|FABIA|YARIS|AYGO|FIESTA|FOCUS|CORSA|ASTRA|I10|I20|I30|PICANTO|RIO|CEED|MICRA|SWIFT|SAXO|SERIE 1|CLASSE A|A1|A3|UP|MINI|PANDA|500|PUNTO|TIPO|SANDERO|MEGANE|CIVIC|JAZZ|MAZDA ?[23]|AURIS|COROLLA|MOKKA|DS ?[345]|595|695|BEETLE|R4|4L|SERIE 2|C4|C5|ADAM|KA|I3|E-?208|E-?GOLF|ZOE|SPRING|UP!|KARL|AGILA|SPLASH|COLT|SPACE STAR|IGNIS|BALENO|SWACE|PRIUS|IONIQ|SOUL|VENGA|ELANTRA|I40)\b|^RENAULT 4\b/, 'HATCHBACK'],
+    [/BERLINE|SEDAN|SERIE [3457]|CLASSE [CES]|\bCLA\b|A[4-8]\b|PASSAT|INSIGNIA|MONDEO|508|TALISMAN|QUATTROPORTE|GHIBLI|OCTAVIA|SUPERB|MODEL 3|MODEL S|ACCORD|CAMRY|XFR?\b|XE\b|XJ\b|S60|S90|GIULIA|C-CLASS|E-CLASS/, 'SEDAN'],
+    // Transmission intégrale sans modèle reconnu : le plus souvent un SUV.
+    [/4X4|XDRIVE|4MOTION|QUATTRO|4MATIC|\bAWD\b/, 'SUV'],
+  ]
+  for (const [pattern, style] of more) if (pattern.test(text)) return style
   return 'OTHER'
 }
 
@@ -272,11 +360,56 @@ export function listingFacts(listing: Listing): string[] {
   ].filter((value): value is string => Boolean(value))
 }
 
-/** Balise title d'une fiche : « Ford Kuga 1.5 EcoBoost 175ch d'occasion à Montluçon · 2019 · 98 500 km — 16 990 € ». */
+/**
+ * Balise title d'une fiche : « Ford Kuga 1.5 EcoBoost 175 ch 2019 d'occasion à
+ * Montluçon – 16 990 € ». Le nom, l'année et la ville tiennent dans les
+ * soixante premiers caractères que Google affiche ; le kilométrage et la
+ * signature ne s'ajoutent que si la place le permet.
+ */
 export function listingSeoTitle(listing: Listing): string {
   const sold = listing.status !== 'active'
-  const bits = [listing.year, listing.mileage == null ? null : formatKm(listing.mileage)].filter(Boolean)
-  return `${shortTitle(listing)} d'occasion à Montluçon${bits.length ? ` · ${bits.join(' · ')}` : ''} — ${sold ? 'Vendue' : formatPrice(listing.price)}`
+  let title = `${listingName(listing)}${listing.year ? ` ${listing.year}` : ''} d'occasion à Montluçon – ${sold ? 'Vendue' : formatPrice(listing.price)}`
+  if (!sold && listing.mileage != null && title.length + 12 <= 70) title += ` · ${formatKm(listing.mileage)}`
+  if (title.length <= 56) title += ' | Transakauto'
+  return title
+}
+
+/** Âge en années (au moins un) depuis la mise en circulation, sinon depuis le 1er juillet de l'année modèle. */
+export function listingAge(listing: Pick<Listing, 'year' | 'first_registration'>, now = new Date()): number | null {
+  const start = listing.first_registration ? new Date(listing.first_registration) : listing.year ? new Date(`${listing.year}-07-01`) : null
+  if (!start || Number.isNaN(start.getTime())) return null
+  return Math.max(1, (now.getTime() - start.getTime()) / (365.25 * 24 * 3600 * 1000))
+}
+
+/** Transmission intégrale lue dans le titre : xDrive, quattro, 4Matic, 4Motion, 4x4, AWD… */
+export const allWheelDrive = (listing: Pick<Listing, 'title' | 'model'>): boolean =>
+  /\b(4X4|XDRIVE|QUATTRO|4MATIC|4MOTION|AWD|ALL ?ROAD|4XE|SQ4|4WD|ALL4|4CONTROL)\b/i.test(`${listing.title} ${listing.model ?? ''}`)
+
+/**
+ * Points clés d'une fiche, déduits des données : kilométrage annuel, ancienneté,
+ * motorisation, boîte, transmission, places. Factuel uniquement, rien d'inventé.
+ */
+export function listingHighlights(listing: Listing): string[] {
+  const out: string[] = []
+  const age = listingAge(listing)
+  if (listing.mileage != null && age) {
+    const perYear = Math.round(listing.mileage / age / 100) * 100
+    if (listing.mileage < 30000) out.push(`Très faible kilométrage : ${formatKm(listing.mileage)}`)
+    else if (perYear < 12000) out.push(`${formatKm(listing.mileage)}, soit environ ${formatKm(perYear)} par an (moins que la moyenne nationale)`)
+    else out.push(`${formatKm(listing.mileage)}, soit environ ${formatKm(perYear)} par an`)
+  }
+  if (age && age <= 3) out.push('Véhicule récent : moins de 3 ans')
+  else if (age && age >= 30) out.push('Plus de 30 ans : éligible au certificat d’immatriculation « véhicule de collection »')
+  const energy = listing.energy?.toLowerCase() ?? ''
+  if (energy.includes('rechargeable')) out.push('Hybride rechargeable : trajets quotidiens en électrique, longs trajets sans contrainte')
+  else if (energy.includes('hybride')) out.push('Motorisation hybride : consommation réduite en ville')
+  else if (energy.includes('lectrique')) out.push('100 % électrique')
+  if (listing.din_power) out.push(`${listing.din_power} ch${listing.fiscal_power ? ` (${listing.fiscal_power} CV fiscaux)` : ''}`)
+  if (listing.transmission) out.push(`Boîte ${listing.transmission.toLowerCase()}`)
+  if (allWheelDrive(listing)) out.push('Quatre roues motrices')
+  if ((listing.seats ?? 0) >= 7 || /\b[78] PLACES\b/i.test(listing.title)) out.push(`${listing.seats && listing.seats >= 7 ? listing.seats : 7} places`)
+  out.push('Garantie 3 mois moteur, boîte et pont incluse · extension possible de 6 à 36 mois')
+  return out
 }
 
 /**
@@ -308,11 +441,179 @@ export function cleanDescription(text: string | null | undefined): string {
     .join('\n\n')
 }
 
-/** Balise meta description d'une fiche (≈ 160 caractères). */
+/**
+ * Balise meta description d'une fiche : nom, faits, prix et agence tiennent
+ * toujours ; les arguments s'ajoutent tant que l'ensemble reste sous 160
+ * caractères, pour ne pas être tronquée dans les résultats.
+ */
 export function listingSeoDescription(listing: Listing): string {
   const facts = listingFacts(listing)
-  const price = listing.price == null ? '' : ` ${formatPrice(listing.price)}${listing.fees != null ? ` + ${formatPrice(listing.fees)} de frais d'intermédiation` : ''}.`
-  return `${shortTitle(listing)}${facts.length ? ` : ${facts.join(', ')}.` : '.'}${price} Garantie 3 mois incluse, paiement sécurisé, visible sur rendez-vous à l'agence Transakauto de Montluçon (Allier).`
+  const sold = listing.status !== 'active'
+  let out = `${listingName(listing)}${facts.length ? ` : ${facts.join(', ')}` : ''}. ${
+    sold ? 'Vendue par' : listing.price == null ? 'En vente à' : `${formatPrice(listing.price)} à`
+  } l'agence Transakauto de Montluçon (Allier).`
+  if (out.length > 160) out = out.replace(' (Allier)', '')
+  for (const extra of ['Garantie 3 mois incluse.', 'Paiement sécurisé.', 'Essai sur rendez-vous.', 'Photos et prix à jour.']) {
+    if (out.length + extra.length + 1 > 160) break
+    out += ` ${extra}`
+  }
+  return out
+}
+
+/** Texte de présentation de la fiche (deux paragraphes), construit à partir des données du véhicule. */
+export function listingIntro(listing: Listing): string[] {
+  const name = listingName(listing)
+  const body = listingBodyFacet(listing)
+  const sold = listing.status !== 'active'
+  const fem = body ? body.det === 'cette' : false
+  const subject = body ? `${body.det} ${body.one} ${name}` : `ce ${name}`
+  const age = listingAge(listing)
+  const perYear = listing.mileage != null && age ? Math.round(listing.mileage / age / 100) * 100 : null
+  const engineBits = [listing.energy?.toLowerCase(), listing.din_power ? `de ${listing.din_power} ch` : null, listing.fiscal_power ? `(${listing.fiscal_power} CV fiscaux)` : null].filter(Boolean)
+  const bodyBits = [listing.color ? `carrosserie ${colorFem(listing.color)}` : null, listing.doors ? `${listing.doors} portes` : null, listing.seats ? `${listing.seats} places` : null].filter(
+    (value): value is string => Boolean(value),
+  )
+  const first = [
+    `${subject.charAt(0).toUpperCase()}${subject.slice(1)}`,
+    listing.first_registration ? `, mis${fem ? 'e' : ''} en circulation le ${formatDateFr(listing.first_registration)}` : listing.year ? `, millésime ${listing.year}` : '',
+    listing.mileage != null ? `, affiche ${formatKm(listing.mileage)}${perYear && age && age >= 1.5 ? ` (environ ${formatKm(perYear)} par an)` : ''}.` : '.',
+    engineBits.length ? ` Motorisation ${engineBits.join(' ')}` : '',
+    listing.transmission ? `${engineBits.length ? ', associée à' : ' Associée à'} une boîte ${listing.transmission.toLowerCase()}` : '',
+    allWheelDrive(listing) ? ' et à quatre roues motrices' : '',
+    engineBits.length || listing.transmission ? '.' : '',
+    bodyBits.length ? ` ${bodyBits.join(', ').replace(/^c/, 'C')}.` : '',
+  ].join('')
+  const price =
+    listing.price == null
+      ? 'prix sur demande'
+      : `${formatPrice(listing.price)}${listing.total_price != null && listing.fees ? `, soit ${formatPrice(listing.total_price)} clés en main hors carte grise,` : ''}`
+  const second = sold
+    ? `Ce véhicule était proposé à ${price} par l'agence Transakauto de Montluçon, ${SITE.address.street}. Il a trouvé preneur : les véhicules similaires ci-dessous sont disponibles, et l'agence peut rechercher le même modèle pour vous.`
+    : `${fem ? 'Elle' : 'Il'} est en vente à ${price} à l'agence Transakauto de Montluçon, ${SITE.address.street} (Allier), et se visite et s'essaie sur rendez-vous. La vente comprend une garantie 3 mois moteur, boîte et pont, un paiement sécurisé et l'accompagnement d'un conseiller jusqu'à la remise des clés. Nos acheteurs viennent de Montluçon et de ses environs, de l'Allier, du Cher, de la Creuse et de toute la France : la vente à distance est possible.`
+  return [first, second]
+}
+
+/** Couleur accordée au féminin (« carrosserie grise »). */
+function colorFem(color: string): string {
+  const value = color.trim().toLowerCase()
+  const table: Record<string, string> = { gris: 'grise', blanc: 'blanche', noir: 'noire', vert: 'verte', bleu: 'bleue', violet: 'violette', brun: 'brune', doré: 'dorée', argenté: 'argentée' }
+  return table[value] ?? value
+}
+
+/** Questions-réponses propres à la fiche (affichées et déclarées en FAQPage). */
+export function listingFaq(listing: Listing): { q: string; a: string }[] {
+  const name = listingName(listing)
+  const sold = listing.status !== 'active'
+  const out: { q: string; a: string }[] = []
+  if (!sold && listing.price != null) {
+    out.push({
+      q: `Quel est le prix total de cette ${name} ?`,
+      a:
+        listing.fees != null && listing.total_price != null
+          ? `Le véhicule est affiché ${formatPrice(listing.price)}. S'y ajoutent ${formatPrice(listing.fees)} de frais d'intermédiation, soit ${formatPrice(listing.total_price)} clés en main, hors carte grise. Ces frais couvrent le courtage, le nettoyage, la garantie 3 mois moteur, boîte et pont et la plateforme de paiement sécurisé.`
+          : `Le véhicule est affiché ${formatPrice(listing.price)}, hors carte grise. Le détail des frais éventuels est précisé par l'agence avant tout engagement.`,
+    })
+  }
+  out.push({
+    q: `Peut-on voir et essayer cette ${name} à Montluçon ?`,
+    a: sold
+      ? `Ce véhicule a été vendu. L'agence Transakauto de Montluçon, ${SITE.address.street}, présente d'autres véhicules du même type et peut rechercher le même modèle pour vous : appelez le ${SITE.phoneDisplay}.`
+      : `Oui, sur rendez-vous à l'agence Transakauto de Montluçon, ${SITE.address.street}. Appelez le ${SITE.phoneDisplay} ou écrivez à ${SITE.email} en indiquant la référence ${listing.source_ref}.`,
+  })
+  out.push({
+    q: `Quelle garantie accompagne ce véhicule ?`,
+    a: `Une garantie 3 mois moteur, boîte et pont est comprise dans les frais d'intermédiation. Une extension de garantie mécanique de 6 à 36 mois est proposée en option lors de la vente.`,
+  })
+  out.push({
+    q: `Comment se passent le paiement et la livraison hors de l'Allier ?`,
+    a: `Le règlement passe par une plateforme de paiement sécurisé : les fonds sont bloqués jusqu'à la remise du véhicule et des documents. Les acheteurs éloignés peuvent conclure la vente à distance ; l'agence les oriente pour l'acheminement du véhicule.`,
+  })
+  out.push({
+    q: `Puis-je faire reprendre ma voiture actuelle ?`,
+    a: `Oui. L'agence estime gratuitement votre véhicule et vous propose soit une reprise, soit une vente accompagnée pour en tirer le meilleur prix.`,
+  })
+  return out
+}
+
+// --- Familles de véhicules (pages carrosserie, énergie, boîte) ---------------------
+
+export type FacetKind = 'carrosserie' | 'energie' | 'boite'
+
+export interface Facet {
+  kind: FacetKind
+  slug: string
+  /** Libellé court, pour les puces de navigation : « SUV et 4x4 ». */
+  label: string
+  /** Intitulé de la page, sans la ville : « SUV et 4x4 d'occasion ». */
+  title: string
+  /** Formulation au singulier avec son déterminant, pour les textes : « ce SUV ». */
+  det: string
+  one: string
+  test: (listing: Listing) => boolean
+}
+
+const bodyFacet = (slug: string, style: string, label: string, det: string, one: string): Facet => ({
+  kind: 'carrosserie',
+  slug,
+  label,
+  title: `${label} d'occasion`,
+  det,
+  one,
+  test: (listing) => bodyStyle(listing) === style,
+})
+
+const energyOf = (listing: Listing) => (listing.energy ?? '').toLowerCase()
+
+export const FACETS: Facet[] = [
+  bodyFacet('suv', 'SUV', 'SUV et 4x4', 'ce', 'SUV'),
+  bodyFacet('citadine', 'HATCHBACK', 'Citadines et compactes', 'cette', 'citadine'),
+  bodyFacet('berline', 'SEDAN', 'Berlines', 'cette', 'berline'),
+  bodyFacet('break', 'WAGON', 'Breaks', 'ce', 'break'),
+  bodyFacet('coupe', 'COUPE', 'Coupés', 'ce', 'coupé'),
+  bodyFacet('cabriolet', 'CONVERTIBLE', 'Cabriolets', 'ce', 'cabriolet'),
+  bodyFacet('monospace', 'MINIVAN', 'Monospaces', 'ce', 'monospace'),
+  bodyFacet('utilitaire', 'VAN', 'Utilitaires', 'cet', 'utilitaire'),
+  bodyFacet('pick-up', 'TRUCK', 'Pick-up', 'ce', 'pick-up'),
+  { kind: 'energie', slug: 'essence', label: 'Essence', title: "Voitures essence d'occasion", det: 'cette', one: 'essence', test: (l) => /essence|sans plomb/.test(energyOf(l)) && !energyOf(l).includes('hybride') },
+  { kind: 'energie', slug: 'diesel', label: 'Diesel', title: "Voitures diesel d'occasion", det: 'cette', one: 'diesel', test: (l) => /diesel|gazole/.test(energyOf(l)) && !energyOf(l).includes('hybride') },
+  { kind: 'energie', slug: 'hybride', label: 'Hybrides', title: "Voitures hybrides d'occasion", det: 'cette', one: 'hybride', test: (l) => energyOf(l).includes('hybride') },
+  { kind: 'energie', slug: 'hybride-rechargeable', label: 'Hybrides rechargeables', title: "Hybrides rechargeables d'occasion", det: 'cette', one: 'hybride rechargeable', test: (l) => energyOf(l).includes('rechargeable') },
+  { kind: 'energie', slug: 'electrique', label: 'Électriques', title: "Voitures électriques d'occasion", det: 'cette', one: 'électrique', test: (l) => /lectrique/.test(energyOf(l)) && !energyOf(l).includes('hybride') },
+  { kind: 'boite', slug: 'automatique', label: 'Boîte automatique', title: "Voitures d'occasion à boîte automatique", det: 'cette', one: 'automatique', test: (l) => /auto/i.test(l.transmission ?? '') },
+  { kind: 'boite', slug: 'manuelle', label: 'Boîte manuelle', title: "Voitures d'occasion à boîte manuelle", det: 'cette', one: 'manuelle', test: (l) => /manu/i.test(l.transmission ?? '') },
+]
+
+export const facetPath = (facet: Pick<Facet, 'kind' | 'slug'>): string => `/${facet.kind}/${facet.slug}`
+
+export const findFacet = (kind: FacetKind, slug: string): Facet | undefined => FACETS.find((facet) => facet.kind === kind && facet.slug === slug)
+
+/** Les familles auxquelles une annonce appartient (une carrosserie, une ou deux énergies, une boîte). */
+export const listingFacets = (listing: Listing): Facet[] => FACETS.filter((facet) => facet.test(listing))
+
+export const listingBodyFacet = (listing: Listing): Facet | undefined => FACETS.find((facet) => facet.kind === 'carrosserie' && facet.test(listing))
+
+/** Familles non vides, avec leur nombre de véhicules. */
+export function facetCounts(listings: Listing[], kind?: FacetKind): { facet: Facet; count: number }[] {
+  return FACETS.filter((facet) => !kind || facet.kind === kind)
+    .map((facet) => ({ facet, count: listings.filter(facet.test).length }))
+    .filter((entry) => entry.count > 0)
+}
+
+// --- Indexation des fiches vendues ---------------------------------------------------
+
+/** Une fiche vendue reste indexable trente jours (elle garde son trafic et renvoie vers les véhicules similaires), puis sort de l'index. */
+export const SOLD_INDEX_DAYS = 30
+
+export function listingIndexable(listing: Pick<Listing, 'status' | 'removed_at' | 'updated_at'>, now = new Date()): boolean {
+  if (listing.status === 'active') return true
+  const removed = new Date(listing.removed_at ?? listing.updated_at).getTime()
+  return Number.isFinite(removed) && now.getTime() - removed < SOLD_INDEX_DAYS * 24 * 3600 * 1000
+}
+
+export function listingUnavailableAfter(listing: Pick<Listing, 'status' | 'removed_at' | 'updated_at'>): string | undefined {
+  if (listing.status === 'active') return undefined
+  const removed = new Date(listing.removed_at ?? listing.updated_at)
+  return new Date(removed.getTime() + SOLD_INDEX_DAYS * 24 * 3600 * 1000).toISOString()
 }
 
 /**
@@ -333,44 +634,153 @@ export function similarityScore(a: Listing, b: Listing): number {
   return score
 }
 
-/** Données structurées schema.org d'une annonce (Car + Offer). */
-export function listingJsonLd(listing: Listing) {
+// --- Données structurées -------------------------------------------------------------
+
+export const DEALER_ID = `${ANNONCES_URL}/#agence`
+export const WEBSITE_ID = `${ANNONCES_URL}/#site`
+
+/** L'agence (AutoDealer), référencée par @id depuis chaque offre. */
+export function dealerJsonLd() {
   return {
-    '@context': 'https://schema.org',
-    '@type': 'Car',
-    name: humanTitle(listing.title),
-    description: listingSeoDescription(listing),
+    '@type': 'AutoDealer',
+    '@id': DEALER_ID,
+    name: SITE.name,
+    legalName: SITE.legalName,
+    url: ANNONCES_URL,
+    telephone: SITE.phone,
+    email: SITE.email,
+    image: `${SITE.url}/opengraph-image`,
+    logo: `${SITE.url}/transakauto-logo.png`,
+    priceRange: '€€',
+    currenciesAccepted: 'EUR',
+    paymentAccepted: 'Virement sécurisé',
+    address: { '@type': 'PostalAddress', streetAddress: SITE.address.street, postalCode: SITE.address.postalCode, addressLocality: SITE.address.city, addressRegion: 'Allier', addressCountry: 'FR' },
+    geo: { '@type': 'GeoCoordinates', latitude: SITE.geo.latitude, longitude: SITE.geo.longitude },
+    openingHoursSpecification: [
+      { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], opens: '10:00', closes: '19:00' },
+    ],
+    areaServed: [...SITE_AREAS],
+    sameAs: [SITE.url, ...SITE.profiles],
+    parentOrganization: { '@type': 'Organization', name: 'Transakauto', url: 'https://www.transakauto.com' },
+  }
+}
+
+export function websiteJsonLd() {
+  return {
+    '@type': 'WebSite',
+    '@id': WEBSITE_ID,
+    name: `${SITE.name} – voitures d'occasion`,
+    url: ANNONCES_URL,
+    inLanguage: 'fr-FR',
+    publisher: { '@id': DEALER_ID },
+  }
+}
+
+const isoDate = (date: Date) => date.toISOString().slice(0, 10)
+
+/** Légende des photos : le nom du véhicule et la ville, pour la recherche d'images. */
+export const photoAlt = (listing: Pick<Listing, 'title' | 'brand' | 'model'>, index: number): string =>
+  `${listingName(listing)} d'occasion à Montluçon – photo ${index + 1}`
+
+/**
+ * Données structurées d'une fiche, en un graphe : agence, site, véhicule
+ * (Car + Product, pour les extraits enrichis « produit »), offre avec le
+ * détail des prix, fil d'Ariane, page et FAQ.
+ */
+export function listingJsonLd(listing: Listing) {
+  const url = listingUrl(listing)
+  const name = listingName(listing)
+  const sold = listing.status !== 'active'
+  const body = listingBodyFacet(listing)
+  const images = listing.photos.slice(0, 12).map((photo, index) => ({
+    '@type': 'ImageObject',
+    contentUrl: photo,
+    url: photo,
+    caption: photoAlt(listing, index),
+    representativeOfPage: index === 0 || undefined,
+  }))
+  const priceSpecification = [
+    listing.price == null ? null : { '@type': 'UnitPriceSpecification', name: 'Prix du véhicule (hors carte grise)', price: listing.price, priceCurrency: 'EUR' },
+    listing.fees == null ? null : { '@type': 'UnitPriceSpecification', name: "Frais d'intermédiation à la charge de l'acheteur", price: listing.fees, priceCurrency: 'EUR' },
+    listing.total_price == null || listing.fees == null ? null : { '@type': 'CompoundPriceSpecification', name: 'Prix total clés en main (hors carte grise)', price: listing.total_price, priceCurrency: 'EUR' },
+  ].filter(Boolean)
+  const car = {
+    '@type': ['Car', 'Product'],
+    '@id': `${url}#vehicule`,
+    name,
+    alternateName: humanTitle(listing.title),
+    description: listingIntro(listing).join(' '),
     sku: listing.source_ref,
-    url: listingUrl(listing),
-    image: listing.photos.slice(0, 10),
-    brand: listing.brand ? { '@type': 'Brand', name: listing.brand } : undefined,
-    model: listing.model ?? undefined,
+    url,
+    image: images,
+    brand: listing.brand ? { '@type': 'Brand', name: brandLabel(listing.brand) } : undefined,
+    manufacturer: listing.brand ? { '@type': 'Organization', name: brandLabel(listing.brand) } : undefined,
+    model: listing.model ? humanTitle(listing.model) : undefined,
     vehicleModelDate: listing.year ?? undefined,
+    productionDate: listing.year ? String(listing.year) : undefined,
+    dateVehicleFirstRegistered: listing.first_registration ?? undefined,
     mileageFromOdometer: listing.mileage == null ? undefined : { '@type': 'QuantitativeValue', value: listing.mileage, unitCode: 'KMT' },
     fuelType: listing.energy ?? undefined,
     vehicleTransmission: listing.transmission ?? undefined,
+    driveWheelConfiguration: allWheelDrive(listing) ? 'https://schema.org/AllWheelDriveConfiguration' : undefined,
+    bodyType: body?.one ?? undefined,
     color: listing.color ?? undefined,
     numberOfDoors: listing.doors ?? undefined,
     seatingCapacity: listing.seats ?? undefined,
-    vehicleEngine: listing.din_power ? { '@type': 'EngineSpecification', enginePower: { '@type': 'QuantitativeValue', value: listing.din_power, unitCode: 'BHP' } } : undefined,
-    productionDate: listing.year ? String(listing.year) : undefined,
+    vehicleEngine: listing.din_power
+      ? { '@type': 'EngineSpecification', enginePower: { '@type': 'QuantitativeValue', value: listing.din_power, unitCode: 'BHP' }, fuelType: listing.energy ?? undefined }
+      : undefined,
+    additionalProperty: listing.fiscal_power ? [{ '@type': 'PropertyValue', name: 'Puissance fiscale', value: listing.fiscal_power, unitText: 'CV' }] : undefined,
     itemCondition: 'https://schema.org/UsedCondition',
     offers:
       listing.price == null
         ? undefined
         : {
             '@type': 'Offer',
+            '@id': `${url}#offre`,
+            url,
             price: listing.price,
             priceCurrency: 'EUR',
-            availability: listing.status === 'active' ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut',
-            url: listingUrl(listing),
-            seller: {
-              '@type': 'AutoDealer',
-              name: SITE.name,
-              telephone: SITE.phone,
-              url: SITE.url,
-              address: { '@type': 'PostalAddress', streetAddress: SITE.address.street, postalCode: SITE.address.postalCode, addressLocality: SITE.address.city, addressCountry: 'FR' },
-            },
+            priceSpecification,
+            priceValidUntil: sold ? undefined : isoDate(new Date(Date.now() + 30 * 24 * 3600 * 1000)),
+            availability: sold ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+            itemCondition: 'https://schema.org/UsedCondition',
+            itemOffered: { '@id': `${url}#vehicule` },
+            seller: { '@id': DEALER_ID },
+            availableAtOrFrom: { '@id': DEALER_ID },
+            eligibleRegion: { '@type': 'Country', name: 'FR' },
+            businessFunction: 'http://purl.org/goodrelations/v1#Sell',
+            validFrom: listing.first_seen_at,
           },
   }
+  const breadcrumb = {
+    '@type': 'BreadcrumbList',
+    '@id': `${url}#ariane`,
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: "Voitures d'occasion à Montluçon", item: ANNONCES_URL },
+      ...(listing.brand ? [{ '@type': 'ListItem', position: 2, name: `${brandLabel(listing.brand)} d'occasion`, item: `${ANNONCES_URL}${brandPath(listing.brand)}` }] : []),
+      { '@type': 'ListItem', position: listing.brand ? 3 : 2, name, item: url },
+    ],
+  }
+  const page = {
+    '@type': 'ItemPage',
+    '@id': `${url}#page`,
+    url,
+    name: listingSeoTitle(listing),
+    description: listingSeoDescription(listing),
+    inLanguage: 'fr-FR',
+    isPartOf: { '@id': WEBSITE_ID },
+    about: { '@id': `${url}#vehicule` },
+    mainEntity: { '@id': `${url}#vehicule` },
+    primaryImageOfPage: images[0],
+    breadcrumb: { '@id': `${url}#ariane` },
+    datePublished: listing.first_seen_at,
+    dateModified: listing.updated_at,
+  }
+  const faq = {
+    '@type': 'FAQPage',
+    '@id': `${url}#faq`,
+    mainEntity: listingFaq(listing).map((item) => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })),
+  }
+  return { '@graph': [dealerJsonLd(), websiteJsonLd(), car, breadcrumb, page, faq] }
 }

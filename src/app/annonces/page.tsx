@@ -3,9 +3,9 @@ import { ListingFilters } from '@/components/annonces/filters'
 import { ListingCard } from '@/components/annonces/listing-card'
 import { JsonLd } from '@/components/json-ld'
 import Link from 'next/link'
-import { ANNONCES_URL, applyFilters, brandCounts, distinct, listingUrl, parseFilters } from '@/lib/listings'
+import { ANNONCES_URL, applyFilters, brandCounts, dealerJsonLd, distinct, facetCounts, facetPath, listingName, listingUrl, parseFilters, websiteJsonLd, type FacetKind } from '@/lib/listings'
 import { fetchActiveListings } from '@/lib/listings-data'
-import { SITE, SITE_AREAS } from '@/lib/site'
+import { SITE } from '@/lib/site'
 
 export const revalidate = 600
 
@@ -140,6 +140,33 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
             </ul>
           </nav>
         )}
+
+        {!active &&
+          (
+            [
+              ['carrosserie', 'Par type de véhicule'],
+              ['energie', 'Par énergie'],
+              ['boite', 'Par boîte de vitesses'],
+            ] as [FacetKind, string][]
+          ).map(([kind, label]) => {
+            const entries = facetCounts(all, kind)
+            if (entries.length < 2) return null
+            return (
+              <nav key={kind} aria-label={label} className="mt-8">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">{label}</h2>
+                <ul className="mt-4 flex flex-wrap gap-2">
+                  {entries.map((entry) => (
+                    <li key={entry.facet.slug}>
+                      <Link href={facetPath(entry.facet)} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-4 py-2 text-sm hover:border-ink">
+                        {entry.facet.label}
+                        <span className="text-xs text-muted">{entry.count}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )
+          })}
       </section>
 
       <section className="mx-auto mt-16 max-w-7xl px-5">
@@ -185,25 +212,7 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
         </div>
       </section>
 
-      <JsonLd
-        data={{
-          '@type': 'AutoDealer',
-          '@id': `${ANNONCES_URL}/#agence`,
-          name: SITE.name,
-          url: ANNONCES_URL,
-          telephone: SITE.phone,
-          email: SITE.email,
-          image: `${SITE.url}/opengraph-image`,
-          address: { '@type': 'PostalAddress', streetAddress: SITE.address.street, postalCode: SITE.address.postalCode, addressLocality: SITE.address.city, addressCountry: 'FR' },
-          geo: { '@type': 'GeoCoordinates', latitude: SITE.geo.latitude, longitude: SITE.geo.longitude },
-          openingHoursSpecification: [
-            { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], opens: '10:00', closes: '19:00' },
-          ],
-          areaServed: [...SITE_AREAS],
-          sameAs: [SITE.url, ...SITE.profiles],
-          makesOffer: { '@type': 'Offer', itemOffered: { '@type': 'Car', name: "Voitures d'occasion garanties 3 mois" } },
-        }}
-      />
+      <JsonLd data={{ '@graph': [dealerJsonLd(), websiteJsonLd()] }} />
       <JsonLd
         data={{
           '@type': 'FAQPage',
@@ -220,7 +229,8 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
             '@type': 'ListItem',
             position: index + 1,
             url: listingUrl(listing),
-            name: listing.title,
+            name: listingName(listing),
+            image: listing.photos[0],
           })),
         }}
       />
