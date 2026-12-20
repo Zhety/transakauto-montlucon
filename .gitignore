@@ -14,3 +14,8 @@ next-env.d.ts
 
 # Dossiers de travail des plaquettes PDF (photos, contenus, PDF générés)
 plaquettes/
+
+# Clés de comptes de service Google : jamais dans le dépôt
+*.iam.gserviceaccount.json
+transakauto-montlucon-*.json
+*-sa.json

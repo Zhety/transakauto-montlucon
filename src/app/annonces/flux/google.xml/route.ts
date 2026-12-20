@@ -43,6 +43,14 @@ const BODY: Record<string, string> = {
 /** Options qui déclenchent à tort le filtre « tabac et produits associés » de Merchant Center (cendrier, allume-cigare, pack fumeur). */
 const TOBACCO = /fumeur|cigar|cendrier|tabac|briquet/i
 
+/**
+ * Photos écartées du flux Google : son filtre « tabac » refuse une annonce dès
+ * qu'une image montre une cigarette, même sur un autocollant « interdit de
+ * fumer » (Jaguar XFR, bas de porte, décembre 2026). Identifiant final de l'URL mytransak.
+ */
+const EXCLUDED_PHOTOS = new Set(['01a09fe8-27f5-7f3b-86e3-9b6e14040fdf'])
+const feedPhotos = (listing: Listing): string[] => listing.photos.filter((photo) => !EXCLUDED_PHOTOS.has(photo.split('/').pop() ?? ''))
+
 function engine(energy: string | null): string | null {
   if (!energy) return null
   const value = energy.toLowerCase()
@@ -82,8 +90,9 @@ function item(listing: Listing): string {
     // Sans code magasin, Google exige au moins une option : « en magasin » sans code reste accepté en diagnostic.
     lines.push(`<g:vehicle_fulfillment><g:option>in_store</g:option></g:vehicle_fulfillment>`)
   }
-  lines.push(`<g:image_link>${escape(listing.photos[0])}</g:image_link>`)
-  for (const photo of listing.photos.slice(1, 11)) lines.push(`<g:additional_image_link>${escape(photo)}</g:additional_image_link>`)
+  const photos = feedPhotos(listing)
+  lines.push(`<g:image_link>${escape(photos[0])}</g:image_link>`)
+  for (const photo of photos.slice(1, 11)) lines.push(`<g:additional_image_link>${escape(photo)}</g:additional_image_link>`)
   lines.push(
     `<g:price>${(listing.price ?? 0).toFixed(2)} EUR</g:price>`,
     `<g:vehicle_price_type>vehicle_base_price</g:vehicle_price_type>`,
@@ -106,7 +115,7 @@ function item(listing: Listing): string {
 }
 
 export async function GET() {
-  const listings = (await fetchActiveListings()).filter((listing) => listing.photos.length > 0 && listing.price && listing.mileage != null)
+  const listings = (await fetchActiveListings()).filter((listing) => feedPhotos(listing).length > 0 && listing.price && listing.mileage != null)
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
 <channel>
