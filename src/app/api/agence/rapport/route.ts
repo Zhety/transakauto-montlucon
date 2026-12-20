@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { type AgencyAppointment, type AgencySale, type AgencyUser } from '@/lib/agency'
 import { REPORT_RECIPIENTS_KEY, buildDailyReport, parisClock, reportHtml, reportSubject, reportText } from '@/lib/daily-report'
 import { isSmtpConfigured, sendMail } from '@/lib/mail'
+import { fetchMandateStock, mandatesBySeller } from '@/lib/mytransak-stock'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -59,22 +60,28 @@ export async function GET(request: Request) {
   rdvTo.setUTCMonth(rdvTo.getUTCMonth() + 1)
   rdvTo.setUTCDate(rdvTo.getUTCDate() + 1)
 
-  const [users, sales, appointments, stock, settings] = await Promise.all([
+  // Mandats en stock lus sur mytransak ; en cas d'échec le rapport part quand même, colonne « non lu ».
+  let stockError: string | null = null
+  const [users, sales, appointments, mandates, settings] = await Promise.all([
     admin.from('agency_users').select('*'),
     admin.from('agency_sales').select('*').eq('draft', false).gte('sold_at', monthStart).lte('sold_at', clock.day),
     admin.from('agency_appointments').select('*').gte('scheduled_at', rdvFrom.toISOString()).lt('scheduled_at', rdvTo.toISOString()),
-    admin.from('listings').select('id', { count: 'exact', head: true }).eq('status', 'active'),
+    fetchMandateStock().catch((error: unknown) => {
+      stockError = error instanceof Error ? error.message : String(error)
+      return null
+    }),
     admin.from('agency_settings').select('key, value').eq('key', REPORT_RECIPIENTS_KEY).maybeSingle(),
   ])
-  const dbError = users.error ?? sales.error ?? appointments.error ?? stock.error ?? settings.error
+  const dbError = users.error ?? sales.error ?? appointments.error ?? settings.error
   if (dbError) return failure(dbError.message)
 
+  const userList = (users.data ?? []) as AgencyUser[]
   const report = buildDailyReport({
     now,
-    users: (users.data ?? []) as AgencyUser[],
+    users: userList,
     sales: (sales.data ?? []) as AgencySale[],
     appointments: (appointments.data ?? []) as AgencyAppointment[],
-    stockCount: stock.count ?? 0,
+    stock: mandates ? mandatesBySeller(mandates, userList) : null,
   })
   const html = reportHtml(report)
   if (dry) return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })
@@ -98,6 +105,8 @@ export async function GET(request: Request) {
     day: report.day,
     sales: report.totals.sales,
     revenueHt: Math.round(report.totals.revenueHt),
-    sellers: report.sellers.map((row) => ({ name: row.name, sales: row.sales, revenueHt: Math.round(row.revenueHt) })),
+    stock: report.stock?.total ?? null,
+    stockError,
+    sellers: report.sellers.map((row) => ({ name: row.name, sales: row.sales, revenueHt: Math.round(row.revenueHt), stock: row.stock })),
   })
 }

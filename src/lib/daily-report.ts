@@ -61,13 +61,6 @@ export function parisDay(iso: string): string {
   return parisClock(new Date(iso)).day
 }
 
-/** Veille d'un jour AAAA-MM-JJ. */
-export function previousDay(day: string): string {
-  const date = new Date(`${day}T12:00:00Z`)
-  date.setUTCDate(date.getUTCDate() - 1)
-  return date.toISOString().slice(0, 10)
-}
-
 export function longDate(day: string): string {
   return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${day}T12:00:00Z`))
 }
@@ -80,11 +73,12 @@ export interface SellerReport {
   id: string
   name: string
   active: boolean
-  /** Ventes du mois (hors brouillons), CA HT tel que le tableau de bord le calcule. */
+  /** Ventes du mois (hors brouillons), CA HT tel que le tableau de bord le calcule, moyenne HT par vente. */
   sales: number
   revenueHt: number
-  /** Entrées en mandat sur les RDV call center du mois : mandats / RDV avec réponse, + sans réponse. */
-  mandates: ReturnType<typeof mandateStat>
+  averagePerSale: number
+  /** Voitures en mandat sur mytransak (mandats en stock au nom du commercial) ; null si mytransak n'a pas répondu. */
+  stock: number | null
   reviews: ReturnType<typeof reviewStat>
   warranty: ReturnType<typeof warrantyStat>
   /** Suivi call center du mois. */
@@ -98,8 +92,6 @@ export interface SellerReport {
     callbacks: number
     callbacksLate: number
   }
-  /** Ventes de la veille (véhicule). */
-  yesterday: string[]
 }
 
 export interface DailyReport {
@@ -119,10 +111,9 @@ export interface DailyReport {
     warranty: ReturnType<typeof warrantyStat>
     rdv: number
     callbacksLate: number
-    yesterday: number
   }
-  /** Véhicules en ligne sur le site des annonces (stock sous mandat de l'agence, non attribué par commercial). */
-  stockCount: number
+  /** Mandats en stock sur mytransak : total, et libellés non rapprochés d'un commercial ; null si mytransak n'a pas répondu. */
+  stock: { total: number; unmatched: { label: string; count: number }[] } | null
 }
 
 export interface DailyReportInput {
@@ -132,13 +123,13 @@ export interface DailyReportInput {
   sales: AgencySale[]
   /** Rendez-vous call center dont la date tombe dans le mois en cours. */
   appointments: AgencyAppointment[]
-  stockCount: number
+  /** Mandats en stock mytransak par commercial (id agency_users) ; null si la lecture a échoué. */
+  stock: { byUser: Map<string, number>; unmatched: Map<string, number> } | null
 }
 
-export function buildDailyReport({ now = new Date(), users, sales, appointments, stockCount }: DailyReportInput): DailyReport {
+export function buildDailyReport({ now = new Date(), users, sales, appointments, stock }: DailyReportInput): DailyReport {
   const clock = parisClock(now)
   const monthStart = `${clock.day.slice(0, 7)}-01`
-  const yesterday = previousDay(clock.day)
   const nowMs = now.getTime()
 
   const counted = sales.filter((sale) => !sale.draft && sale.sold_at >= monthStart && sale.sold_at <= clock.day)
@@ -152,6 +143,7 @@ export function buildDailyReport({ now = new Date(), users, sales, appointments,
   for (const user of users) if (user.active && user.role === 'commercial') ids.add(user.id)
   for (const sale of counted) ids.add(sale.seller_id)
   for (const item of monthRdv) ids.add(item.seller_id)
+  for (const id of stock?.byUser.keys() ?? []) if (byId.get(id)?.role === 'commercial') ids.add(id)
 
   const sellerReport = (id: string): SellerReport => {
     const user = byId.get(id)
@@ -159,13 +151,15 @@ export function buildDailyReport({ now = new Date(), users, sales, appointments,
     const rdvs = monthRdv.filter((item) => item.seller_id === id)
     const past = rdvs.filter((item) => new Date(item.scheduled_at).getTime() <= nowMs)
     const callbacks = pendingCallbacks(rdvs)
+    const revenueHt = own.reduce((sum, sale) => sum + computeSale(sale).revenueHt, 0)
     return {
       id,
       name: user ? agencyUserName(user) : 'Compte retiré',
       active: Boolean(user?.active && user.role === 'commercial'),
       sales: own.length,
-      revenueHt: own.reduce((sum, sale) => sum + computeSale(sale).revenueHt, 0),
-      mandates: mandateStat(rdvs),
+      revenueHt,
+      averagePerSale: own.length ? revenueHt / own.length : 0,
+      stock: stock ? (stock.byUser.get(id) ?? 0) : null,
       reviews: reviewStat(own),
       warranty: warrantyStat(own),
       callCenter: {
@@ -178,8 +172,6 @@ export function buildDailyReport({ now = new Date(), users, sales, appointments,
         callbacks: callbacks.length,
         callbacksLate: callbacks.filter((item) => callbackUrgency(item.callback_at!, now) === 'retard').length,
       },
-      // Véhicule sans la suite du titre réseau (« - DISTRIBUTION / VIDANGE À JOUR »).
-      yesterday: own.filter((sale) => sale.sold_at === yesterday).map((sale) => sale.vehicle.split(/\s[-–]\s/)[0].trim()),
     }
   }
 
@@ -204,9 +196,13 @@ export function buildDailyReport({ now = new Date(), users, sales, appointments,
       warranty: warrantyStat(counted),
       rdv: monthRdv.length,
       callbacksLate: sellers.reduce((sum, row) => sum + row.callCenter.callbacksLate, 0),
-      yesterday: sellers.reduce((sum, row) => sum + row.yesterday.length, 0),
     },
-    stockCount,
+    stock: stock
+      ? {
+          total: [...stock.byUser.values()].reduce((a, b) => a + b, 0) + [...stock.unmatched.values()].reduce((a, b) => a + b, 0),
+          unmatched: [...stock.unmatched.entries()].map(([label, count]) => ({ label, count })),
+        }
+      : null,
   }
 }
 
@@ -221,15 +217,11 @@ function ratioText(stat: { count: number; total: number; rate: number | null }):
   return stat.total ? `${stat.count} / ${stat.total} · ${formatRate(stat.rate)}` : '—'
 }
 
+/** « 3 oui M · 4 non M · 4 rappels » : mandats signés, refus, rappels à faire sur les RDV call center du mois. */
 function callCenterText(row: SellerReport): string {
   const c = row.callCenter
-  if (!c.rdv) return 'aucun RDV'
-  const parts = [`${plural(c.rdv, 'RDV')}`]
-  if (c.upcoming) parts.push(`${c.upcoming} à venir`)
-  parts.push(`mandat oui ${c.mandateYes} · non ${c.mandateNo}`)
-  if (c.noAnswer) parts.push(`${c.noAnswer} sans réponse`)
-  if (c.callbacks) parts.push(`${plural(c.callbacks, 'rappel')} à faire${c.callbacksLate ? ` dont ${c.callbacksLate} en retard` : ''}`)
-  return parts.join(' · ')
+  if (!c.rdv) return '—'
+  return `${c.mandateYes} oui M · ${c.mandateNo} non M · ${plural(c.callbacks, 'rappel')}`
 }
 
 export function reportSubject(report: DailyReport): string {
@@ -241,26 +233,25 @@ export function reportText(report: DailyReport): string {
   const t = report.totals
   const lines: string[] = [
     `POINT DU JOUR — ${longDate(report.day)} — Agence de Montluçon`,
-    `Mois en cours (${monthName(report.day)}, du 1er au ${report.day.slice(8, 10)})`,
+    `Mois en cours (${monthName(report.day)}, du 1er au ${Number(report.day.slice(8, 10))})`,
     '',
-    `Agence : ${plural(t.sales, 'vente')} · CA HT ${euros(t.revenueHt)} · moyenne par commercial ${euros(t.averagePerSeller)} · par vente ${euros(t.averagePerSale)}`,
-    `Avis Google ${ratioText(t.reviews)} (objectif ${formatRate(0.5)}) · Garanties ${ratioText(t.warranty)} (objectif ${formatRate(0.3)}) · Entrées en mandat ${ratioText(t.mandates)}${t.mandates.pending ? ` (+${t.mandates.pending} sans réponse)` : ''}`,
-    `Stock en ligne : ${plural(report.stockCount, 'véhicule')} · RDV call center du mois : ${t.rdv}${t.callbacksLate ? ` · rappels en retard : ${t.callbacksLate}` : ''}`,
-    `Hier : ${plural(t.yesterday, 'vente')}`,
+    `Agence : ${plural(t.sales, 'vente')} · CA HT ${euros(t.revenueHt)} · moyenne par commercial ${euros(t.averagePerSeller)} · moyenne HT par vente ${euros(t.averagePerSale)}`,
+    `Avis Google ${ratioText(t.reviews)} (objectif 50 %) · Garanties ${ratioText(t.warranty)} (objectif 30 %)`,
+    `Mandats en stock mytransak : ${report.stock ? plural(report.stock.total, 'voiture') : 'non lu'} · RDV call center du mois : ${t.rdv}${t.callbacksLate ? ` · rappels en retard : ${t.callbacksLate}` : ''}`,
     '',
   ]
   for (const row of report.sellers) {
     lines.push(
       `${row.name}${row.active ? '' : ' (inactif)'}`,
-      `  Ventes ${row.sales} · CA HT ${euros(row.revenueHt)}`,
-      `  Entrées en mandat ${ratioText(row.mandates)}${row.mandates.pending ? ` (+${row.mandates.pending} sans réponse)` : ''}`,
+      `  Ventes ${row.sales} · CA HT ${euros(row.revenueHt)} · moyenne HT par vente ${euros(row.averagePerSale)}`,
+      `  Voitures en mandat : ${row.stock === null ? 'non lu' : row.stock}`,
       `  Avis Google ${ratioText(row.reviews)}${row.reviews.averageStars ? ` · ${row.reviews.averageStars.toFixed(1)} ★` : ''}`,
       `  Garanties ${ratioText(row.warranty)}`,
       `  Call center : ${callCenterText(row)}`,
+      '',
     )
-    if (row.yesterday.length) lines.push(`  Hier : ${row.yesterday.join(', ')}`)
-    lines.push('')
   }
+  if (report.stock?.unmatched.length) lines.push(`Mandats sans commercial connu : ${report.stock.unmatched.map((item) => `${item.label} (${item.count})`).join(', ')}`, '')
   lines.push(`Détail : https://agence.transakautomontlucon.com`)
   return lines.join('\n')
 }
@@ -280,17 +271,16 @@ export function reportHtml(report: DailyReport): string {
 
   const rows = report.sellers
     .map((row) => {
-      const c = row.callCenter
-      const mandateHint = row.mandates.pending ? `<br><span style="${muted}">+${row.mandates.pending} sans réponse</span>` : ''
       const starsHint = row.reviews.averageStars ? `<br><span style="${muted}">${row.reviews.averageStars.toFixed(1)} ★</span>` : ''
       return `<tr>
-        <td style="${td};${left}"><strong>${esc(row.name)}</strong>${row.active ? '' : `<br><span style="${muted}">inactif</span>`}${row.yesterday.length ? `<br><span style="${muted}">Hier : ${esc(row.yesterday.join(', '))}</span>` : ''}</td>
+        <td style="${td};${left}"><strong>${esc(row.name)}</strong>${row.active ? '' : `<br><span style="${muted}">inactif</span>`}</td>
         <td style="${td}">${row.sales}</td>
         <td style="${td}"><strong>${esc(euros(row.revenueHt))}</strong></td>
-        <td style="${td}">${c.rdv ? `${row.mandates.count}<br><span style="${muted}">sur ${row.mandates.total} RDV décidés</span>${mandateHint}` : '<span style="color:#8e949d">—</span>'}</td>
+        <td style="${td}">${row.sales ? esc(euros(row.averagePerSale)) : '<span style="color:#8e949d">—</span>'}</td>
+        <td style="${td}">${row.stock === null ? '<span style="color:#8e949d">non lu</span>' : row.stock}</td>
         <td style="${td}">${ratioCell(row.reviews, 0.5)}${starsHint}</td>
         <td style="${td}">${ratioCell(row.warranty, 0.3)}</td>
-        <td style="${td};${left};font-size:13px">${esc(callCenterText(row))}</td>
+        <td style="${td};font-size:13px">${esc(callCenterText(row))}</td>
       </tr>`
     })
     .join('')
@@ -314,15 +304,15 @@ export function reportHtml(report: DailyReport): string {
       <div style="height:4px;background:#ec008c;font-size:0;line-height:0">&nbsp;</div>
 
       <table style="width:100%;border-collapse:separate;border-spacing:8px;margin:10px 8px 0;max-width:884px"><tr>
-        ${kpi('Ventes', String(t.sales), `hier : ${plural(t.yesterday, 'vente')}`)}
-        ${kpi('CA HT', esc(euros(t.revenueHt)), `moyenne par commercial ${esc(euros(t.averagePerSeller))} · par vente ${esc(euros(t.averagePerSale))}`)}
+        ${kpi('Ventes', String(t.sales), `${t.activeSellers} commerciaux actifs`)}
+        ${kpi('CA HT', esc(euros(t.revenueHt)), `moyenne par commercial ${esc(euros(t.averagePerSeller))}`)}
+        ${kpi('Moyenne HT par vente', esc(euros(t.averagePerSale)), 'CA HT / nombre de ventes')}
+        ${kpi('Voitures en mandat', report.stock ? String(report.stock.total) : '—', report.stock ? 'mandats en stock sur mytransak' : 'mytransak non lu ce matin')}
+      </tr><tr>
         ${kpi('Avis Google', `<span style="${t.reviews.rate === null ? '' : good(t.reviews.rate >= 0.5)}">${esc(formatRate(t.reviews.rate))}</span>`, `${t.reviews.count} sur ${t.reviews.total} possibles · objectif 50 %${t.reviews.averageStars ? ` · ${t.reviews.averageStars.toFixed(1)} ★` : ''}`)}
         ${kpi('Garanties', `<span style="${t.warranty.rate === null ? '' : good(t.warranty.rate >= 0.3)}">${esc(formatRate(t.warranty.rate))}</span>`, `${t.warranty.count} sur ${plural(t.warranty.total, 'vente')} · objectif 30 %`)}
-      </tr><tr>
-        ${kpi('Entrées en mandat', t.mandates.total ? `${t.mandates.count}` : '—', `${t.mandates.total ? `sur ${t.mandates.total} RDV call center décidés · ${esc(formatRate(t.mandates.rate))}` : 'aucun RDV décidé ce mois'}${t.mandates.pending ? ` · ${t.mandates.pending} sans réponse` : ''}`)}
-        ${kpi('Stock en ligne', String(report.stockCount), 'véhicules sous mandat de l’agence sur le site des annonces')}
-        ${kpi('Call center', `${t.rdv}`, `RDV du mois${t.callbacksLate ? ` · <span style="color:#c40074">${plural(t.callbacksLate, 'rappel')} en retard</span>` : ' · aucun rappel en retard'}`)}
-        ${kpi('Commerciaux', String(t.activeSellers), 'actifs ce mois')}
+        ${kpi('Call center', `${t.rdv}`, `RDV du mois · ${t.mandates.count} oui M · ${t.mandates.total - t.mandates.count} non M${t.callbacksLate ? ` · <span style="color:#c40074">${plural(t.callbacksLate, 'rappel')} en retard</span>` : ''}`)}
+        ${kpi('Entrées en mandat', t.mandates.total ? esc(formatRate(t.mandates.rate)) : '—', `sur les RDV call center décidés${t.mandates.pending ? ` · ${t.mandates.pending} sans réponse` : ''}`)}
       </tr></table>
 
       <div style="padding:14px 16px 4px">
@@ -331,20 +321,19 @@ export function reportHtml(report: DailyReport): string {
             <th style="${th};${left}">Commercial</th>
             <th style="${th}">Ventes</th>
             <th style="${th}">CA HT</th>
-            <th style="${th}">Mandats</th>
+            <th style="${th}">Moy. HT / vente</th>
+            <th style="${th}">En mandat</th>
             <th style="${th}">Avis Google</th>
             <th style="${th}">Garanties</th>
-            <th style="${th};${left}">Call center</th>
+            <th style="${th}">Call center</th>
           </tr></thead>
-          <tbody>${rows || `<tr><td colspan="7" style="${td};${left};color:#8e949d">Aucun commercial actif.</td></tr>`}</tbody>
+          <tbody>${rows || `<tr><td colspan="8" style="${td};${left};color:#8e949d">Aucun commercial actif.</td></tr>`}</tbody>
         </table>
       </div>
 
-      <div style="padding:14px 16px 20px;${muted};line-height:1.6">
-        CA HT = intermédiation HT + mise à la route HT + marge garantie, ventes validées du mois (brouillons exclus), attribuées au commercial qui a saisi la vente.
-        Mandats = entrées en mandat déclarées sur les rendez-vous call center du mois (le stock n'est pas attribué par commercial).
-        Avis Google : deux possibles par vente. Garanties : ventes avec extension de garantie.
-        <br><a href="https://agence.transakautomontlucon.com" style="color:#000">Ouvrir l’espace agence</a> &middot; ${esc(SITE.name)}
+      <div style="padding:10px 16px 20px;${muted}">
+        ${report.stock?.unmatched.length ? `Mandats sans commercial connu : ${esc(report.stock.unmatched.map((item) => `${item.label} (${item.count})`).join(', '))}<br>` : ''}
+        <a href="https://agence.transakautomontlucon.com" style="color:#000">Ouvrir l’espace agence</a>
       </div>
     </div>
   </div>`

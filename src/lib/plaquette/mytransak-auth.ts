@@ -53,12 +53,16 @@ interface FollowOptions {
   method?: 'GET' | 'POST'
   form?: Record<string, string>
   referer?: string
+  /** En-têtes supplémentaires (appel AJAX d'une datatable, par exemple). */
+  headers?: Record<string, string>
+  /** Corps JSON (POST des datatables « umbrella »). */
+  json?: unknown
 }
 
 /** fetch avec suivi manuel des redirections, pour capturer les cookies à chaque saut. */
 async function follow(jar: CookieJar, url: string, options: FollowOptions = {}): Promise<Hop> {
   let method = options.method ?? 'GET'
-  let body = options.form ? new URLSearchParams(options.form).toString() : undefined
+  let body = options.form ? new URLSearchParams(options.form).toString() : options.json !== undefined ? JSON.stringify(options.json) : undefined
   let current = url
 
   for (let i = 0; i < 12; i++) {
@@ -66,11 +70,12 @@ async function follow(jar: CookieJar, url: string, options: FollowOptions = {}):
       'User-Agent': UA,
       Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
       'Accept-Language': 'fr-FR,fr;q=0.9',
+      ...options.headers,
     }
     const cookie = jar.header(current)
     if (cookie) headers.Cookie = cookie
     if (options.referer) headers.Referer = options.referer
-    if (body !== undefined) headers['Content-Type'] = 'application/x-www-form-urlencoded'
+    if (body !== undefined) headers['Content-Type'] = options.json !== undefined && !options.form ? 'application/json' : 'application/x-www-form-urlencoded'
 
     let response: Response
     try {
@@ -189,6 +194,32 @@ export async function fetchMytransakPage(path: string): Promise<string> {
   if (hop.status === 404) throw new PlaquetteError('Mandat introuvable sur mytransak (404)', 'notfound')
   if (hop.status >= 400) throw new PlaquetteError(`mytransak a répondu ${hop.status} sur ${path}`, 'upstream')
   return hop.body
+}
+
+/**
+ * Données d'une datatable du back-office (tables « umbrella » chargées en AJAX :
+ * POST d'un corps JSON DataTables `{ draw, start, length, order, _dtid, f }` sur
+ * l'URL de la page, en-tête X-Requested-With, réponse `{ data, recordsTotal… }`).
+ */
+export async function fetchMytransakDatatable<T = unknown>(path: string, tableId: string, options: { start?: number; length?: number; filters?: Record<string, unknown> } = {}): Promise<{ data: T[]; recordsTotal: number; recordsFiltered: number }> {
+  const url = `${MYTRANSAK_BASE}${path}`
+  const request: FollowOptions = {
+    method: 'POST',
+    json: { draw: 1, start: options.start ?? 0, length: options.length ?? 250, order: [], _dtid: tableId, ...(options.filters ? { f: options.filters } : {}) },
+    headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/javascript, */*; q=0.01' },
+    referer: url,
+  }
+  let hop = await follow(await getJar(), url, request)
+  if (isLoginPage(hop)) hop = await follow(await getJar(true), url, request)
+  if (isLoginPage(hop)) throw new PlaquetteError('Impossible de rester connecté à mytransak', 'auth')
+  if (hop.status >= 400) throw new PlaquetteError(`mytransak a répondu ${hop.status} sur ${path}`, 'upstream')
+  let parsed: { data?: T[]; recordsTotal?: number; recordsFiltered?: number }
+  try {
+    parsed = JSON.parse(hop.body)
+  } catch {
+    throw new PlaquetteError(`mytransak n'a pas renvoyé de JSON sur ${path}`, 'upstream')
+  }
+  return { data: parsed.data ?? [], recordsTotal: Number(parsed.recordsTotal ?? 0), recordsFiltered: Number(parsed.recordsFiltered ?? 0) }
 }
 
 /** Fichier (photo) ; les cookies de session sont envoyés si l'URL est sur mytransak. */
