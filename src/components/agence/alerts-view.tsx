@@ -367,7 +367,7 @@ function HintForm({ doc, onSend }: { doc: AgencySaleDocument; onSend: (hint: str
       <label htmlFor="check-hint" className="block text-xs font-medium text-graphite">
         Précision pour l&apos;agent
       </label>
-      <p className="mt-0.5 text-xs text-muted">Si l&apos;agent se trompe, dites-lui pourquoi plutôt que de marquer « Contrôlé » : il relit la pièce avec cette consigne, et la garde pour les prochains contrôles.</p>
+      <p className="mt-0.5 text-xs text-muted">Si l&apos;agent se trompe ou a manqué quelque chose, dites-le lui plutôt que de marquer « Contrôlé » : il relit la pièce avec cette consigne, la garde pour les prochains contrôles, et signale un écart si vous lui indiquez un manque.</p>
       <textarea
         id="check-hint"
         rows={3}
@@ -377,7 +377,7 @@ function HintForm({ doc, onSend }: { doc: AgencySaleDocument; onSend: (hint: str
         className={`${fieldCls} mt-1.5 text-sm`}
       />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-muted">{busy ? 'Vérification en cours…' : doc.check_hint && !changed ? 'Précision enregistrée sur cette pièce.' : ''}</span>
+        <span className="text-xs text-muted">{busy ? 'Vérification en cours sur le Mac de l\u2019agence : vous pouvez fermer cette fenêtre, le résultat s\u2019affichera ici (une minute environ).' : doc.check_hint && !changed ? 'Précision enregistrée sur cette pièce.' : ''}</span>
         <button type="button" disabled={busy || !hint.trim()} onClick={() => onSend(hint)} className={primaryBtn}>
           {doc.check_hint ? 'Revérifier avec cette précision' : 'Envoyer et revérifier'}
         </button>
