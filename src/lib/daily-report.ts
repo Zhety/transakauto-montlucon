@@ -261,80 +261,74 @@ export function reportText(report: DailyReport): string {
 
 export function reportHtml(report: DailyReport): string {
   const t = report.totals
-  const th = 'padding:9px 10px;border-bottom:2px solid #000;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8e949d;text-align:right;white-space:nowrap'
-  const td = 'padding:9px 10px;border-bottom:1px solid #e2e7f1;font-size:14px;color:#000;text-align:right;white-space:nowrap;vertical-align:top'
-  const left = 'text-align:left;white-space:normal'
   const muted = 'font-size:12px;color:#8e949d'
   const good = (ok: boolean | null) => (ok === null ? '' : ok ? 'color:#15803d' : 'color:#c40074')
+  const rate = (stat: { count: number; total: number; rate: number | null }, target: number) =>
+    stat.total ? `<span style="${good(stat.rate !== null && stat.rate >= target)};font-weight:600">${formatRate(stat.rate)}</span> <span style="${muted}">${stat.count} / ${stat.total}</span>` : '<span style="color:#8e949d">—</span>'
 
-  const ratioCell = (stat: { count: number; total: number; rate: number | null }, target?: number) =>
-    stat.total
-      ? `<span style="${target !== undefined && stat.rate !== null ? good(stat.rate >= target) : ''}">${formatRate(stat.rate)}</span><br><span style="${muted}">${stat.count} / ${stat.total}</span>`
-      : '<span style="color:#8e949d">—</span>'
-
-  const rows = report.sellers
-    .map((row) => {
-      const starsHint = row.reviews.averageStars ? `<br><span style="${muted}">${row.reviews.averageStars.toFixed(1)} ★</span>` : ''
-      return `<tr>
-        <td style="${td};${left}"><strong>${esc(row.name)}</strong>${row.active ? '' : `<br><span style="${muted}">inactif</span>`}</td>
-        <td style="${td}">${row.sales}</td>
-        <td style="${td}"><strong>${esc(euros(row.revenueHt))}</strong></td>
-        <td style="${td}">${row.sales ? esc(euros(row.averagePerSale)) : '<span style="color:#8e949d">—</span>'}</td>
-        <td style="${td}">${row.stock === null ? '<span style="color:#8e949d">non lu</span>' : row.stock}</td>
-        <td style="${td}">${ratioCell(row.reviews, 0.5)}${starsHint}</td>
-        <td style="${td}">${ratioCell(row.warranty, 0.3)}</td>
-        <td style="${td};font-size:13px">${esc(callCenterText(row))}</td>
-      </tr>`
-    })
-    .join('')
-
-  const kpi = (label: string, value: string, hint?: string) => `
-    <td style="padding:12px 14px;border:1px solid #e2e7f1;border-radius:10px;vertical-align:top">
-      <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8e949d">${esc(label)}</div>
-      <div style="font-size:20px;font-weight:600;color:#000;margin-top:4px">${value}</div>
-      ${hint ? `<div style="${muted};margin-top:2px">${hint}</div>` : ''}
+  /** Tuile : libellé, valeur, précision. Deux par ligne, lisibles sur téléphone. */
+  const tile = (label: string, value: string, hint: string) => `
+    <td width="50%" style="padding:6px">
+      <div style="border:1px solid #e2e7f1;border-radius:10px;padding:12px 14px">
+        <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8e949d">${esc(label)}</div>
+        <div style="font-size:22px;font-weight:600;color:#000;margin-top:4px;line-height:1.2">${value}</div>
+        <div style="${muted};margin-top:3px;line-height:1.4">${hint}</div>
+      </div>
     </td>`
 
+  const tiles = [
+    tile('Ventes', String(t.sales), `${t.activeSellers} commerciaux actifs`),
+    tile('CA HT', `<span style="${good(t.revenueHt >= REVENUE_TARGET_HT)}">${esc(euros(t.revenueHt))}</span>`, `objectif ${esc(euros(REVENUE_TARGET_HT))} HT`),
+    tile('Moyenne HT par vente', `<span style="${t.sales ? good(t.averagePerSale >= SALE_AVERAGE_TARGET_HT) : ''}">${esc(euros(t.averagePerSale))}</span>`, `objectif ${esc(euros(SALE_AVERAGE_TARGET_HT))} HT`),
+    tile('Voitures en mandat', report.stock ? String(report.stock.total) : '—', report.stock ? 'mandats en stock sur mytransak' : 'mytransak non lu ce matin'),
+    tile('Avis Google', `<span style="${t.reviews.rate === null ? '' : good(t.reviews.rate >= 0.5)}">${esc(formatRate(t.reviews.rate))}</span>`, `${t.reviews.count} sur ${t.reviews.total} possibles · objectif 50 %${t.reviews.averageStars ? ` · ${t.reviews.averageStars.toFixed(1)} ★` : ''}`),
+    tile('Garanties', `<span style="${t.warranty.rate === null ? '' : good(t.warranty.rate >= 0.3)}">${esc(formatRate(t.warranty.rate))}</span>`, `${t.warranty.count} sur ${plural(t.warranty.total, 'vente')} · objectif 30 %`),
+    tile('Call center', String(t.rdv), `RDV du mois · ${t.mandates.count} oui M · ${t.mandates.total - t.mandates.count} non M${t.callbacksLate ? ` · <span style="color:#c40074">${plural(t.callbacksLate, 'rappel')} en retard</span>` : ''}`),
+    tile('Entrées en mandat', t.mandates.total ? esc(formatRate(t.mandates.rate)) : '—', `sur les RDV call center décidés${t.mandates.pending ? ` · ${t.mandates.pending} sans réponse` : ''}`),
+  ]
+  const tileRows = [0, 2, 4, 6].map((i) => `<tr>${tiles[i]}${tiles[i + 1]}</tr>`).join('')
+
+  /** Carte d'un commercial : nom, puis libellé / valeur sur deux colonnes. */
+  const line = (label: string, value: string, last = false) => `
+    <tr>
+      <td style="padding:7px 14px;font-size:13px;color:#8e949d;${last ? '' : 'border-bottom:1px solid #eef1f6'};width:45%">${esc(label)}</td>
+      <td style="padding:7px 14px;font-size:15px;color:#000;text-align:right;${last ? '' : 'border-bottom:1px solid #eef1f6'}">${value}</td>
+    </tr>`
+  const cards = report.sellers
+    .map(
+      (row) => `
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border:1px solid #e2e7f1;border-radius:10px;margin:0 0 12px;overflow:hidden">
+      <tr><td colspan="2" style="background:#000;color:#fff;padding:10px 14px;font-size:16px;font-weight:600;border-radius:10px 10px 0 0">${esc(row.name)}${row.active ? '' : ' <span style="font-weight:400;color:#b9c0cd">· inactif</span>'}</td></tr>
+      ${line('Ventes', `<strong>${row.sales}</strong>`)}
+      ${line('CA HT', `<strong>${esc(euros(row.revenueHt))}</strong>`)}
+      ${line('Moyenne HT par vente', row.sales ? esc(euros(row.averagePerSale)) : '<span style="color:#8e949d">—</span>')}
+      ${line('Voitures en mandat', row.stock === null ? '<span style="color:#8e949d">non lu</span>' : `<strong>${row.stock}</strong>`)}
+      ${line('Avis Google', `${rate(row.reviews, 0.5)}${row.reviews.averageStars ? ` <span style="${muted}">· ${row.reviews.averageStars.toFixed(1)} ★</span>` : ''}`)}
+      ${line('Garanties', rate(row.warranty, 0.3))}
+      ${line('Call center', esc(callCenterText(row)), true)}
+    </table>`,
+    )
+    .join('')
+
   return `
-  <div style="background:#f5f9ff;padding:24px;font-family:Segoe UI,Helvetica,Arial,sans-serif">
-    <div style="max-width:900px;margin:0 auto;background:#ffffff;border:1px solid #e2e7f1;border-radius:14px;overflow:hidden">
-      <div style="background:#000000;color:#ffffff;padding:22px 24px">
+  <div style="background:#f5f9ff;padding:16px 8px;font-family:Segoe UI,Helvetica,Arial,sans-serif">
+    <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e7f1;border-radius:14px;overflow:hidden">
+      <div style="background:#000000;color:#ffffff;padding:20px 20px 18px">
         <div style="font-size:21px;font-weight:700;letter-spacing:.16em;color:#ffffff;line-height:1">TRANSAK<span style="color:#ec008c;font-weight:300">AUTO</span></div>
         <div style="font-size:9px;font-weight:600;letter-spacing:.3em;color:#8e949d;margin-top:7px">MONTLU&Ccedil;ON &middot; CONSEIL-ACHAT-VENTE</div>
-        <div style="font-size:19px;font-weight:600;margin-top:12px">Point du jour &middot; ${esc(longDate(report.day))}</div>
-        <div style="font-size:13px;color:#b9c0cd;margin-top:4px">Mois en cours : ${esc(monthName(report.day))}, du 1er au ${esc(String(Number(report.day.slice(8, 10))))} &middot; Agence de Montluçon</div>
+        <div style="font-size:19px;font-weight:600;margin-top:14px;line-height:1.3">Point du jour &middot; ${esc(longDate(report.day))}</div>
+        <div style="font-size:13px;color:#b9c0cd;margin-top:4px">${esc(monthName(report.day))}, du 1er au ${Number(report.day.slice(8, 10))} &middot; Agence de Montluçon</div>
       </div>
       <div style="height:4px;background:#ec008c;font-size:0;line-height:0">&nbsp;</div>
 
-      <table style="width:100%;border-collapse:separate;border-spacing:8px;margin:10px 8px 0;max-width:884px"><tr>
-        ${kpi('Ventes', String(t.sales), `${t.activeSellers} commerciaux actifs`)}
-        ${kpi('CA HT', `<span style="${good(t.revenueHt >= REVENUE_TARGET_HT)}">${esc(euros(t.revenueHt))}</span>`, `objectif ${esc(euros(REVENUE_TARGET_HT))} HT`)}
-        ${kpi('Moyenne HT par vente', `<span style="${t.sales ? good(t.averagePerSale >= SALE_AVERAGE_TARGET_HT) : ''}">${esc(euros(t.averagePerSale))}</span>`, `objectif ${esc(euros(SALE_AVERAGE_TARGET_HT))} HT`)}
-        ${kpi('Voitures en mandat', report.stock ? String(report.stock.total) : '—', report.stock ? 'mandats en stock sur mytransak' : 'mytransak non lu ce matin')}
-      </tr><tr>
-        ${kpi('Avis Google', `<span style="${t.reviews.rate === null ? '' : good(t.reviews.rate >= 0.5)}">${esc(formatRate(t.reviews.rate))}</span>`, `${t.reviews.count} sur ${t.reviews.total} possibles · objectif 50 %${t.reviews.averageStars ? ` · ${t.reviews.averageStars.toFixed(1)} ★` : ''}`)}
-        ${kpi('Garanties', `<span style="${t.warranty.rate === null ? '' : good(t.warranty.rate >= 0.3)}">${esc(formatRate(t.warranty.rate))}</span>`, `${t.warranty.count} sur ${plural(t.warranty.total, 'vente')} · objectif 30 %`)}
-        ${kpi('Call center', `${t.rdv}`, `RDV du mois · ${t.mandates.count} oui M · ${t.mandates.total - t.mandates.count} non M${t.callbacksLate ? ` · <span style="color:#c40074">${plural(t.callbacksLate, 'rappel')} en retard</span>` : ''}`)}
-        ${kpi('Entrées en mandat', t.mandates.total ? esc(formatRate(t.mandates.rate)) : '—', `sur les RDV call center décidés${t.mandates.pending ? ` · ${t.mandates.pending} sans réponse` : ''}`)}
-      </tr></table>
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:8px"><tbody>${tileRows}</tbody></table>
 
-      <div style="padding:14px 16px 4px">
-        <table style="width:100%;border-collapse:collapse">
-          <thead><tr>
-            <th style="${th};${left}">Commercial</th>
-            <th style="${th}">Ventes</th>
-            <th style="${th}">CA HT</th>
-            <th style="${th}">Moy. HT / vente</th>
-            <th style="${th}">En mandat</th>
-            <th style="${th}">Avis Google</th>
-            <th style="${th}">Garanties</th>
-            <th style="${th}">Call center</th>
-          </tr></thead>
-          <tbody>${rows || `<tr><td colspan="8" style="${td};${left};color:#8e949d">Aucun commercial actif.</td></tr>`}</tbody>
-        </table>
+      <div style="padding:14px 12px 4px">
+        <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8e949d;margin:0 2px 8px">Par commercial</div>
+        ${cards || `<p style="${muted}">Aucun commercial actif.</p>`}
       </div>
 
-      <div style="padding:10px 16px 20px;${muted}">
+      <div style="padding:6px 14px 18px;${muted}">
         ${report.stock?.unmatched.length ? `Mandats sans commercial connu : ${esc(report.stock.unmatched.map((item) => `${item.label} (${item.count})`).join(', '))}<br>` : ''}
         <a href="https://agence.transakautomontlucon.com" style="color:#000">Ouvrir l’espace agence</a>
       </div>
