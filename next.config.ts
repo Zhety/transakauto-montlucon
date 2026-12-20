@@ -14,6 +14,16 @@ const nextConfig: NextConfig = {
    * et le logo qu'elle lit sur le disque.
    */
   serverExternalPackages: ["@react-pdf/renderer", "sharp"],
+
+  /**
+   * Robots servis en rendu bloquant (métadonnées non diffusées en flux) : les
+   * pages du sous-domaine annonces sont dynamiques, et en flux un `notFound()`
+   * ou une redirection décidés dans `generateMetadata` partent en 200 avec une
+   * page « introuvable » ou un meta refresh, que Search Console classe en
+   * « noindex ». Liste par défaut de Next complétée des robots Google.
+   */
+  htmlLimitedBots:
+    /Googlebot|Google-InspectionTool|Storebot-Google|AdsBot-Google|GoogleOther|APIs-Google|Mediapartners-Google|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti/i,
   outputFileTracingIncludes: {
     "/api/board/plaquette": ["./src/assets/fonts/*.ttf", "./public/transakauto-logo.png"],
   },

@@ -15,6 +15,10 @@ const SUBDOMAINS: { prefix: string; path: string }[] = [
   { prefix: 'annonces.', path: '/annonces' },
 ]
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://transakautomontlucon.com'
+/** Premiers segments propres au sous-domaine annonces (en plus des fiches, dont le slug finit par la référence VO). */
+const ANNONCES_SEGMENTS = new Set(['marque', 'carrosserie', 'energie', 'boite', 'flux', 'opengraph-image'])
+
 /**
  * Deux rôles :
  *  - servir les outils internes sur leurs sous-domaines (le site public et les
@@ -36,6 +40,18 @@ export async function middleware(request: NextRequest) {
     const clean = request.nextUrl.clone()
     clean.pathname = pathname.slice(tool.path.length) || '/'
     return NextResponse.redirect(clean, 308)
+  }
+
+  // Sur annonces.<domaine>, un chemin à un segment qui n'est ni une fiche
+  // (slug terminé par « -vo<numéro> ») ni une rubrique du sous-domaine est une
+  // page du site principal (/estimation, une page ville…) : renvoi définitif
+  // vers le site, décidé ici pour que le statut 308 parte quel que soit le
+  // client (dans la page, Next diffuserait un 200 avec un meta refresh).
+  if (tool?.prefix === 'annonces.') {
+    const single = /^\/([a-z0-9-]+)$/.exec(pathname)
+    if (single && !/-vo\d+$/.test(single[1]) && !ANNONCES_SEGMENTS.has(single[1])) {
+      return NextResponse.redirect(new URL(`/${single[1]}`, SITE_URL), 308)
+    }
   }
 
   // Les routes API gardent leur chemin : les outils appellent /api/* depuis
