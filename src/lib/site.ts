@@ -122,5 +122,5 @@ export const NAV = [
   { href: SITE.stockUrl, label: 'Voitures en vente' },
   { href: '/#services', label: 'Nos services' },
   { href: '/#process', label: 'Comment ça marche' },
-  { href: '/#faq', label: 'Questions fréquentes' },
+  { href: '/#faq', label: 'FAQ' },
 ] as const

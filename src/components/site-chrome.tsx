@@ -10,7 +10,7 @@ import logo from '../../public/transakauto-logo.png'
  */
 export function Logo({ className = '', priority = false }: { className?: string; priority?: boolean }) {
   return (
-    <Link href="/" className={`group inline-flex items-center gap-3 ${className}`} aria-label={`${SITE.name} — accueil`}>
+    <Link href="/" className={`group inline-flex shrink-0 items-center gap-3 ${className}`} aria-label={`${SITE.name} — accueil`}>
       <Image src={logo} alt="Transakauto" height={38} priority={priority} className="h-9 w-auto sm:h-10" />
       <span className="hidden border-l border-white/25 pl-3 text-[11px] font-medium uppercase tracking-[0.28em] text-white/70 sm:block">
         Montluçon
@@ -25,7 +25,7 @@ export function SiteHeader() {
       <div className="mx-auto flex h-20 max-w-6xl items-center justify-between gap-4 px-5">
         <Logo priority />
 
-        <nav className="hidden items-center gap-7 text-sm text-white/70 md:flex">
+        <nav className="hidden items-center gap-4 whitespace-nowrap text-[13px] text-white/70 lg:flex xl:gap-7 xl:text-sm">
           {NAV.map((item) => (
             <a key={item.href} href={item.href} className="transition-colors hover:text-white">
               {item.label}
@@ -33,16 +33,16 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <a
             href={`tel:${SITE.phone.replace(/\s/g, '')}`}
-            className="hidden rounded-full border border-white/25 px-4 py-2 text-sm font-medium text-white transition-colors hover:border-white sm:inline-flex"
+            className="hidden whitespace-nowrap rounded-full border border-white/25 px-4 py-2 text-sm font-medium text-white transition-colors hover:border-white sm:inline-flex"
           >
             {SITE.phoneDisplay}
           </a>
           <Link
             href="/estimation"
-            className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white transition-transform hover:-translate-y-px"
+            className="whitespace-nowrap rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white transition-transform hover:-translate-y-px"
           >
             Estimer ma voiture
           </Link>
