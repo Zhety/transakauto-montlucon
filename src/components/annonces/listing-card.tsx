@@ -56,15 +56,15 @@ export function ListingCard({ listing, priority = false }: { listing: Listing; p
         </div>
       </div>
       <ul className="flex divide-x divide-line border-t border-line bg-white text-xs text-graphite">
-        <li className="flex flex-1 items-center justify-center gap-1.5 py-2.5">
+        <li className="flex flex-auto items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2.5">
           <Icon name="km" />
           {formatKm(listing.mileage)}
         </li>
-        <li className="flex flex-1 items-center justify-center gap-1.5 py-2.5">
+        <li className="flex flex-auto items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2.5">
           <Icon name="gear" />
           {listing.transmission ?? '—'}
         </li>
-        <li className="flex flex-1 items-center justify-center gap-1.5 py-2.5">
+        <li className="flex flex-auto items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2.5">
           <Icon name="calendar" />
           {listing.year ?? '—'}
         </li>
