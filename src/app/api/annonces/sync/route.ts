@@ -79,6 +79,12 @@ export async function POST(request: Request) {
   const now = new Date().toISOString()
   const rows = parsed.data.listings.map((input) => toRow(input, now))
 
+  // Première synchronisation (table vide) : on reprend le stock existant sans
+  // proposer de publication pour chaque voiture. Seules les entrées et baisses
+  // de prix constatées ensuite donnent une proposition.
+  const { count: knownTotal } = await admin.from('listings').select('id', { count: 'exact', head: true })
+  const initialImport = !knownTotal
+
   // Les slugs sont dérivés du titre : si le titre d'une annonce change, le
   // slug stocké reste celui de la première publication (liens stables).
   const refs = rows.map((row) => row.source_ref)
@@ -122,7 +128,7 @@ export async function POST(request: Request) {
   if (fresh.length) {
     const { data: created } = await admin.from('listings').select('*').in('source_ref', fresh)
     const createdListings = (created ?? []) as Listing[]
-    proposed = await proposeSocialPosts(createdListings).catch(() => 0)
+    proposed = initialImport ? 0 : await proposeSocialPosts(createdListings).catch(() => 0)
     await admin
       .from('listing_histories')
       .upsert(
