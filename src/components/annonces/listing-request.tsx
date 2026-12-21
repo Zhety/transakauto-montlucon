@@ -135,6 +135,7 @@ export function ListingRequest({ sourceRef, name }: { sourceRef: string; name: s
           {COPY.plaquette.button}
         </button>
       </div>
+      <p className="mt-3 text-sm text-white/70">La plaquette PDF contient l&apos;historique d&apos;entretien du véhicule.</p>
 
       {kind && copy && (
         <div
