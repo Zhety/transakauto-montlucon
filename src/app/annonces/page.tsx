@@ -59,18 +59,18 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
   return (
     <>
       <section className="bg-ink text-white">
-        <div className="mx-auto max-w-7xl px-5 py-14 text-center sm:py-20">
+        <div className="mx-auto max-w-7xl px-5 pb-12 pt-8 text-center sm:pb-14 sm:pt-10">
           <p className="text-[11px] font-medium uppercase tracking-[0.28em] text-accent">
             Transakauto Montluçon : achat et vente de voitures d&apos;occasion dans l&apos;Allier
           </p>
-          <h1 className="mt-4 text-3xl font-light sm:text-5xl">
+          <h1 className="mt-3 text-3xl font-light sm:text-4xl">
             Voitures d&apos;occasion <strong className="font-semibold">à Montluçon</strong>
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-white/70">
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-white/70">
             Des voitures d&apos;occasion vendues par l&apos;agence Transakauto de Montluçon, avec un conseiller qui vous accompagne
             de l&apos;essai à la remise des clés : garantie 3 mois incluse, paiement sécurisé.
           </p>
-          <div className="mt-6 inline-flex items-center gap-3 rounded-full bg-white px-5 py-2.5 text-left text-ink">
+          <div className="mt-5 inline-flex items-center gap-3 rounded-full bg-white px-5 py-2.5 text-left text-ink">
             <span className="text-accent" aria-hidden>
               ●
             </span>
