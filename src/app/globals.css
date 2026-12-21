@@ -122,3 +122,13 @@ input[type="number"] {
     animation-duration: 1.8s;
   }
 }
+
+/* Listes déroulantes en pilule : la flèche du navigateur colle au bord droit, on la remplace par un chevron placé à 1rem du bord. */
+@utility select-chevron {
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23111111' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 1rem center;
+  background-size: 1rem;
+}

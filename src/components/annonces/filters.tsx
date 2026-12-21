@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { ListingFilters } from '@/lib/listings'
 
 const selectClass =
-  'h-11 w-full rounded-full border border-line bg-white px-4 text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20'
+  'select-chevron h-11 w-full rounded-full border border-line bg-white pl-4 text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20'
 
 const PRICE_STEPS = [5000, 10000, 15000, 20000, 30000, 50000, 80000]
 
