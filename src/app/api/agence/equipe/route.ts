@@ -13,7 +13,7 @@ const payload = z.discriminatedUnion('action', [
     action: z.literal('create'),
     firstName: z.string().trim().min(1),
     lastName: z.string().trim(),
-    role: z.enum(['admin', 'commercial']),
+    role: z.enum(['admin', 'referent', 'commercial']),
     login: z.enum(['identifiant', 'google', 'aucune']),
     username: z.string().trim().toLowerCase().optional(),
     password: z.string().optional(),

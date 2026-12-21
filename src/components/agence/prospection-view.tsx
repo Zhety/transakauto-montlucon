@@ -16,6 +16,7 @@ import {
   formatEuros,
   monthLabel,
   monthRange,
+  seesTeam,
 } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { ErrorBanner, Kpi, Modal, Money, MonthPicker, cardCls, describeError, fieldCls, ghostBtn, labelCls, linkBtn, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
@@ -71,6 +72,8 @@ function fromAppointment(item: AgencyAppointment): Draft {
  */
 export function ProspectionView({ user, users, initialAppointments, initialSettings }: { user: AgencyUser; users: AgencyUser[]; initialAppointments: AgencyAppointment[]; initialSettings: AgencySettings }) {
   const admin = user.role === 'admin'
+  // Référent : tous les rendez-vous et le tableau par commercial, sans la part agence ni le prix du RDV ; il ne modifie que les siens.
+  const team = seesTeam(user)
   const current = currentMonthKey()
   const [appointments, setAppointments] = useState(initialAppointments)
   const [settings, setSettings] = useState(initialSettings)
@@ -99,6 +102,7 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
   const signed = monthItems.filter((item) => item.mandate === true).length
   const decided = monthItems.filter((item) => item.mandate !== null).length
   const cost = callCenterCost(monthItems.length, price)
+  const myCost = callCenterCost(appointments.filter((item) => appointmentMonth(item) === month && item.seller_id === user.id).length, price)
 
   const perSeller = useMemo(() => {
     const groups = new Map<string, AgencyAppointment[]>()
@@ -229,9 +233,9 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{admin ? 'Retour call center' : 'Prospection'} · {monthLabel(month)}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{team ? 'Retour call center' : 'Prospection'} · {monthLabel(month)}</h1>
           <p className="text-sm text-muted">
-            Agence de Montluçon · rendez-vous pris par le call center{admin ? '' : ' pour vous'}. Chaque RDV est facturé {formatEuros(price, true)} HT : {shareLabel} pour le commercial, le reste pour l&apos;agence. Sans mandat, fixez la date de rappel : elle s&apos;affiche sur votre tableau de bord jusqu&apos;à ce que vous la cochiez.
+            Agence de Montluçon · rendez-vous pris par le call center{team ? '' : ' pour vous'}. Chaque RDV est facturé {formatEuros(price, true)} HT : {shareLabel} pour le commercial, le reste pour l&apos;agence. Sans mandat, fixez la date de rappel : elle s&apos;affiche sur votre tableau de bord jusqu&apos;à ce que vous la cochiez.
           </p>
         </div>
         <button type="button" onClick={() => open('new')} className={primaryBtn}>
@@ -249,7 +253,7 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
             ›
           </button>
         </div>
-        {admin && (
+        {team && (
           <select aria-label="Commercial" value={sellerId} onChange={(event) => setSellerId(event.target.value)} className="rounded-full border border-line bg-white px-3.5 py-1.5 text-sm font-medium text-ink shadow-sm focus:border-ink focus:outline-none">
             <option value="">Tous les commerciaux</option>
             {users.filter((member) => member.role !== 'admin').map((member) => (
@@ -280,6 +284,11 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
             <Kpi label={`Part commerciaux ${shareLabel}`} value={formatEuros(cost.agent)} hint="déduite de leurs factures" />
             <Kpi label="Part agence" value={formatEuros(cost.agency)} hint="charge du mois" tone="accent" />
           </>
+        ) : team ? (
+          <>
+            <Kpi label={`Part commerciaux ${shareLabel}`} value={formatEuros(cost.agent)} hint="déduite de leurs factures" />
+            <Kpi label="À déduire de ma facture" value={`− ${formatEuros(myCost.agent)}`} hint={myCost.count ? `${plural(myCost.count, 'RDV')} × ${formatEuros(price, true)} · ${shareLabel}` : 'aucun RDV pour vous ce mois-ci'} tone="accent" />
+          </>
         ) : (
           <>
             <Kpi label="Facturation call center" value={formatEuros(cost.total)} hint={`${plural(monthItems.length, 'RDV')} × ${formatEuros(price, true)}`} />
@@ -288,7 +297,7 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
         )}
       </div>
 
-      {admin && perSeller.length > 0 && (
+      {team && perSeller.length > 0 && (
         <section className={cardCls}>
           <h2 className="text-lg font-semibold tracking-tight">Par commercial</h2>
           <div className="-mx-5 mt-2 overflow-x-auto px-5">
@@ -301,7 +310,7 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
                   <th className={thRight}>Taux</th>
                   <th className={thRight}>Facturation HT</th>
                   <th className={thRight}>Part commercial</th>
-                  <th className={thRight}>Part agence</th>
+                  {admin && <th className={thRight}>Part agence</th>}
                 </tr>
               </thead>
               <tbody>
@@ -313,7 +322,7 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
                     <td className={tdRight}>{pct(row.rate)}</td>
                     <td className={tdRight}><Money value={row.total} /></td>
                     <td className={tdRight}><Money value={row.agent} /></td>
-                    <td className={`${tdRight} text-accent-ink`}><Money value={row.agency} strong /></td>
+                    {admin && <td className={`${tdRight} text-accent-ink`}><Money value={row.agency} strong /></td>}
                   </tr>
                 ))}
               </tbody>
@@ -332,7 +341,7 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
               <thead>
                 <tr className="border-b border-line">
                   <th className={thCls}>Jour et heure</th>
-                  {admin && <th className={thCls}>Commercial</th>}
+                  {team && <th className={thCls}>Commercial</th>}
                   <th className={thCls}>Nom</th>
                   <th className={thCls}>Téléphone</th>
                   <th className={thCls}>Véhicule</th>
@@ -346,7 +355,7 @@ export function ProspectionView({ user, users, initialAppointments, initialSetti
                 {monthItems.map((item) => (
                   <tr key={item.id} className="border-b border-line/70 last:border-0">
                     <td className={`${tdCls} whitespace-nowrap`}>{formatWhen(item.scheduled_at)}</td>
-                    {admin && <td className={`${tdCls} whitespace-nowrap`}>{byId.get(item.seller_id)?.first_name ?? '—'}</td>}
+                    {team && <td className={`${tdCls} whitespace-nowrap`}>{byId.get(item.seller_id)?.first_name ?? '—'}</td>}
                     <td className={`${tdCls} font-medium`}>{item.prospect_name}</td>
                     <td className={`${tdCls} whitespace-nowrap`}>{item.phone ? <a href={`tel:${item.phone.replace(/\s/g, '')}`} className={linkBtn}>{item.phone}</a> : '—'}</td>
                     <td className={tdCls}>{item.vehicle ?? '—'}</td>

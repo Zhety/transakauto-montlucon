@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { ObjectivesView } from '@/components/agence/objectives-view'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
-import type { AgencyAppointment, AgencySale, AgencyUser } from '@/lib/agency'
+import { type AgencyAppointment, type AgencySale, type AgencyUser, seesTeam } from '@/lib/agency'
 import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import { createServerSupabase } from '@/lib/supabase'
@@ -17,7 +17,7 @@ export default async function AgencyObjectivesPage() {
   if (session.status === 'unknown') return <AccessDenied email={session.email} base={base} />
 
   const { user } = session
-  const isAdmin = user.role === 'admin'
+  const isAdmin = seesTeam(user)
   // RLS : un commercial ne reçoit que ses ventes et ses RDV.
   const supabase = createServerSupabase(await cookies())
   const [{ data: sales }, { data: users }, { data: appointments }, alerts] = await Promise.all([

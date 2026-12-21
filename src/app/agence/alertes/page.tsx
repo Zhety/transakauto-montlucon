@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { AlertsView } from '@/components/agence/alerts-view'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
-import type { AgencySale, AgencySaleDocument, AgencyUser } from '@/lib/agency'
+import { type AgencySale, type AgencySaleDocument, type AgencyUser, seesTeam } from '@/lib/agency'
 import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import { createAdminSupabase, createServerSupabase } from '@/lib/supabase'
@@ -14,7 +14,7 @@ export default async function AgencyAlertsPage() {
   const session = await getAgencySession()
   if (session.status === 'anonymous') redirect(agencyHref(base, 'login'))
   if (session.status === 'unknown') return <AccessDenied email={session.email} base={base} />
-  if (session.user.role !== 'admin') redirect(agencyHref(base, ''))
+  if (!seesTeam(session.user)) redirect(agencyHref(base, ''))
 
   const supabase = createServerSupabase(await cookies())
   const [{ data: documents }, { data: sales }, { data: users }, { data: worker }, alerts] = await Promise.all([

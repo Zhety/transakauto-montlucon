@@ -27,6 +27,8 @@ import {
   reviewStat,
   royaltyHt,
   sumSales,
+  isSeller,
+  seesTeam,
 } from '@/lib/agency'
 import { type AgencyActivity, EMPTY_ACTIVITY, answerRate, leadStats } from '@/lib/agency-activity'
 import { type Period, chartMonths, currentMonthPeriod, inPeriod, periodBounds, periodLabel, periodMonths } from '@/lib/agency-period'
@@ -118,7 +120,9 @@ export function DashboardView({
   activity?: AgencyActivity
   base: string
 }) {
+  // `admin` : charges, seuil de rentabilité, net agence (administrateur seul). `team` : chiffres de toute l'équipe (administrateur ou référent).
   const admin = user.role === 'admin'
+  const team = seesTeam(user)
   const [period, setPeriod] = useState<Period>(currentMonthPeriod)
   const [allSales, setAllSales] = useState(initialSales)
   const [rdvs, setRdvs] = useState(appointments)
@@ -136,10 +140,11 @@ export function DashboardView({
   // Commercial : sa part (moitié si scindée), seulement sur les dossiers validés.
   const myCommission = useCallback(
     (list: AgencySale[]) => {
-      const validated = list.filter((sale) => dossierValidated(sale, bySale.get(sale.id)))
+      // Un référent reçoit les ventes de toute l'équipe : seules les siennes (ou scindées avec lui) comptent ici.
+      const validated = list.filter((sale) => (sale.seller_id === user.id || sale.split_with === user.id) && dossierValidated(sale, bySale.get(sale.id)))
       return { amount: validated.reduce((sum, sale) => sum + agentShare(sale, computeSale(sale)), 0), pending: list.length - validated.length }
     },
-    [bySale],
+    [bySale, user.id],
   )
 
   const bounds = periodBounds(period)
@@ -148,7 +153,8 @@ export function DashboardView({
   const s = useMemo(() => stats(periodSales), [periodSales])
   const mine = useMemo(() => myCommission(periodSales), [periodSales, myCommission])
   // Call center : 40 % des RDV du mois pour le commercial (déduit de sa facture), 60 % en charge pour l'agence.
-  const callCenter = useCallback((months: string[]) => callCenterCost(rdvs.filter((item) => months.includes(appointmentMonth(item))).length, settings.call_center_rdv_price_ht), [rdvs, settings])
+  // Pour l'administrateur, tous les RDV (charge de l'agence) ; sinon les siens (déduits de sa facture).
+  const callCenter = useCallback((months: string[]) => callCenterCost(rdvs.filter((item) => (admin || item.seller_id === user.id) && months.includes(appointmentMonth(item))).length, settings.call_center_rdv_price_ht), [rdvs, settings, admin, user.id])
   const cc = useMemo(() => callCenter(covered), [callCenter, covered])
   const costsOnly = useMemo(() => sumCosts(costs, covered), [costs, covered])
   const chargesTotal = costsOnly + cc.agency
@@ -195,7 +201,7 @@ export function DashboardView({
       }
     }
     // Les commerciaux actifs sans vente sur la période figurent aussi, à zéro : le classement est complet.
-    for (const member of users) if (member.active && member.role === 'commercial' && !own.has(member.id)) own.set(member.id, [])
+    for (const member of users) if (member.active && isSeller(member) && !own.has(member.id)) own.set(member.id, [])
     return [...own.entries()]
       .map(([id, list]) => {
         const activityStats = leadStats(activity, bounds, id)
@@ -235,10 +241,10 @@ export function DashboardView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{admin ? 'Tableau de bord' : 'Mes finances'}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{team ? 'Tableau de bord' : 'Mes finances'}</h1>
           <p className="text-sm text-muted">
             Agence de Montluçon · {label} · {plural(s.count, 'vente')}
-            {!admin && ` · Bonjour ${user.first_name}`}
+            {!team && ` · Bonjour ${user.first_name}`}
           </p>
         </div>
         <button type="button" onClick={() => setModal('new')} className={primaryBtn}>
@@ -246,7 +252,7 @@ export function DashboardView({
         </button>
       </div>
 
-      <RemindersCard appointments={rdvs} users={byId} admin={admin} prospectionHref={agencyHref(base, 'prospection')} onChange={(item) => setRdvs((list) => list.map((entry) => (entry.id === item.id ? item : entry)))} />
+      <RemindersCard appointments={rdvs} users={byId} admin={team} prospectionHref={agencyHref(base, 'prospection')} onChange={(item) => setRdvs((list) => list.map((entry) => (entry.id === item.id ? item : entry)))} />
 
       <PeriodPicker value={period} months={options} onChange={setPeriod} />
 
@@ -259,6 +265,14 @@ export function DashboardView({
           <Kpi label="Net agence" value={euros(s.agencyNet)} tone="accent" hint="commission agence − nettoyage" />
           <Kpi label="Charges + redevance" value={euros(threshold)} hint={`${euros(costsOnly)} charges${cc.agency > 0 ? ` + ${euros(cc.agency)} call center` : ''} + ${euros(royalty)} redevance`} />
           <Kpi label="Résultat HT" value={euros(result)} tone={profitable ? 'good' : 'bad'} hint={profitable ? 'Rentable' : 'Sous le seuil'} />
+        </div>
+      ) : team ? (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <Kpi label="Ventes" value={String(s.count)} hint={drafts > 0 ? `${label} · ${plural(drafts, 'brouillon')} non compté${drafts > 1 ? 's' : ''}` : label} />
+          <Kpi label="CA TTC" value={euros(s.totalTtc)} hint="MAR + intermédiation + garantie vendue" />
+          <Kpi label="CA HT" value={euros(s.revenueHt)} hint="inter. HT + MAR HT + marge garantie" />
+          <Kpi label="Commissions agents" value={euros(s.agentCommission)} hint="toute l'équipe" />
+          <Kpi label="Ma commission" value={euros(mine.amount)} tone="accent" hint={mine.pending > 0 ? `${plural(mine.pending, 'vente')} en attente de validation des pièces` : 'dossiers validés'} />
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -348,7 +362,7 @@ export function DashboardView({
         </section>
       )}
 
-      {admin && (
+      {team && (
         <section className={cardCls}>
           <h2 className="text-lg font-semibold tracking-tight">Leads et plaquettes</h2>
           <p className="text-xs text-muted">{label} · leads reçus sur le tableau des leads (date de réception) et plaquettes PDF produites (date de demande).</p>
@@ -363,7 +377,7 @@ export function DashboardView({
         </section>
       )}
 
-      {admin && (
+      {team && (
         <section className={cardCls}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -371,7 +385,7 @@ export function DashboardView({
               <p className="text-xs text-muted">{label} · brouillons exclus · une vente scindée compte pour celui qui l&apos;a saisie, la commission est partagée.</p>
             </div>
             <div className="inline-flex overflow-hidden rounded-full border border-line bg-white text-xs">
-              {RANK_KEYS.map((item) => (
+              {RANK_KEYS.filter((item) => admin || item.key !== 'agencyNet').map((item) => (
                 <button key={item.key} type="button" onClick={() => setRankBy(item.key)} className={`px-3 py-1.5 transition-colors ${rankBy === item.key ? 'bg-ink text-white' : 'text-graphite hover:bg-paper'}`}>
                   {item.label}
                 </button>
@@ -410,7 +424,7 @@ export function DashboardView({
                       <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-graphite sm:grid-cols-3">
                         <div><dt className="text-muted">Ventes</dt><dd className="font-medium text-ink">{row.count}</dd></div>
                         <div><dt className="text-muted">CA HT</dt><dd className="font-medium text-ink">{euros(row.revenueHt)}</dd></div>
-                        <div><dt className="text-muted">Net agence</dt><dd className="font-medium text-ink">{euros(row.agencyNet)}</dd></div>
+                        {admin && <div><dt className="text-muted">Net agence</dt><dd className="font-medium text-ink">{euros(row.agencyNet)}</dd></div>}
                         <div><dt className="text-muted">Inter. HT moy.</dt><dd className="font-medium text-ink">{row.count ? euros(row.interHtAvg) : '—'}</dd></div>
                         <div><dt className="text-muted">Garanties</dt><dd className={`font-medium ${row.count ? goalCls(row.warrantyRatio, WARRANTY_TARGET) : 'text-ink'}`}>{row.count ? `${row.warranties} · ${pct(row.warrantyRatio)}` : '—'}</dd></div>
                         <div><dt className="text-muted">Avis Google</dt><dd className={`font-medium ${goalCls(row.reviews.rate, REVIEW_TARGET) || 'text-ink'}`}>{row.reviews.total ? `${row.reviews.count} / ${row.reviews.total} · ${formatRate(row.reviews.rate)} · ${stars(row.reviews.averageStars)}` : '—'}</dd></div>
@@ -428,7 +442,7 @@ export function DashboardView({
         </section>
       )}
 
-      {admin && (
+      {team && (
         <section className={cardCls}>
           <h2 className="text-lg font-semibold tracking-tight">Par commercial</h2>
           {perSeller.length === 0 ? (
@@ -450,7 +464,7 @@ export function DashboardView({
                     <th className={thRight}>Garantie moy.</th>
                     <th className={thRight} title="Avis Google obtenus sur deux possibles par vente, note moyenne">Avis</th>
                     <th className={thRight}>Commission</th>
-                    <th className={thRight}>Net agence</th>
+                    {admin && <th className={thRight}>Net agence</th>}
                     <th className={thRight} title="Leads traités / reçus">Leads</th>
                     <th className={thRight} title="RDV pris · non RDV · à rappeler">Réponses</th>
                     <th className={thRight} title="Ne répond pas">Sans rép.</th>
@@ -472,7 +486,7 @@ export function DashboardView({
                       <td className={tdRight}><Money value={row.warrantyAvg} /></td>
                       <td className={`${tdRight} whitespace-nowrap ${goalCls(row.reviews.rate, REVIEW_TARGET)}`}>{row.reviews.total ? `${row.reviews.count}/${row.reviews.total} · ${stars(row.reviews.averageStars)}` : '—'}</td>
                       <td className={tdRight}><Money value={row.commission} /></td>
-                      <td className={`${tdRight} text-accent-ink`}><Money value={row.agencyNet} strong /></td>
+                      {admin && <td className={`${tdRight} text-accent-ink`}><Money value={row.agencyNet} strong /></td>}
                       <td className={`${tdRight} whitespace-nowrap`}>{row.activity.leads ? `${row.activity.handled}/${row.activity.leads}` : '—'}</td>
                       <td className={`${tdRight} whitespace-nowrap`}>{row.activity.handled ? `${row.activity.rdv} · ${row.activity.noRdv} · ${row.activity.callback}` : '—'}</td>
                       <td className={tdRight}>{row.activity.handled ? row.activity.noAnswer : '—'}</td>
@@ -494,7 +508,7 @@ export function DashboardView({
                     <td className={tdRight}><Money value={s.warrantyAvg} /></td>
                     <td className={`${tdRight} whitespace-nowrap ${goalCls(s.reviews.rate, REVIEW_TARGET)}`}>{s.reviews.total ? `${s.reviews.count}/${s.reviews.total} · ${stars(s.reviews.averageStars)}` : '—'}</td>
                     <td className={tdRight}><Money value={s.agentCommission} /></td>
-                    <td className={`${tdRight} text-accent-ink`}><Money value={s.agencyNet} /></td>
+                    {admin && <td className={`${tdRight} text-accent-ink`}><Money value={s.agencyNet} /></td>}
                     <td className={`${tdRight} whitespace-nowrap`}>{agencyActivity.leads ? `${agencyActivity.handled}/${agencyActivity.leads}` : '—'}</td>
                     <td className={`${tdRight} whitespace-nowrap`}>{agencyActivity.handled ? `${agencyActivity.rdv} · ${agencyActivity.noRdv} · ${agencyActivity.callback}` : '—'}</td>
                     <td className={tdRight}>{agencyActivity.handled ? agencyActivity.noAnswer : '—'}</td>
@@ -586,7 +600,7 @@ export function DashboardView({
 
       <section className={cardCls}>
         <h2 className="text-lg font-semibold tracking-tight">Véhicules vendus · {label.charAt(0).toLowerCase() + label.slice(1)}</h2>
-        <SalesTable sales={periodSales} mode={admin ? 'admin' : 'commercial'} users={byId} userId={user.id} documents={bySale} onEdit={(sale) => setModal(sale)} onReview={setReviewing} onPreview={docs.setPreview} emptyText="Aucune vente sur cette période." />
+        <SalesTable sales={periodSales} mode={admin ? 'admin' : team ? 'referent' : 'commercial'} users={byId} userId={user.id} documents={bySale} onEdit={(sale) => setModal(sale)} onReview={setReviewing} onPreview={docs.setPreview} emptyText="Aucune vente sur cette période." />
         {reviewing && (
           <ReviewModal
             sale={reviewing}

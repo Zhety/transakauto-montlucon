@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
-import { type AgencyAppointment, type AgencySale, type AgencySettings, type AgencyUser, agencyUserName, appointmentMonth, currentMonthKey, formatDay, formatEuros, monthKey, monthLabel, monthRange } from '@/lib/agency'
+import { type AgencyAppointment, type AgencySale, type AgencySettings, type AgencyUser, agencyUserName, appointmentMonth, currentMonthKey, formatDay, formatEuros, monthKey, monthLabel, monthRange, isSeller } from '@/lib/agency'
 import { type AgencyActivity, leadStats } from '@/lib/agency-activity'
 import { agencyHref } from '@/lib/agency-path'
 import { periodBounds } from '@/lib/agency-period'
@@ -28,6 +28,7 @@ export function CommissionsView({
   leadsOverrides,
   activity,
   base,
+  canEdit,
 }: {
   sales: AgencySale[]
   users: AgencyUser[]
@@ -38,6 +39,8 @@ export function CommissionsView({
   leadsOverrides: Record<string, number>
   activity: AgencyActivity
   base: string
+  /** Réglages et leads saisis à la main : administrateur seul (un référent lit le relevé). */
+  canEdit: boolean
 }) {
   const current = currentMonthKey()
   const [month, setMonth] = useState(current)
@@ -61,7 +64,7 @@ export function CommissionsView({
   /** Commerciaux du relevé : les actifs, plus toute personne ayant une vente ce mois-ci. */
   const sellers = useMemo(() => {
     const ids = new Set<string>()
-    for (const user of users) if (user.active && user.role === 'commercial') ids.add(user.id)
+    for (const user of users) if (user.active && isSeller(user)) ids.add(user.id)
     for (const sale of monthSales) {
       ids.add(sale.seller_id)
       if (sale.split_with) ids.add(sale.split_with)
@@ -166,6 +169,7 @@ export function CommissionsView({
         <Kpi label="40 % après Leboncoin et leads" value={euros(totals.flat)} hint={`pack ${euros(params.leboncoinPackHt)} ÷ ${params.sellersCount} + leads, 40 % à la charge du commercial`} />
       </div>
 
+      {canEdit && (
       <form onSubmit={saveParams} className={cardCls}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold tracking-tight">Base de calcul</h2>
@@ -208,6 +212,7 @@ export function CommissionsView({
           </button>
         </div>
       </form>
+      )}
 
       {sellers.length === 0 ? (
         <section className={cardCls}>
@@ -236,15 +241,19 @@ export function CommissionsView({
                   <label htmlFor={`leads-${row.id}`} className="text-graphite">
                     Leads commerciaux
                   </label>
-                  <input
-                    id={`leads-${row.id}`}
-                    inputMode="numeric"
-                    placeholder={String(row.auto)}
-                    defaultValue={row.override ?? ''}
-                    key={`${month}-${row.id}-${row.override ?? 'auto'}`}
-                    onBlur={(e) => void saveLeads(row.id, e.target.value)}
-                    className="w-20 rounded-xl border border-line bg-white px-3 py-1.5 text-right text-sm text-ink outline-none focus:border-ink"
-                  />
+                  {canEdit ? (
+                    <input
+                      id={`leads-${row.id}`}
+                      inputMode="numeric"
+                      placeholder={String(row.auto)}
+                      defaultValue={row.override ?? ''}
+                      key={`${month}-${row.id}-${row.override ?? 'auto'}`}
+                      onBlur={(e) => void saveLeads(row.id, e.target.value)}
+                      className="w-20 rounded-xl border border-line bg-white px-3 py-1.5 text-right text-sm text-ink outline-none focus:border-ink"
+                    />
+                  ) : (
+                    <span id={`leads-${row.id}`} className="w-20 rounded-xl border border-line bg-paper/60 px-3 py-1.5 text-right text-sm tabular-nums text-ink">{row.leadsCount}</span>
+                  )}
                   <span className="text-xs text-muted">{row.override === undefined ? `${plural(row.auto, 'RDV')} call center` : `saisi · ${plural(row.auto, 'RDV')} call center`} · {plural(row.boardLeads, 'lead')} du tableau</span>
                 </div>
               </div>

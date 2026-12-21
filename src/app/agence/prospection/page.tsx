@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { ProspectionView } from '@/components/agence/prospection-view'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
-import { type AgencyAppointment, type AgencyUser, parseSettings } from '@/lib/agency'
+import { type AgencyAppointment, type AgencyUser, parseSettings, seesTeam } from '@/lib/agency'
 import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import { createServerSupabase } from '@/lib/supabase'
@@ -17,7 +17,7 @@ export default async function AgencyProspectionPage() {
   if (session.status === 'unknown') return <AccessDenied email={session.email} base={base} />
 
   const { user } = session
-  const isAdmin = user.role === 'admin'
+  const isAdmin = seesTeam(user)
   const supabase = createServerSupabase(await cookies())
   const [{ data: appointments }, { data: users }, { data: settings }, alerts] = await Promise.all([
     supabase.from('agency_appointments').select('*').order('scheduled_at', { ascending: false }),

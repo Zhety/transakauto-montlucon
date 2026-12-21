@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { SalesHistory } from '@/components/agence/sales-history'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
-import type { AgencySale, AgencySaleDocument, AgencyUser } from '@/lib/agency'
+import { type AgencySale, type AgencySaleDocument, type AgencyUser, seesTeam } from '@/lib/agency'
 import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import { createServerSupabase } from '@/lib/supabase'
@@ -17,7 +17,7 @@ export default async function AgencySalesPage() {
   if (session.status === 'unknown') return <AccessDenied email={session.email} base={base} />
 
   const { user } = session
-  const isAdmin = user.role === 'admin'
+  const isAdmin = seesTeam(user)
   const supabase = createServerSupabase(await cookies())
   const [{ data: sales }, { data: documents }, { data: users }, alerts] = await Promise.all([
     supabase.from('agency_sales').select('*').order('sold_at', { ascending: false }),

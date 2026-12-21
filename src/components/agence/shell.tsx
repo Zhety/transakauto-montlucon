@@ -3,12 +3,13 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { LOGIN_DOMAIN, type AgencyUser, agencyUserName } from '@/lib/agency'
+import { LOGIN_DOMAIN, type AgencyUser, agencyUserName, ROLE_LABEL, seesTeam } from '@/lib/agency'
 import { type AgencyPage, agencyHref } from '@/lib/agency-path'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { CloseButton, IconX } from './ui'
 
-type NavItem = { page: AgencyPage; label: string; admin?: boolean; commercial?: boolean; icon: React.ReactNode }
+/** `admin` : administrateur seul ; `team` : administrateur ou référent ; `commercial` : tous sauf eux. */
+type NavItem = { page: AgencyPage; label: string; admin?: boolean; team?: boolean; commercial?: boolean; icon: React.ReactNode }
 
 const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
@@ -26,7 +27,7 @@ const NAV: NavItem[] = [
   {
     page: '',
     label: 'Tableau de bord',
-    admin: true,
+    team: true,
     icon: (
       <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
         <circle cx="10" cy="10" r="7" /><path d="M10 3v7h7M10 10l-5 5" />
@@ -73,7 +74,7 @@ const NAV: NavItem[] = [
   {
     page: 'prospection',
     label: 'Retour call center',
-    admin: true,
+    team: true,
     icon: (
       <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
         <path d="M4 4h3l1.5 3.5L6.7 9a9 9 0 004.3 4.3l1.5-1.8L16 13v3a1 1 0 01-1 1A12 12 0 013 5a1 1 0 011-1z" />
@@ -83,7 +84,7 @@ const NAV: NavItem[] = [
   {
     page: 'alertes',
     label: 'Contrôles',
-    admin: true,
+    team: true,
     icon: (
       <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
         <path d="M10 3l7.5 13H2.5L10 3zM10 8v3.5M10 14h.01" />
@@ -112,7 +113,7 @@ const NAV: NavItem[] = [
   {
     page: 'commissions',
     label: 'Commissions',
-    admin: true,
+    team: true,
     icon: (
       <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
         <circle cx="10" cy="10" r="7" /><path d="M12.5 7.5a2.5 2 0 00-2.5-1c-1.4 0-2.5.8-2.5 1.8s1 1.5 2.5 1.7 2.5.7 2.5 1.7-1.1 1.8-2.5 1.8a2.6 2 0 01-2.5-1M10 5v1.5M10 13.5V15" />
@@ -186,7 +187,9 @@ export function AgencyShell({
     router.refresh()
   }
 
-  const items = NAV.filter((item) => (!item.admin || user.role === 'admin') && (!item.commercial || user.role !== 'admin'))
+  const admin = user.role === 'admin'
+  const team = seesTeam(user)
+  const items = NAV.filter((item) => (!item.admin || admin) && (!item.team || team) && (!item.commercial || !team))
   const isActive = (item: NavItem) => {
     const href = agencyHref(base, item.page)
     return pathname === href || (item.page !== '' && pathname.startsWith(`${href}/`))
@@ -222,7 +225,7 @@ export function AgencyShell({
   const footer = (
     <div className="border-t border-line pt-4">
       <p className="truncate text-sm font-medium">{agencyUserName(user)}</p>
-      <p className="text-xs text-muted">{user.role === 'admin' ? 'Administrateur' : 'Commercial'}</p>
+      <p className="text-xs text-muted">{ROLE_LABEL[user.role]}</p>
       <button type="button" onClick={() => void signOut()} className="mt-3 w-full rounded-full border border-line px-3.5 py-2 text-sm text-graphite transition-colors hover:border-ink hover:text-ink">
         Déconnexion
       </button>

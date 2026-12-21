@@ -20,6 +20,7 @@ import {
   reviewOf,
   reviewStat,
   warrantyStat,
+  seesTeam,
 } from '@/lib/agency'
 import { type Period, currentMonthPeriod, inPeriod, periodBounds, periodLabel } from '@/lib/agency-period'
 import { agencyHref } from '@/lib/agency-path'
@@ -63,7 +64,9 @@ type Row = { user: AgencyUser; sales: AgencySale[]; rdvs: AgencyAppointment[] }
  * commercial et le détail d'un clic.
  */
 export function ObjectivesView({ user, users, initialSales, appointments, base }: { user: AgencyUser; users: AgencyUser[]; initialSales: AgencySale[]; appointments: AgencyAppointment[]; base: string }) {
-  const admin = user.role === 'admin'
+  // Vue d'équipe pour l'administrateur et le référent ; seul l'administrateur saisit les avis des autres.
+  const admin = seesTeam(user)
+  const canEditAll = user.role === 'admin'
   const [sales, setSales] = useState(initialSales)
   const [period, setPeriod] = useState<Period>(currentMonthPeriod)
   const [reviewing, setReviewing] = useState<AgencySale | null>(null)
@@ -115,7 +118,7 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
         </thead>
         <tbody>
           {list.map((sale) => {
-            const editable = admin || sale.seller_id === user.id
+            const editable = canEditAll || sale.seller_id === user.id
             return (
               <tr key={sale.id} className="border-b border-line/70 last:border-0">
                 <td className={`${tdCls} whitespace-nowrap`}>{formatDay(sale.sold_at)}</td>

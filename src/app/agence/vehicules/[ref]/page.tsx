@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
 import { VehicleView } from '@/components/agence/vehicle-view'
+import { seesTeam } from '@/lib/agency'
 import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import type { Listing } from '@/lib/listings'
@@ -34,7 +35,7 @@ export default async function AgencyVehiclePage({ params }: { params: Promise<{ 
     admin.from('social_posts').select('*').eq('listing_id', typed.id).order('created_at', { ascending: false }),
     admin.from('agency_sales').select('id, sold_at, draft, seller:agency_users!agency_sales_seller_id_fkey(first_name, last_name)').eq('source_ref', sourceRef).order('sold_at', { ascending: false }),
     admin.from('plaquettes').select('id, created_at, status, pdf_path, pdf_filename, error, finished_at').eq('ref', sourceRef).order('created_at', { ascending: false }).limit(10),
-    session.user.role === 'admin' ? countAlerts() : Promise.resolve(0),
+    seesTeam(session.user) ? countAlerts() : Promise.resolve(0),
   ])
 
   const sales: VehicleSale[] = (saleRows ?? []).map((row) => {

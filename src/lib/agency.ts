@@ -6,10 +6,23 @@
 
 export const AGENCY_ROLES = [
   { key: 'admin', label: 'Administrateur', help: 'Voit toutes les ventes, les charges et la rentabilité' },
+  { key: 'referent', label: 'Référent', help: 'Voit les ventes, les pièces et les chiffres de toute l’équipe, sans les charges ni la rentabilité ; ne valide pas les pièces' },
   { key: 'commercial', label: 'Commercial', help: 'Saisit ses ventes et suit son chiffre' },
 ] as const
 
 export type AgencyRole = (typeof AGENCY_ROLES)[number]['key']
+
+export const ROLE_LABEL: Record<AgencyRole, string> = Object.fromEntries(AGENCY_ROLES.map((role) => [role.key, role.label])) as Record<AgencyRole, string>
+
+/** Voit toute l'équipe (ventes, pièces, rendez-vous, objectifs, contrôles en lecture) : administrateur ou référent. */
+export function seesTeam(user: Pick<AgencyUser, 'role'>): boolean {
+  return user.role === 'admin' || user.role === 'referent'
+}
+
+/** Vend des véhicules : tout le monde sauf l'administrateur (un référent est aussi un commercial). */
+export function isSeller(user: Pick<AgencyUser, 'role'>): boolean {
+  return user.role !== 'admin'
+}
 
 export interface AgencyUser {
   id: string

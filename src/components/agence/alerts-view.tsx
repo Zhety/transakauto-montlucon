@@ -27,7 +27,8 @@ import { DocumentPreview, DocumentSlot, LightDot, deleteDocument, uploadDocument
 import { ErrorBanner, Modal, cardCls, describeError, fieldCls, ghostBtn, linkBtn, primaryBtn, tdCls, thCls } from './ui'
 
 /**
- * Page « Contrôles » des administrateurs : une ligne par véhicule vendu (à
+ * Page « Contrôles » des administrateurs (en lecture seule pour un référent : il voit
+ * les pièces, ne les valide pas) : une ligne par véhicule vendu (à
  * partir de novembre 2026) et un feu par pièce du dossier. Vert : la pièce
  * est là et l'agent la trouve conforme (ou un admin l'a contrôlée). Jaune :
  * écart, doute, document illisible ou erreur, à regarder. Rouge : pièce
@@ -54,6 +55,8 @@ export function AlertsView({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [filter, setFilter] = useState<'a_controler' | 'tous'>('a_controler')
+  // Seul un administrateur contrôle, dépose, remplace ou retire une pièce (la base le vérifie aussi).
+  const canEdit = user.role === 'admin'
   const replacePicker = useRef<HTMLInputElement>(null)
   const replaceAll = useCallback((list: AgencySaleDocument[]) => {
     setDocuments(list)
@@ -245,7 +248,7 @@ export function AlertsView({
                             <td key={kind} className={`${tdCls} text-center`}>
                               <button
                                 type="button"
-                                onClick={() => setSlot({ sale, kind })}
+                                onClick={canEdit ? () => setSlot({ sale, kind }) : undefined}
                                 className="inline-flex items-center gap-1 rounded-full p-1 hover:bg-paper"
                                 title={`Vente sans contrôle technique · justification du commercial : ${sale.no_ct_reason}`}
                               >
@@ -259,9 +262,9 @@ export function AlertsView({
                           <td key={kind} className={`${tdCls} text-center`}>
                             <button
                               type="button"
-                              onClick={() => (doc ? setPreview(doc) : setSlot({ sale, kind }))}
+                              onClick={() => (doc ? setPreview(doc) : canEdit ? setSlot({ sale, kind }) : undefined)}
                               className="inline-flex items-center gap-1 rounded-full p-1 hover:bg-paper"
-                              title={`${DOCUMENT_KIND_LABEL[kind]} · ${doc ? `${doc.version > 1 ? `déposée ${doc.version} fois · ` : ''}${doc.check_result?.summary ?? doc.check_error ?? ''}` : 'manquante, cliquer pour déposer'}`}
+                              title={`${DOCUMENT_KIND_LABEL[kind]} · ${doc ? `${doc.version > 1 ? `déposée ${doc.version} fois · ` : ''}${doc.check_result?.summary ?? doc.check_error ?? ''}` : canEdit ? 'manquante, cliquer pour déposer' : 'manquante'}`}
                             >
                               <LightDot light={light ?? documentLight(doc)} />
                               {doc && doc.version > 1 && <span className="rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-900">×{doc.version}</span>}
@@ -306,6 +309,7 @@ export function AlertsView({
           uploaderName={uploaderName}
           onOpen={setPreview}
           actions={
+            canEdit ? (
             <>
               {!preview.reviewed_at && preview.check_status !== 'en_attente' && preview.check_status !== 'en_cours' && (
                 <button type="button" onClick={() => review(preview)} className={primaryBtn}>
@@ -343,9 +347,10 @@ export function AlertsView({
                 }}
               />
             </>
+            ) : undefined
           }
         >
-          <HintForm key={preview.id} doc={preview} onSend={(hint) => void recheckWithHint(preview, hint)} />
+          {canEdit && <HintForm key={preview.id} doc={preview} onSend={(hint) => void recheckWithHint(preview, hint)} />}
         </DocumentPreview>
       )}
     </div>

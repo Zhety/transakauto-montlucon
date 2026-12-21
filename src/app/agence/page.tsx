@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { DashboardView } from '@/components/agence/dashboard-view'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
-import { type AgencyAppointment, type AgencyCost, type AgencySale, type AgencySaleDocument, type AgencyUser, parseSettings } from '@/lib/agency'
+import { type AgencyAppointment, type AgencyCost, type AgencySale, type AgencySaleDocument, type AgencyUser, parseSettings, seesTeam } from '@/lib/agency'
 import { EMPTY_ACTIVITY } from '@/lib/agency-activity'
 import { loadAgencyActivity } from '@/lib/agency-activity-server'
 import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
@@ -20,6 +20,8 @@ export default async function AgencyHomePage() {
 
   const { user } = session
   const isAdmin = user.role === 'admin'
+  // Référent : les chiffres de l'équipe (leads, plaquettes, pastille Contrôles) sans les charges.
+  const team = seesTeam(user)
   // Lectures soumises à RLS : un commercial ne reçoit que ses ventes (et celles scindées avec lui).
   const supabase = createServerSupabase(await cookies())
   const [{ data: sales }, { data: users }, { data: costs }, { data: documents }, { data: appointments }, { data: settings }, alerts] = await Promise.all([
@@ -29,10 +31,10 @@ export default async function AgencyHomePage() {
     supabase.from('agency_sale_documents').select('*').order('created_at', { ascending: false }),
     supabase.from('agency_appointments').select('*'),
     supabase.from('agency_settings').select('key, value'),
-    isAdmin ? countAlerts() : Promise.resolve(0),
+    team ? countAlerts() : Promise.resolve(0),
   ])
-  // Leads du tableau et plaquettes PDF par commercial (admin seulement : lecture avec la clé de service).
-  const activity = isAdmin ? await loadAgencyActivity((users ?? []) as AgencyUser[]) : EMPTY_ACTIVITY
+  // Leads du tableau et plaquettes PDF par commercial (administrateur et référent : lecture avec la clé de service).
+  const activity = team ? await loadAgencyActivity((users ?? []) as AgencyUser[]) : EMPTY_ACTIVITY
 
   return (
     <AgencyShell user={user} base={base} alerts={alerts}>

@@ -15,8 +15,9 @@ export function leadDocument(docs: AgencySaleDocument[] | undefined): AgencySale
 }
 
 /**
- * Tableau des ventes d'un mois. `mode` : « commercial » (sa commission) ou
- * « admin » (commercial, coûts, net agence).
+ * Tableau des ventes d'un mois. `mode` : « commercial » (sa commission),
+ * « referent » (colonne commercial et commission de chacun, sans les coûts ni le
+ * net agence) ou « admin » (commercial, coûts, net agence).
  */
 export function SalesTable({
   sales,
@@ -31,7 +32,7 @@ export function SalesTable({
   emptyText = 'Aucune vente.',
 }: {
   sales: AgencySale[]
-  mode: 'commercial' | 'admin'
+  mode: 'commercial' | 'referent' | 'admin'
   users?: Map<string, AgencyUser>
   /** Commercial connecté : sa part sur les ventes scindées, modification de ses seules ventes. */
   userId?: string
@@ -45,6 +46,7 @@ export function SalesTable({
 }) {
   if (sales.length === 0) return <p className="mt-3 text-sm text-muted">{emptyText}</p>
   const admin = mode === 'admin'
+  const team = mode !== 'commercial'
   const actions = Boolean(onEdit || onRemove)
   // Fiche véhicule de l'espace agence : même base que la page courante (/agence sur le domaine principal, rien sur agence.).
   const pathname = usePathname()
@@ -56,18 +58,18 @@ export function SalesTable({
   const visible = (sale: AgencySale) => !sale.draft && dossierValidated(sale, documents.get(sale.id))
   const totals = sumSales(counted)
   const visibleTotals = sumSales(sales.filter(visible))
-  // Part du commercial connecté (moitié sur une vente scindée) ; l'admin voit le total versé.
-  const share = (sale: AgencySale, figures: ReturnType<typeof computeSale>) => (admin ? figures.agentCommission : agentShare(sale, figures))
+  // Part du commercial connecté (moitié sur une vente scindée) ; l'admin et le référent voient le total versé.
+  const share = (sale: AgencySale, figures: ReturnType<typeof computeSale>) => (team ? figures.agentCommission : agentShare(sale, figures))
   const visibleCommission = sales.filter(visible).reduce((sum, sale) => sum + share(sale, computeSale(sale)), 0)
   const hidden = counted.length - sales.filter(visible).length
 
   return (
     <div className="-mx-5 mt-3 overflow-x-auto px-5">
-      <table className={`w-full text-[13px] ${admin ? 'min-w-[1400px]' : 'min-w-[1080px]'}`}>
+      <table className={`w-full text-[13px] ${admin ? 'min-w-[1400px]' : team ? 'min-w-[1180px]' : 'min-w-[1080px]'}`}>
         <thead>
           <tr className="border-b border-line">
             <th className={thCls}>Date</th>
-            {admin && <th className={thCls}>Commercial</th>}
+            {team && <th className={thCls}>Commercial</th>}
             <th className={thCls}>Véhicule</th>
             <th className={thCls}>Vendeur / Acheteur</th>
             <th className={thCls}>Dossier</th>
@@ -84,7 +86,7 @@ export function SalesTable({
             ) : (
               <th className={thRight}>Marge garantie</th>
             )}
-            <th className={thRight}>{admin ? 'Agent' : 'Commission'}</th>
+            <th className={thRight}>{team ? 'Agent' : 'Commission'}</th>
             {admin && <th className={thRight}>Net agence</th>}
             {actions && <th className={thCls} />}
           </tr>
@@ -107,7 +109,7 @@ export function SalesTable({
                   {formatDay(sale.sold_at)}
                   {sale.draft && <span className="block text-[10px] font-semibold uppercase tracking-wide text-amber-700">Brouillon</span>}
                 </td>
-                {admin && <td className={`${tdCls} whitespace-nowrap`}>{seller ? seller.first_name : '—'}</td>}
+                {team && <td className={`${tdCls} whitespace-nowrap`}>{seller ? seller.first_name : '—'}</td>}
                 <td className={`${tdCls} max-w-64`}>
                   <span className="block truncate font-medium" title={sale.vehicle}>{sale.vehicle}</span>
                   {sale.source_ref && (
@@ -179,7 +181,7 @@ export function SalesTable({
                   ) : complete ? (
                     <>
                       <Money value={share(sale, figures)} strong={!admin} />
-                      {sale.split_with && <span className="block text-xs font-normal text-muted">{admin ? 'à partager ½ / ½' : 'ma moitié'}</span>}
+                      {sale.split_with && <span className="block text-xs font-normal text-muted">{team ? 'à partager ½ / ½' : 'ma moitié'}</span>}
                     </>
                   ) : (
                     <span className="whitespace-nowrap text-xs font-normal text-muted" title="La commission apparaît quand toutes les pièces du dossier sont au vert">
@@ -212,7 +214,7 @@ export function SalesTable({
         </tbody>
         <tfoot>
           <tr className="border-t border-line font-semibold">
-            <td className={tdCls} colSpan={admin ? 6 : 5}>
+            <td className={tdCls} colSpan={team ? 6 : 5}>
               Total · {counted.length} vente{counted.length > 1 ? 's' : ''}
               {drafts > 0 && <span className="ml-2 text-xs font-normal text-muted">+ {drafts} brouillon{drafts > 1 ? 's' : ''} non compté{drafts > 1 ? 's' : ''}</span>}
               {hidden > 0 && <span className="ml-2 text-xs font-normal text-muted">commission hors {hidden} dossier{hidden > 1 ? 's' : ''} non validé{hidden > 1 ? 's' : ''}</span>}

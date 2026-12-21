@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation'
 import { useCallback, useMemo, useState } from 'react'
-import { type AgencySale, type AgencySaleDocument, type AgencyUser, addMonths, buyerName, currentMonthKey, dossierComplete, formatEuros, monthKey, monthLabel, sumSales } from '@/lib/agency'
+import { type AgencySale, type AgencySaleDocument, type AgencyUser, addMonths, buyerName, currentMonthKey, dossierComplete, formatEuros, monthKey, monthLabel, sumSales, seesTeam } from '@/lib/agency'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { DocumentPreview } from './documents'
 import { ReviewModal } from './review-modal'
@@ -25,6 +25,8 @@ const fold = (value: string | null | undefined) => (value ?? '').normalize('NFD'
  */
 export function SalesHistory({ initialSales, initialDocuments, user, users }: { initialSales: AgencySale[]; initialDocuments: AgencySaleDocument[]; user: AgencyUser; users: AgencyUser[] }) {
   const admin = user.role === 'admin'
+  // Référent : toutes les ventes et le filtre par commercial, sans les coûts ni le net agence ; il ne modifie que les siennes.
+  const team = seesTeam(user)
   const params = useSearchParams()
   // Depuis une fiche véhicule : le formulaire s'ouvre avec le numéro VO et la désignation.
   const prefillRef = params.get('vo')?.toUpperCase() ?? ''
@@ -83,7 +85,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
   const closePreview = useCallback(() => docs.setPreview(null), [docs])
   const editing = modal !== 'closed' && modal !== 'new' ? modal : null
   const previewSale = docs.preview ? sales.find((sale) => sale.id === docs.preview?.sale_id) : undefined
-  const previewSubtitle = previewSale ? `${admin ? `${byId.get(previewSale.seller_id)?.first_name ?? ''} · ` : ''}${previewSale.vehicle}` : undefined
+  const previewSubtitle = previewSale ? `${team ? `${byId.get(previewSale.seller_id)?.first_name ?? ''} · ` : ''}${previewSale.vehicle}` : undefined
   const plural = (count: number, word: string, suffix = 's') => `${count} ${word}${count > 1 ? suffix : ''}`
 
   return (
@@ -92,7 +94,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{admin ? 'Ventes' : 'Mes ventes'} · {monthLabel(month)}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{team ? 'Ventes' : 'Mes ventes'} · {monthLabel(month)}</h1>
           <p className="text-sm text-muted">
             Agence de Montluçon · {plural(sales.length - drafts, 'vente')} depuis le début
             {drafts > 0 && ` · ${plural(drafts, 'brouillon')} à valider`}
@@ -122,7 +124,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
             ›
           </button>
         </div>
-        {admin && (
+        {team && (
           <select aria-label="Commercial" value={sellerId} onChange={(event) => setSellerId(event.target.value)} className={select}>
             <option value="">Tous les commerciaux</option>
             {users.map((member) => (
@@ -148,7 +150,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
       <section className={cardCls}>
         <SalesTable
           sales={filtered}
-          mode={admin ? 'admin' : 'commercial'}
+          mode={admin ? 'admin' : team ? 'referent' : 'commercial'}
           users={byId}
           userId={user.id}
           documents={docs.bySale}

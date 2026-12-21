@@ -389,6 +389,12 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
 - **Administrateur** : tableau de bord du mois pour toute l'équipe (par commercial et vente par
   vente), **Charges** (fixes mensuelles reportées automatiquement, ou ponctuelles), seuil de
   rentabilité HT et résultat du mois, historique mois par mois.
+- **Référent** (migration `041_role_referent.sql`, fonction `agency_sees_team()`) : un commercial
+  qui voit en plus toute l'équipe : ventes et pièces de chacun, Contrôles en lecture seule (il ne
+  valide pas, ne dépose pas et ne retire pas les pièces des autres), Retour call center, Objectifs
+  et Commissions de l'équipe, classement et leads. Pas de Charges, de seuil de rentabilité, de net
+  agence ni d'Équipe ; les réglages restent aux administrateurs. Les politiques d'écriture ne
+  changent pas : il ne modifie que ses propres ventes et rendez-vous.
 - **Calculs** ([`src/lib/agency.ts`](src/lib/agency.ts), `computeSale()`), règles de l'agence :
   inter HT = inter TTC / 1,2 ; MAR HT = MAR TTC / 1,2 ; marge garantie = extension − coût
   garantie (0 sans extension) ; TCA = 18 % de la marge garantie ; commission agent =

@@ -11,6 +11,7 @@ import {
   pendingCallbacks,
   reviewStat,
   warrantyStat,
+  isSeller,
 } from '@/lib/agency'
 import { SITE } from '@/lib/site'
 
@@ -143,10 +144,10 @@ export function buildDailyReport({ now = new Date(), users, sales, appointments,
 
   const byId = new Map(users.map((user) => [user.id, user]))
   const ids = new Set<string>()
-  for (const user of users) if (user.active && user.role === 'commercial') ids.add(user.id)
+  for (const user of users) if (user.active && isSeller(user)) ids.add(user.id)
   for (const sale of counted) ids.add(sale.seller_id)
   for (const item of monthRdv) ids.add(item.seller_id)
-  for (const id of stock?.byUser.keys() ?? []) if (byId.get(id)?.role === 'commercial') ids.add(id)
+  for (const id of stock?.byUser.keys() ?? []) if (byId.get(id) && isSeller(byId.get(id)!)) ids.add(id)
 
   const sellerReport = (id: string): SellerReport => {
     const user = byId.get(id)
@@ -158,7 +159,7 @@ export function buildDailyReport({ now = new Date(), users, sales, appointments,
     return {
       id,
       name: user ? agencyUserName(user) : 'Compte retiré',
-      active: Boolean(user?.active && user.role === 'commercial'),
+      active: Boolean(user?.active && isSeller(user)),
       sales: own.length,
       revenueHt,
       averagePerSale: own.length ? revenueHt / own.length : 0,

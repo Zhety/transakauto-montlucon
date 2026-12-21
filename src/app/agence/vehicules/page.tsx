@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { AccessDenied, AgencyShell } from '@/components/agence/shell'
 import { VehiclesView } from '@/components/agence/vehicles-view'
+import { seesTeam } from '@/lib/agency'
 import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import type { Listing } from '@/lib/listings'
@@ -43,7 +44,7 @@ export default async function AgencyVehiclesPage() {
   if (session.status === 'anonymous') redirect(agencyHref(base, 'login'))
   if (session.status === 'unknown') return <AccessDenied email={session.email} base={base} />
 
-  const [rows, alerts] = await Promise.all([loadRows(), session.user.role === 'admin' ? countAlerts() : Promise.resolve(0)])
+  const [rows, alerts] = await Promise.all([loadRows(), seesTeam(session.user) ? countAlerts() : Promise.resolve(0)])
 
   return (
     <AgencyShell user={session.user} base={base} alerts={alerts}>
