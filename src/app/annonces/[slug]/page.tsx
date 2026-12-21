@@ -143,12 +143,7 @@ export default async function ListingPage({ params }: { params: Params }) {
             {tagline && <p className="mt-2 text-sm leading-relaxed text-white/75">{tagline}</p>}
             <p className="mt-1 text-xs uppercase tracking-[0.2em] text-accent">Voiture d&apos;occasion à Montluçon{listing.year ? ` · ${listing.year}` : ''}</p>
             <p className="mt-5 text-4xl font-semibold">{sold ? 'Vendue' : formatPrice(listing.price)}</p>
-            {!sold && listing.fees != null && (
-              <p className="mt-1 text-sm text-white/60">
-                + {formatPrice(listing.fees)} de frais d&apos;intermédiation
-                {listing.total_price != null ? `, soit ${formatPrice(listing.total_price)} clés en main (hors carte grise)` : ''}
-              </p>
-            )}
+            {!sold && listing.price != null && <p className="mt-1 text-xs text-white/60">Prix hors carte grise et hors frais d&apos;intermédiation</p>}
             {sold && (
               <p className="mt-2 max-w-md text-sm text-white/70">
                 Ce véhicule a trouvé preneur. Les véhicules similaires ci-dessous sont disponibles, et l&apos;agence peut rechercher le même modèle
@@ -220,28 +215,16 @@ export default async function ListingPage({ params }: { params: Params }) {
 
             {!sold && listing.price != null && (
               <div className="mt-6 rounded-2xl bg-accent-soft p-5 text-sm">
-                <h3 className="font-semibold text-accent-ink">Prix et frais</h3>
+                <h3 className="font-semibold text-accent-ink">Prix</h3>
                 <dl className="mt-3 space-y-1.5">
                   <div className="flex justify-between">
                     <dt>Prix du véhicule (hors carte grise)</dt>
                     <dd className="font-semibold">{formatPrice(listing.price)}</dd>
                   </div>
-                  {listing.fees != null && (
-                    <div className="flex justify-between">
-                      <dt>Frais d&apos;intermédiation à la charge de l&apos;acheteur</dt>
-                      <dd className="font-semibold">{formatPrice(listing.fees)}</dd>
-                    </div>
-                  )}
-                  {listing.total_price != null && (
-                    <div className="flex justify-between border-t border-accent/20 pt-2">
-                      <dt>Prix total en cas d&apos;acquisition</dt>
-                      <dd className="font-semibold">{formatPrice(listing.total_price)}</dd>
-                    </div>
-                  )}
                 </dl>
                 <p className="mt-3 text-xs leading-relaxed text-graphite">
-                  Les frais d&apos;intermédiation comprennent le courtage, le nettoyage, une garantie 3 mois moteur, boîte et pont,
-                  et la plateforme de paiement sécurisée. Garantie mécanique possible de 6 à 36 mois.
+                  Compris avec l&apos;achat : le nettoyage, une garantie 3 mois moteur, boîte et pont, et le paiement sur une
+                  plateforme sécurisée. Garantie mécanique possible de 6 à 36 mois.
                 </p>
               </div>
             )}

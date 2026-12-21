@@ -528,7 +528,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
           'Un paiement par virement, sur une plateforme de paiement sécurisée',
           'Les documents administratifs réunis pour vous : certificat de situation administrative, contrôle technique, certificat de cession',
         ],
-        paragraphs: ["Compris dans les frais d'intermédiation, indiqués sur chaque annonce :"],
+        paragraphs: ["Compris avec chaque voiture vendue par l'agence :"],
       },
       {
         title: 'Les voitures disponibles',

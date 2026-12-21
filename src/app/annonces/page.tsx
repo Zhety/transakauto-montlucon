@@ -26,8 +26,8 @@ export const metadata: Metadata = {
 
 const FAQ = [
   {
-    q: 'Que comprennent les frais d’intermédiation ?',
-    a: 'Ils couvrent le courtage, le nettoyage du véhicule, une garantie 3 mois moteur, boîte et pont, et la plateforme de paiement sécurisé. Ils s’ajoutent au prix affiché et sont indiqués sur chaque fiche. Une garantie mécanique de 6 à 36 mois est possible en option.',
+    q: 'Que comprend l’achat d’une voiture à l’agence ?',
+    a: 'Le nettoyage du véhicule, une garantie 3 mois moteur, boîte et pont, et le paiement sur une plateforme sécurisée. Une garantie mécanique de 6 à 36 mois est possible en option.',
   },
   {
     q: 'Quels documents sont remis avec la voiture ?',
@@ -176,8 +176,7 @@ export default async function AnnoncesPage({ searchParams }: { searchParams: Sea
             <p>
               Transakauto Montluçon est une agence d&apos;intermédiation automobile installée 56 rue Eugène Sue. Les voitures présentées
               ici sont en vente à l&apos;agence : citadines, berlines, SUV, breaks et utilitaires, essence, diesel, hybrides ou
-              électriques, de toutes marques. Les prix sont ceux du vendeur, les frais d&apos;intermédiation sont annoncés sur chaque
-              fiche, sans surprise.
+              électriques, de toutes marques.
             </p>
             <p>
               Chaque achat comprend une garantie 3 mois moteur, boîte et pont, et le règlement passe par une plateforme de paiement

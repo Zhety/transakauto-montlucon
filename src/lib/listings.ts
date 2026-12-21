@@ -486,7 +486,7 @@ export function listingIntro(listing: Listing): string[] {
   const price =
     listing.price == null
       ? 'prix sur demande'
-      : `${formatPrice(listing.price)}${listing.total_price != null && listing.fees ? `, soit ${formatPrice(listing.total_price)} clés en main hors carte grise,` : ''}`
+      : formatPrice(listing.price)
   const second = sold
     ? `Ce véhicule était proposé à ${price} par l'agence Transakauto de Montluçon, ${SITE.address.street}. Il a trouvé preneur : les véhicules similaires ci-dessous sont disponibles, et l'agence peut rechercher le même modèle pour vous.`
     : `${fem ? 'Elle' : 'Il'} est en vente à ${price} à l'agence Transakauto de Montluçon, ${SITE.address.street} (Allier), et se visite et s'essaie sur rendez-vous. La vente comprend une garantie 3 mois moteur, boîte et pont, un paiement sécurisé et l'accompagnement d'un conseiller jusqu'à la remise des clés. Nos acheteurs viennent de Montluçon et de ses environs, de l'Allier, du Cher, de la Creuse et de toute la France : la vente à distance est possible.`
@@ -507,11 +507,9 @@ export function listingFaq(listing: Listing): { q: string; a: string }[] {
   const out: { q: string; a: string }[] = []
   if (!sold && listing.price != null) {
     out.push({
-      q: `Quel est le prix total de cette ${name} ?`,
-      a:
-        listing.fees != null && listing.total_price != null
-          ? `Le véhicule est affiché ${formatPrice(listing.price)}. S'y ajoutent ${formatPrice(listing.fees)} de frais d'intermédiation, soit ${formatPrice(listing.total_price)} clés en main, hors carte grise. Ces frais couvrent le courtage, le nettoyage, la garantie 3 mois moteur, boîte et pont et la plateforme de paiement sécurisé.`
-          : `Le véhicule est affiché ${formatPrice(listing.price)}, hors carte grise. Le détail des frais éventuels est précisé par l'agence avant tout engagement.`,
+      q: `Quel est le prix de cette ${name} ?`,
+      // Montant des frais retiré du site le 21/12/2026 (demande de Théo) : seul le prix du véhicule est annoncé.
+      a: `Le véhicule est affiché ${formatPrice(listing.price)}, hors carte grise et hors frais d'intermédiation. Le détail est précisé par l'agence avant tout engagement.`,
     })
   }
   out.push({
@@ -522,7 +520,7 @@ export function listingFaq(listing: Listing): { q: string; a: string }[] {
   })
   out.push({
     q: `Quelle garantie accompagne ce véhicule ?`,
-    a: `Une garantie 3 mois moteur, boîte et pont est comprise dans les frais d'intermédiation. Une extension de garantie mécanique de 6 à 36 mois est proposée en option lors de la vente.`,
+    a: `Une garantie 3 mois moteur, boîte et pont est incluse. Une extension de garantie mécanique de 6 à 36 mois est proposée en option lors de la vente.`,
   })
   out.push({
     q: `Comment se passent le paiement et la livraison hors de l'Allier ?`,
@@ -701,8 +699,6 @@ export function listingJsonLd(listing: Listing) {
   }))
   const priceSpecification = [
     listing.price == null ? null : { '@type': 'UnitPriceSpecification', name: 'Prix du véhicule (hors carte grise)', price: listing.price, priceCurrency: 'EUR' },
-    listing.fees == null ? null : { '@type': 'UnitPriceSpecification', name: "Frais d'intermédiation à la charge de l'acheteur", price: listing.fees, priceCurrency: 'EUR' },
-    listing.total_price == null || listing.fees == null ? null : { '@type': 'CompoundPriceSpecification', name: 'Prix total clés en main (hors carte grise)', price: listing.total_price, priceCurrency: 'EUR' },
   ].filter(Boolean)
   const car = {
     '@type': ['Car', 'Product'],
