@@ -56,6 +56,7 @@ export async function facetMetadata(kind: FacetKind, slug: string): Promise<Meta
   if (!facet || !listings.length) return { title: 'Page introuvable', robots: { index: false } }
   const { count, from, models } = summary(facet, listings)
   let title = `${facet.title} à Montluçon : ${count}`
+  if (title.length > 70) title = `${facet.title} à Montluçon`
   if (title.length <= 56) title += ' | Transakauto'
   return {
     title: { absolute: title },

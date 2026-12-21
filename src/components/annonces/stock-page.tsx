@@ -115,6 +115,8 @@ export async function stockMetadata(marque: string, modele?: string): Promise<Me
   if (!stock) permanentRedirect(modele === undefined ? ANNONCES_URL : `${ANNONCES_URL}/marque/${marque}`)
   const { name, listings, sold } = stock
   let title = listings.length ? `${name} d'occasion à Montluçon : ${countLabel(listings.length)}` : `${name} d'occasion à Montluçon`
+  // Au-delà de 70 caractères, le nombre de véhicules cède la place.
+  if (title.length > 70) title = `${name} d'occasion à Montluçon`
   if (title.length <= 56) title += ' | Transakauto'
   const kinds = variety(stock)
   const description = listings.length
