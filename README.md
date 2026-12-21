@@ -351,7 +351,7 @@ migration [`010_agence.sql`](supabase/migrations/010_agence.sql)).
   (`pdf-lib`), l'envoie directement au bucket avec un lien signé (`prepare` / `commit` dans
   [`/api/agence/documents`](src/app/api/agence/documents/route.ts)) et le nomme
   `AAAAMMJJ_IMMAT_MARQUE_MODELE_NOM DU DOC.pdf`. Le commercial peut enregistrer sans les pièces,
-  mais la commission et la marge garantie n'apparaissent (et ne sont comptées) que lorsque les six pièces sont au vert, conformes selon l'agent ou contrôlées par un admin. Les feux se rafraîchissent seuls toutes les 15 s tant que l'agent travaille. La
+  mais la commission et la marge garantie n'apparaissent (et ne sont comptées) que lorsque les pièces exigées sont au vert, conformes selon l'agent ou contrôlées par un admin. Une case « Vente sans garantie » (migration `040_vente_sans_garantie.sql`, colonne `no_warranty`) retire le contrat de garantie des pièces demandées. Les feux se rafraîchissent seuls toutes les 15 s tant que l'agent travaille. La
   vente porte aussi le vendeur (propriétaire, nom et adresse en trois champs, migration `017_adresse_vendeur.sql`) et le net vendeur (prix du véhicule seul).
 - **Vente scindée.** Case en bas de la fiche : un commercial fait l'entrée du mandat, un second la
   sortie (choisi dans l'équipe, migration `019_vente_scindee.sql`, colonne `split_with`). La

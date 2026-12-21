@@ -90,6 +90,8 @@ export interface AgencySale {
   /** Vente déclarée sans contrôle technique par le commercial (vente à un professionnel, véhicule de collection…) : avec `no_ct_reason`, la pièce compte au vert. */
   no_ct: boolean
   no_ct_reason: string | null
+  /** Vente sans garantie, déclarée par le commercial : la pièce « contrat de garantie » n'est pas demandée. */
+  no_warranty: boolean
   road_fees_ttc: number
   intermediation_ttc: number
   warranty_extension: number
@@ -342,7 +344,7 @@ const DOCUMENT_KIND_FILE: Record<Exclude<DocumentKind, 'autre'>, string> = {
 /** Les pièces sont exigées pour toutes les ventes saisies dans l'espace (ouvert en novembre 2026). */
 export const DOCS_REQUIRED_FROM = '2000-01-01'
 
-type WarrantyScope = Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at' | 'first_registration' | 'no_ct' | 'no_ct_reason'>
+type WarrantyScope = Pick<AgencySale, 'warranty_extension' | 'warranty_cost' | 'sold_at' | 'first_registration' | 'no_ct' | 'no_ct_reason' | 'no_warranty'>
 type DossierScope = Pick<AgencySale, 'sold_at' | 'docs_exempt'> & WarrantyScope
 
 export type RequiredKind = Exclude<DocumentKind, 'autre'>
@@ -373,9 +375,10 @@ export function ctWaived(sale: Pick<AgencySale, 'no_ct' | 'no_ct_reason'>): bool
   return Boolean(sale.no_ct && sale.no_ct_reason && sale.no_ct_reason.trim())
 }
 
-/** Pièces exigées pour cette vente : les sept, quelle que soit la date et même sans extension de garantie vendue (demande de Théo, 14/12/2026) ; le contrôle technique saute pour un véhicule de moins de 4 ans (15/12/2026). */
+/** Pièces exigées pour cette vente : les sept, quelle que soit la date et même sans extension de garantie vendue (demande de Théo, 14/12/2026) ; le contrôle technique saute pour un véhicule de moins de 4 ans (15/12/2026) ; le contrat de garantie saute quand le commercial coche « vente sans garantie » (21/12/2026). */
 export function requiredKinds(sale: WarrantyScope): RequiredKind[] {
-  return ctRequired(sale) ? REQUIRED_KINDS : REQUIRED_KINDS.filter((kind) => kind !== 'controle_technique')
+  const ct = ctRequired(sale)
+  return REQUIRED_KINDS.filter((kind) => (kind !== 'controle_technique' || ct) && (kind !== 'garantie' || !sale.no_warranty))
 }
 
 /** Une pièce exigée compte comme fournie : déposée, ou contrôle technique justifié absent. */

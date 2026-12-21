@@ -34,6 +34,7 @@ type Draft = {
   first_registration: string
   no_ct: boolean
   no_ct_reason: string
+  no_warranty: boolean
   road_fees_ttc: string
   intermediation_ttc: string
   warranty_extension: string
@@ -74,6 +75,7 @@ function emptyDraft(sellerId: string, prefill?: SalePrefill): Draft {
     first_registration: '',
     no_ct: false,
     no_ct_reason: '',
+    no_warranty: false,
     road_fees_ttc: '',
     intermediation_ttc: '',
     warranty_extension: '',
@@ -111,6 +113,7 @@ function fromSale(sale: AgencySale): Draft {
     first_registration: sale.first_registration ?? '',
     no_ct: sale.no_ct,
     no_ct_reason: sale.no_ct_reason ?? '',
+    no_warranty: sale.no_warranty,
     road_fees_ttc: s(sale.road_fees_ttc),
     intermediation_ttc: s(sale.intermediation_ttc),
     warranty_extension: s(sale.warranty_extension),
@@ -295,6 +298,7 @@ export function SaleForm({
       first_registration: draft.first_registration || null,
       no_ct: draft.no_ct,
       no_ct_reason: draft.no_ct ? draft.no_ct_reason.trim() || null : null,
+      no_warranty: draft.no_warranty,
       road_fees_ttc: amount(draft.road_fees_ttc),
       intermediation_ttc: amount(draft.intermediation_ttc),
       warranty_extension: amount(draft.warranty_extension),
@@ -324,7 +328,7 @@ export function SaleForm({
   )
 
   // Commission et marge visibles seulement quand toutes les pièces exigées sont au vert
-  // (conformes selon l’agent ou contrôlées par un admin). Sept pièces, six sans contrôle technique pour un véhicule de moins de 4 ans.
+  // (conformes selon l’agent ou contrôlées par un admin). Sept pièces, moins le contrôle technique pour un véhicule de moins de 4 ans, moins le contrat de garantie pour une vente sans garantie.
   const presentKinds = new Set<DocumentKind>([...documents.filter(isCurrent).map((doc) => doc.kind), ...pending.map((item) => item.kind)])
   const required = docsRequired({ sold_at: payload.sold_at || todayIso(), docs_exempt: showAgency ? draft.docs_exempt : (initial?.docs_exempt ?? false) })
   const kinds = requiredKinds(payload)
@@ -389,6 +393,10 @@ export function SaleForm({
     }
     if (draft.no_ct && !payload.no_ct_reason) {
       setError('Vente sans contrôle technique : indiquez la justification (pourquoi le véhicule est vendu sans CT).')
+      return
+    }
+    if (draft.no_warranty && payload.warranty_extension > 0) {
+      setError('Vente sans garantie : une extension de garantie est pourtant saisie. Décochez la case ou videz le montant.')
       return
     }
     return save(false)
@@ -757,6 +765,13 @@ export function SaleForm({
                 </div>
               )}
             </div>
+          )}
+          {required && (
+            <label className={`mb-2 flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm text-graphite ${draft.no_warranty ? 'border-emerald-200 bg-emerald-50/40' : 'border-line bg-paper/60'}`}>
+              <input type="checkbox" checked={draft.no_warranty} onChange={(event) => setDraft((current) => ({ ...current, no_warranty: event.target.checked }))} />
+              Vente sans garantie
+              <span className="font-normal text-muted">{draft.no_warranty ? '· le contrat de garantie n\'est pas demandé' : '· le contrat de garantie ne sera pas demandé'}</span>
+            </label>
           )}
           <DossierSlots
             kinds={kinds}
