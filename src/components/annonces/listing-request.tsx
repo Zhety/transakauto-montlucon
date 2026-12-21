@@ -123,14 +123,14 @@ export function ListingRequest({ sourceRef, name }: { sourceRef: string; name: s
         <button
           type="button"
           onClick={() => open('reservation')}
-          className="rounded-full bg-accent px-6 py-3 text-sm font-semibold uppercase tracking-wide text-white transition-transform hover:-translate-y-px"
+          className="cursor-pointer rounded-full bg-accent px-6 py-3 text-sm font-semibold uppercase tracking-wide text-white transition-transform hover:-translate-y-px"
         >
           {COPY.reservation.button}
         </button>
         <button
           type="button"
           onClick={() => open('plaquette')}
-          className="rounded-full border border-white/30 px-6 py-3 text-sm font-semibold uppercase tracking-wide text-white hover:border-white"
+          className="cursor-pointer rounded-full border border-white/30 px-6 py-3 text-sm font-semibold uppercase tracking-wide text-white transition-transform hover:-translate-y-px hover:border-white"
         >
           {COPY.plaquette.button}
         </button>
@@ -157,7 +157,7 @@ export function ListingRequest({ sourceRef, name }: { sourceRef: string; name: s
                 type="button"
                 onClick={() => setKind(null)}
                 aria-label="Fermer"
-                className="-mr-1 -mt-1 flex size-9 shrink-0 items-center justify-center rounded-full text-xl text-graphite hover:bg-paper"
+                className="-mr-1 -mt-1 flex size-9 cursor-pointer shrink-0 items-center justify-center rounded-full text-xl text-graphite hover:bg-paper"
               >
                 ×
               </button>
@@ -175,7 +175,7 @@ export function ListingRequest({ sourceRef, name }: { sourceRef: string; name: s
                 <button
                   type="button"
                   onClick={() => setKind(null)}
-                  className="mt-6 w-full rounded-full bg-ink px-6 py-3 text-sm font-semibold text-white"
+                  className="mt-6 w-full cursor-pointer rounded-full bg-ink px-6 py-3 text-sm font-semibold text-white"
                 >
                   Fermer
                 </button>
@@ -270,7 +270,7 @@ export function ListingRequest({ sourceRef, name }: { sourceRef: string; name: s
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="mt-6 w-full rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white transition-transform hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-6 w-full cursor-pointer rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white transition-transform hover:-translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submitting ? 'Envoi…' : copy.submit}
                 </button>

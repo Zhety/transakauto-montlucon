@@ -9,35 +9,24 @@ import { SITE } from '@/lib/site'
 export function ListingContact({ sourceRef, name, sold }: { sourceRef: string; name: string; sold: boolean }) {
   const tel = `tel:${SITE.phone.replace(/\s/g, '')}`
   const mail = `mailto:${SITE.email}?subject=${encodeURIComponent(`Véhicule ${name} (réf. ${sourceRef})`)}`
-  const card = 'group flex items-center gap-3 rounded-2xl border border-white/20 bg-white/5 px-4 py-3 transition-colors hover:border-accent hover:bg-white/10'
-  const icon = 'flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-white'
-  const caption = 'block text-[11px] uppercase tracking-[0.2em] text-white/60'
+  const link = 'group inline-flex items-center gap-3 text-white transition-colors hover:text-accent'
+  const icon = 'size-5 shrink-0 text-accent'
 
   return (
     <>
-      <div className="mt-6 grid gap-3 sm:grid-cols-[auto_1fr]">
-        <a href={tel} className={card}>
-          <span className={icon} aria-hidden>
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />
-            </svg>
-          </span>
-          <span className="min-w-0">
-            <span className={caption}>Appeler l&apos;agence</span>
-            <span className="mt-0.5 block whitespace-nowrap text-xl font-semibold text-white">{SITE.phoneDisplay}</span>
-          </span>
+      <div className="mt-6 flex flex-col items-start gap-2">
+        <a href={tel} className={`${link} whitespace-nowrap text-3xl font-semibold`}>
+          <svg viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />
+          </svg>
+          {SITE.phoneDisplay}
         </a>
-        <a href={mail} className={card}>
-          <span className={icon} aria-hidden>
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="5" width="18" height="14" rx="2" />
-              <path d="m3 7 9 6 9-6" />
-            </svg>
-          </span>
-          <span className="min-w-0">
-            <span className={caption}>Écrire à l&apos;agence</span>
-            <span className="mt-0.5 block break-all text-sm font-semibold text-white">{SITE.email}</span>
-          </span>
+        <a href={mail} className={`${link} break-all text-lg font-medium underline decoration-white/30 underline-offset-4 hover:decoration-accent`}>
+          <svg viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <path d="m3 7 9 6 9-6" />
+          </svg>
+          {SITE.email}
         </a>
       </div>
       <p className="mt-3 text-sm text-white/70">

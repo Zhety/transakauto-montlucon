@@ -149,7 +149,7 @@ export default async function ListingPage({ params }: { params: Params }) {
             )}
             <ListingContact sourceRef={listing.source_ref} name={name} sold={sold} />
             <p className="mt-4 text-xs text-white/50">
-              Référence {listing.source_ref} · En ligne depuis le {formatDateFr(listing.first_seen_at)} · Actualisée le {formatDateFr(listing.updated_at)} ·
+              Référence {listing.source_ref} · Actualisée le {formatDateFr(listing.updated_at)} ·
               Véhicule visible uniquement sur rendez-vous.
             </p>
           </div>
