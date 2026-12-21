@@ -197,7 +197,7 @@ export function humanTitle(text: string): string {
     .toLowerCase()
     .replace(/(^|[\s\-/(])([a-zà-ÿ])/g, (match, before: string, letter: string) => before + letter.toUpperCase())
     .replace(
-      /\b(Tdi|Tsi|Tfsi|Hdi|Dci|Cdi|Dsg|Dsg6|Dsg7|Dkg|Dkg7|Bva|Bvm|Bvm5|Bvm6|Cvt|Gt|Gti|Gtd|Gte|Rs|Amg|Awd|4matic|4motion|4xe|Suv|Led|Gps|Abs|Esp|Usb|Hud|Jbl|Bmw|Ds|Vw|Mini|Mg|Ii|Iii|Iv|Vi|Vii|Cv|Bva6|Bva7|Bva8|Edc|Edc7|Eat8|Eat6|Dct|St|Sw|Jcw|Thp|Vti|Tce|Tdci|Mhev|Phev|Fap|Crdi|Dig-t|Skyactiv|Cla|Cle|Cls|Gla|Glb|Glc|Gle|Gls|Glk|Slk|Ml|Xc40|Xc60|Xc90|Rxh|Xf|Xfr|Xj|Xe|Zf6|Sq4|Np300|Rho|Vz|Tl|Jtd|Tdci|Jts|Vtec|Ct|Trd|Xlt|Xdrive|Sdrive|Etsi|Ehybrid)\b/gi,
+      /\b(Tdi|Tsi|Tfsi|Hdi|Dci|Cdi|Dsg|Dsg6|Dsg7|Dkg|Dkg7|Bva|Bvm|Bvm5|Bvm6|Cvt|Gt|Gti|Gtd|Gte|Rs|Amg|Awd|4matic|4motion|4xe|Suv|Led|Gps|Abs|Esp|Usb|Hud|Jbl|Bmw|Ds|Vw|Mini|Mg|Ii|Iii|Iv|Vi|Vii|Cv|Bva6|Bva7|Bva8|Edc|Edc7|Eat8|Eat6|Dct|St|Sw|Jcw|Thp|Vti|Tce|Tdci|Mhev|Phev|Fap|Crdi|Dig-t|Skyactiv|Cla|Cle|Cls|Gla|Glb|Glc|Gle|Gls|Glk|Slk|Ml|Xc40|Xc60|Xc90|Rxh|Xf|Xfr|Xj|Xe|Zf6|Sq4|Np300|Rho|Vz|Tl|Jtd|Tdci|Jts|Vtec|Ct|Trd|Xlt|Xdrive|Sdrive|Etsi|Ehybrid|Tt|Tts|Rs[3-7]|Rsq[38]|Sq[2578]|Byd)\b/gi,
       (m) => m.toUpperCase(),
     )
     .replace(/\b(\d+)\s?(CH|CV)\b/gi, '$1 ch')
@@ -295,7 +295,17 @@ export function shortTitle(listing: Pick<Listing, 'title'>): string {
 /** Le réseau écrit les marques en capitales, parfois sous deux formes (MERCEDES, MERCEDES-BENZ). */
 export function brandLabel(brand: string): string {
   const label = humanTitle(brand.trim())
-  return label.replace(/^Mercedes(-Benz)?$/i, 'Mercedes-Benz').replace(/^Mg$/i, 'MG').replace(/^Seat$/i, 'SEAT').replace(/^Kia$/i, 'KIA').replace(/^Citroen$/i, 'Citroën')
+  return (
+    label
+      .replace(/^Mercedes(-Benz)?$/i, 'Mercedes-Benz')
+      .replace(/^Mg$/i, 'MG')
+      .replace(/^Seat$/i, 'SEAT')
+      .replace(/^Kia$/i, 'KIA')
+      .replace(/^Citroen$/i, 'Citroën')
+      // Saisies du réseau où le modèle a pris la place de la marque.
+      .replace(/^C[1-8]$/i, 'Citroën')
+      .replace(/^Ford Transit$/i, 'Ford')
+  )
 }
 
 /** Adresse d'une page « marque » : /marque/mercedes-benz. Les variantes d'une même marque partagent la page. */
@@ -326,6 +336,9 @@ export function brandCounts(listings: Listing[]): { brand: string; slug: string;
 /** Nom d'un modèle tel qu'on le cherche : « Série 3 », « A4 Avant », « GLC » (le mot Classe ne reste que devant une lettre seule). */
 export function modelLabel(model: string): string {
   const label = humanTitle(model.trim())
+    // Sigles de modèle : « RS3 », « SQ5 », « RAV4 », « TT », « CX-5 » (mais « i30 »).
+    .replace(/[A-Za-zÀ-ÿ0-9]+/g, (word) => (/^(?!i\d)[a-z]{1,3}\d{1,3}$/i.test(word) || /^[bcdfghjklmnpqrstvwxz]{2,3}$/i.test(word) ? word.toUpperCase() : word))
+    .replace(/^Custom$/, 'Transit Custom')
   return /^Classe [A-Z]{2,3}$/.test(label) ? label.replace(/^Classe /, '') : label
 }
 
