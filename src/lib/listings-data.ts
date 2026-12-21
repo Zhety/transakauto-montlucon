@@ -19,6 +19,23 @@ export async function fetchActiveListings(): Promise<Listing[]> {
   return (data ?? []) as Listing[]
 }
 
+/**
+ * Les véhicules retirés de la vente les plus récents : ils font vivre les
+ * pages marque et modèle après la vente (« dernière vendue en… »), le temps
+ * qu'un autre véhicule du même modèle entre en stock.
+ */
+export async function fetchRemovedListings(limit = 300): Promise<Listing[]> {
+  if (!canWriteLeads) return []
+  const { data, error } = await createAdminSupabase()
+    .from('listings')
+    .select('*')
+    .neq('status', 'active')
+    .order('removed_at', { ascending: false, nullsFirst: false })
+    .limit(limit)
+  if (error) throw new Error(`Annonces indisponibles : ${error.message}`)
+  return (data ?? []) as Listing[]
+}
+
 /** Une annonce par son slug, même retirée (la fiche affiche alors « vendu »). */
 export async function fetchListingBySlug(slug: string): Promise<Listing | null> {
   if (!canWriteLeads) return null

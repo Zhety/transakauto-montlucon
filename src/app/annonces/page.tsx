@@ -12,7 +12,7 @@ export const revalidate = 600
 export const metadata: Metadata = {
   title: { absolute: "Voitures d'occasion à Montluçon (Allier) | Transakauto" },
   description:
-    "Toutes les voitures d'occasion en vente à l'agence Transakauto de Montluçon (Allier) : garantie 3 mois incluse, paiement sécurisé, essai sur rendez-vous. Prix et photos à jour.",
+    "Toutes les voitures d'occasion en vente à l'agence Transakauto de Montluçon (Allier) : garantie 3 mois incluse, paiement sécurisé, essai sur rendez-vous.",
   alternates: { canonical: ANNONCES_URL },
   openGraph: {
     type: 'website',

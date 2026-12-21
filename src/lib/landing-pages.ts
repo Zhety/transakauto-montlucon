@@ -503,7 +503,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
     updated: '2026-11-09',
     metaTitle: "Acheter une voiture d'occasion à Montluçon | Transakauto",
     metaDescription:
-      "Voitures d'occasion vendues par notre agence de Montluçon : garantie 3 mois incluse, paiement sécurisé, accompagnement jusqu'à la remise des clés. Recherche sur demande.",
+      "Voitures d'occasion en vente à notre agence de Montluçon : garantie 3 mois incluse, paiement sécurisé, essai sur rendez-vous. Recherche sur demande.",
     label: "Voitures d'occasion",
     eyebrow: "Achat · Voitures d'occasion",
     title: "Acheter une voiture d'occasion à Montluçon, en toute confiance",
@@ -652,7 +652,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
     updated: '2026-12-15',
     metaTitle: 'Vendre sa voiture à Vichy et Cusset | Transakauto',
     metaDescription:
-      "Vichy, Cusset, Bellerive-sur-Allier : estimation gratuite sous 24h, photos et visites chez vous, paiement sécurisé. Nous vendons votre voiture à votre place, sans déplacement à l'agence.",
+      "Vendre sa voiture à Vichy, Cusset ou Bellerive-sur-Allier : estimation gratuite sous 24h, photos et visites chez vous, paiement sécurisé, sans déplacement.",
     label: 'Vendre sa voiture à Vichy',
     eyebrow: 'Vichy · Allier (03)',
     title: 'Vendre sa voiture à Vichy, sans vous déplacer',
@@ -716,7 +716,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
     updated: '2026-12-15',
     metaTitle: "Vendre sa voiture dans l'Allier (03) | Transakauto Montluçon",
     metaDescription:
-      "Vous vendez votre voiture dans l'Allier ? Estimation gratuite sous 24h, annonce, visites et paiement sécurisé depuis notre agence de Montluçon. Nous nous déplaçons dans tout le département.",
+      "Vendre sa voiture dans l'Allier : estimation gratuite sous 24h, annonce, visites et paiement sécurisé. Notre agence de Montluçon vient à vous.",
     label: "Vendre sa voiture dans l'Allier",
     eyebrow: 'Allier (03) · Auvergne',
     title: "Vendre sa voiture dans l'Allier, au prix du marché et sans démarches",
@@ -791,7 +791,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
     updated: '2026-12-15',
     metaTitle: 'Vendre sa voiture sans arnaque : les pièges à éviter | Transakauto',
     metaDescription:
-      "Faux chèque de banque, virement annulé, faux acheteur étranger, essai sans assurance, carte grise envoyée trop tôt : les arnaques à la vente de voiture et comment s'en protéger.",
+      "Faux chèque de banque, virement annulé, faux acheteur étranger, carte grise envoyée trop tôt : les arnaques à la vente de voiture et comment s'en protéger.",
     label: 'Vendre sa voiture sans arnaque',
     eyebrow: 'Guide · Sécurité',
     title: 'Vendre sa voiture sans se faire arnaquer : les pièges et comment les éviter',

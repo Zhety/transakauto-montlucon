@@ -323,6 +323,65 @@ export function brandCounts(listings: Listing[]): { brand: string; slug: string;
   return Array.from(counts.values()).sort((a, b) => a.brand.localeCompare(b.brand, 'fr'))
 }
 
+/** Nom d'un modèle tel qu'on le cherche : « Série 3 », « A4 Avant », « GLC » (le mot Classe ne reste que devant une lettre seule). */
+export function modelLabel(model: string): string {
+  const label = humanTitle(model.trim())
+  return /^Classe [A-Z]{2,3}$/.test(label) ? label.replace(/^Classe /, '') : label
+}
+
+export function modelSlug(model: string): string {
+  return modelLabel(model)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+/** Adresse d'une page « modèle » : /marque/bmw/x2. Elle se crée seule dès qu'un véhicule de ce modèle entre en stock. */
+export const modelPath = (brand: string, model: string): string => `${brandPath(brand)}/${modelSlug(model)}`
+
+/** « BMW X2 », « Mercedes-Benz GLC », « DS4 » (la marque n'est pas répétée quand le modèle la porte déjà). */
+export function modelFullName(brand: string, model: string): string {
+  const b = brandLabel(brand)
+  const m = modelLabel(model)
+  return flat(m).startsWith(flat(b)) ? m : `${b} ${m}`
+}
+
+/** Modèles présents dans une liste de véhicules, avec leur nombre, par ordre alphabétique. */
+export function modelCounts(listings: Listing[]): { brand: string; model: string; name: string; path: string; slug: string; count: number }[] {
+  const counts = new Map<string, { brand: string; model: string; name: string; path: string; slug: string; count: number }>()
+  for (const listing of listings) {
+    if (!listing.brand || !listing.model) continue
+    const path = modelPath(listing.brand, listing.model)
+    const entry = counts.get(path) ?? { brand: brandLabel(listing.brand), model: modelLabel(listing.model), name: modelFullName(listing.brand, listing.model), path, slug: modelSlug(listing.model), count: 0 }
+    entry.count += 1
+    counts.set(path, entry)
+  }
+  return Array.from(counts.values()).sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }))
+}
+
+/** Coupe un texte à la dernière phrase, virgule ou mot qui tient dans la limite. */
+export function clampText(text: string, max = 160): string {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max)
+  const sentence = cut.lastIndexOf('. ')
+  if (sentence >= max * 0.6) return cut.slice(0, sentence + 1)
+  const comma = Math.max(cut.lastIndexOf(', '), cut.lastIndexOf(' : '))
+  if (comma >= max * 0.6) return `${cut.slice(0, comma)}.`
+  return `${cut.slice(0, cut.lastIndexOf(' '))}…`
+}
+
+/** Balise description : l'essentiel d'abord, puis les arguments qui tiennent encore dans les 160 caractères affichés par Google. */
+export function fitDescription(base: string, extras: string[] = ['Garantie 3 mois incluse.', 'Paiement sécurisé.', 'Essai sur rendez-vous.'], max = 160): string {
+  let out = clampText(base, max)
+  for (const extra of extras) {
+    if (out.length + extra.length + 1 > max) break
+    out += ` ${extra}`
+  }
+  return out
+}
+
 /** Carrosserie déduite du titre (le réseau ne la donne pas) : flux Meta et véhicules similaires. */
 export function bodyStyle(listing: Listing): string {
   // Le début du titre seulement : la liste d'équipements qui suit le tiret (« radar avant », « toit ouvrant »…) fausserait la lecture.
@@ -368,8 +427,13 @@ export function listingFacts(listing: Listing): string[] {
  */
 export function listingSeoTitle(listing: Listing): string {
   const sold = listing.status !== 'active'
-  let title = `${listingName(listing)}${listing.year ? ` ${listing.year}` : ''} d'occasion à Montluçon – ${sold ? 'Vendue' : formatPrice(listing.price)}`
-  if (!sold && listing.mileage != null && title.length + 12 <= 70) title += ` · ${formatKm(listing.mileage)}`
+  const name = listingName(listing)
+  const year = listing.year ? ` ${listing.year}` : ''
+  const price = ` – ${sold ? 'Vendue' : formatPrice(listing.price)}`
+  // Du plus complet au plus court : le premier qui tient dans 70 caractères.
+  const variants = [`${name}${year} d'occasion à Montluçon${price}`, `${name}${year} d'occasion à Montluçon`, `${name} d'occasion à Montluçon`]
+  let title = variants.find((variant) => variant.length <= 70) ?? variants[2]
+  if (title === variants[0] && !sold && listing.mileage != null && title.length + 12 <= 70) title += ` · ${formatKm(listing.mileage)}`
   if (title.length <= 56) title += ' | Transakauto'
   return title
 }
@@ -755,7 +819,10 @@ export function listingJsonLd(listing: Listing) {
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: "Voitures d'occasion à Montluçon", item: ANNONCES_URL },
       ...(listing.brand ? [{ '@type': 'ListItem', position: 2, name: `${brandLabel(listing.brand)} d'occasion`, item: `${ANNONCES_URL}${brandPath(listing.brand)}` }] : []),
-      { '@type': 'ListItem', position: listing.brand ? 3 : 2, name, item: url },
+      ...(listing.brand && listing.model
+        ? [{ '@type': 'ListItem', position: 3, name: `${modelFullName(listing.brand, listing.model)} d'occasion`, item: `${ANNONCES_URL}${modelPath(listing.brand, listing.model)}` }]
+        : []),
+      { '@type': 'ListItem', position: listing.brand ? (listing.model ? 4 : 3) : 2, name, item: url },
     ],
   }
   const page = {

@@ -1,9 +1,9 @@
 import type { MetadataRoute } from 'next'
-import { ANNONCES_URL, brandCounts, brandSlug, facetCounts, facetPath, listingUrl } from '@/lib/listings'
+import { ANNONCES_URL, brandCounts, brandSlug, facetCounts, facetPath, listingUrl, modelCounts, modelPath } from '@/lib/listings'
 import { fetchActiveListings } from '@/lib/listings-data'
 
 /**
- * Plan du site du sous-domaine annonces : la liste, les pages marque et
+ * Plan du site du sous-domaine annonces : la liste, les pages marque, modèle et
  * famille (carrosserie, énergie, boîte) non vides, et chaque fiche en ligne
  * avec ses premières photos (indexation des images).
  */
@@ -18,6 +18,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...brandCounts(listings).map((item) => ({
       url: `${ANNONCES_URL}/marque/${item.slug}`,
       lastModified: latestOf(listings.filter((listing) => listing.brand && brandSlug(listing.brand) === item.slug)),
+      changeFrequency: 'daily' as const,
+      priority: 0.7,
+    })),
+    ...modelCounts(listings).map((item) => ({
+      url: `${ANNONCES_URL}${item.path}`,
+      lastModified: latestOf(listings.filter((listing) => listing.brand && listing.model && modelPath(listing.brand, listing.model) === item.path)),
       changeFrequency: 'daily' as const,
       priority: 0.7,
     })),

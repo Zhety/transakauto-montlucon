@@ -51,7 +51,7 @@ export function Gallery({ photos, name }: { photos: string[]; name: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group relative block w-full overflow-hidden rounded-2xl bg-ink-soft"
+        className="group relative block w-full cursor-pointer overflow-hidden rounded-2xl bg-ink-soft"
         aria-label="Agrandir la photo"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -78,7 +78,7 @@ export function Gallery({ photos, name }: { photos: string[]; name: string }) {
               <button
                 type="button"
                 onClick={() => setCurrent(index)}
-                className={`block w-full overflow-hidden rounded-lg border-2 ${index === current ? 'border-accent' : 'border-transparent'}`}
+                className={`block w-full cursor-pointer overflow-hidden rounded-lg border-2 ${index === current ? 'border-accent' : 'border-transparent'}`}
                 aria-label={`Photo ${index + 1}`}
                 aria-current={index === current}
               >
@@ -101,7 +101,7 @@ export function Gallery({ photos, name }: { photos: string[]; name: string }) {
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="absolute right-4 top-4 rounded-full bg-white/10 px-3 py-1.5 text-sm text-white hover:bg-white/20"
+            className="absolute right-4 top-4 cursor-pointer rounded-full bg-white/10 px-3 py-1.5 text-sm text-white hover:bg-white/20"
           >
             Fermer ✕
           </button>
@@ -113,7 +113,7 @@ export function Gallery({ photos, name }: { photos: string[]; name: string }) {
                   event.stopPropagation()
                   go(-1)
                 }}
-                className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-3 text-2xl text-white hover:bg-white/20"
+                className="absolute left-3 top-1/2 -translate-y-1/2 cursor-pointer rounded-full bg-white/10 p-3 text-2xl text-white hover:bg-white/20"
                 aria-label="Photo précédente"
               >
                 ‹
@@ -124,7 +124,7 @@ export function Gallery({ photos, name }: { photos: string[]; name: string }) {
                   event.stopPropagation()
                   go(1)
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-3 text-2xl text-white hover:bg-white/20"
+                className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer rounded-full bg-white/10 p-3 text-2xl text-white hover:bg-white/20"
                 aria-label="Photo suivante"
               >
                 ›

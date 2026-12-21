@@ -28,6 +28,9 @@ import {
   listingTagline,
   listingUnavailableAfter,
   listingUrl,
+  modelFullName,
+  modelLabel,
+  modelPath,
   photoAlt,
 } from '@/lib/listings'
 import { jpegPhotoUrl } from '@/lib/social'
@@ -133,6 +136,14 @@ export default async function ListingPage({ params }: { params: Params }) {
                   <Link href={brandPath(listing.brand)} className="hover:text-white">
                     {brandLabel(listing.brand)}
                   </Link>
+                  {listing.model && (
+                    <>
+                      <span className="mx-2 text-white/40">/</span>
+                      <Link href={modelPath(listing.brand, listing.model)} className="hover:text-white">
+                        {modelLabel(listing.model)}
+                      </Link>
+                    </>
+                  )}
                 </>
               )}
             </nav>
@@ -216,6 +227,14 @@ export default async function ListingPage({ params }: { params: Params }) {
                   ,{' '}
                 </span>
               ))}
+              {listing.brand && listing.model && (
+                <>
+                  <Link href={modelPath(listing.brand, listing.model)} className="font-medium text-accent-ink underline-offset-2 hover:underline">
+                    nos {modelFullName(listing.brand, listing.model)} d&apos;occasion
+                  </Link>
+                  ,{' '}
+                </>
+              )}
               {listing.brand && (
                 <>
                   <Link href={brandPath(listing.brand)} className="font-medium text-accent-ink underline-offset-2 hover:underline">

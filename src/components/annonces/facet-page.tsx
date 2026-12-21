@@ -11,6 +11,7 @@ import {
   facetCounts,
   facetPath,
   findFacet,
+  fitDescription,
   formatPrice,
   listingName,
   listingUrl,
@@ -58,7 +59,7 @@ export async function facetMetadata(kind: FacetKind, slug: string): Promise<Meta
   if (title.length <= 56) title += ' | Transakauto'
   return {
     title: { absolute: title },
-    description: `${facet.title} en vente à l'agence Transakauto de Montluçon (Allier)${from} : ${models.slice(0, 4).join(', ')}. Garantie 3 mois incluse, paiement sécurisé, essai sur rendez-vous.`,
+    description: fitDescription(`${facet.title} à l'agence Transakauto de Montluçon (Allier)${from} : ${models.slice(0, 3).join(', ')}.`),
     alternates: { canonical: facetUrl(facet) },
     robots: process.env.NEXT_PUBLIC_NOINDEX === 'true' ? { index: false } : { index: true, follow: true, 'max-image-preview': 'large' },
     openGraph: { type: 'website', locale: 'fr_FR', siteName: SITE.name, title: `${facet.title} à Montluçon`, url: facetUrl(facet), images: listings[0]?.photos.slice(0, 1) ?? [] },
