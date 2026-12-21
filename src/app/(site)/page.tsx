@@ -123,7 +123,7 @@ export default function HomePage() {
           aria-hidden
           className="pointer-events-none absolute -right-40 -top-40 size-[560px] rounded-full bg-accent/15 blur-3xl"
         />
-        <div className="relative mx-auto max-w-6xl px-5 py-20 sm:py-28">
+        <div className="relative mx-auto max-w-6xl px-5 pb-20 pt-10 sm:pb-28 sm:pt-12">
           <p className="inline-flex items-center gap-2 rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-medium uppercase tracking-[0.16em] text-white/70">
             <span className="size-1.5 rounded-full bg-accent" />
             Agence d&apos;intermédiation automobile · Montluçon
