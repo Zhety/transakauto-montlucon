@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer'
+import { BUYER_REQUEST_LABELS, BUYER_REQUEST_TODO, buyerRequestRows, type BuyerRequestInput, type BuyerRequestVehicle } from './buyer-request'
 import { INTENT_LABELS, leadRows, type LeadInput } from './lead'
 import { SITE } from './site'
 
@@ -149,6 +150,62 @@ export async function sendLeadEmails(lead: LeadInput): Promise<{ sent: boolean; 
     return { sent: true }
   } catch (error) {
     console.error('[lead] envoi email échoué', error)
+    return { sent: false, error: error instanceof Error ? error.message : 'unknown' }
+  }
+}
+
+/** Objet, texte et HTML du mail reçu par l'agence pour une demande d'acheteur. */
+export function buyerRequestMessage(request: BuyerRequestInput, vehicle: BuyerRequestVehicle): { subject: string; text: string; html: string } {
+  const label = BUYER_REQUEST_LABELS[request.kind]
+  const todo = BUYER_REQUEST_TODO[request.kind]
+  const rows = buyerRequestRows(request, vehicle)
+  const subject = `[${label}] ${vehicle.name} (réf. ${vehicle.ref}) — ${request.firstName} ${request.lastName}`
+
+  const html = `
+  <div style="background:#f5f9ff;padding:24px;font-family:Segoe UI,Helvetica,Arial,sans-serif">
+    <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e7f1;border-radius:14px;overflow:hidden">
+      <div style="background:#000000;color:#ffffff;padding:22px 24px">
+        <div style="font-size:21px;font-weight:700;letter-spacing:.16em;color:#ffffff;line-height:1">TRANSAK<span style="color:#ec008c;font-weight:300">AUTO</span></div><div style="font-size:9px;font-weight:600;letter-spacing:.3em;color:#8e949d;margin-top:7px">MONTLU&Ccedil;ON &middot; CONSEIL-ACHAT-VENTE</div>
+        <div style="font-size:19px;font-weight:600;margin-top:12px">${escapeHtml(label)}</div>
+        <div style="font-size:14px;color:#d0d4db;margin-top:4px">${escapeHtml(vehicle.name)}</div>
+      </div>
+      <div style="height:4px;background:#ec008c;font-size:0;line-height:0">&nbsp;</div>
+      <div style="padding:14px 24px;background:#fde8f4;color:#a8005f;font-size:14px;font-weight:600">${escapeHtml(todo)}</div>
+      <table style="width:100%;border-collapse:collapse">${rowsToHtml(rows)}</table>
+      <div style="padding:18px 24px;background:#f5f9ff">
+        <a href="tel:${escapeHtml(request.phone.replace(/[^\d+]/g, ''))}" style="display:inline-block;background:#ec008c;color:#ffffff;padding:11px 20px;border-radius:999px;text-decoration:none;font-size:14px;font-weight:600">Appeler ${escapeHtml(request.firstName)}</a>
+        <a href="mailto:${escapeHtml(request.email)}" style="display:inline-block;margin-left:8px;color:#000000;padding:10px 18px;font-size:14px;text-decoration:underline">Répondre par email</a>
+      </div>
+    </div>
+  </div>`
+
+  const text = `${label}\n${vehicle.name}\n\n${todo}\n\n${rowsToText(rows)}\n`
+  return { subject, text, html }
+}
+
+/**
+ * Envoie à l'agence une demande de réservation ou de plaquette PDF faite
+ * depuis une fiche véhicule. Rien n'est envoyé au visiteur : l'agence le
+ * rappelle ou lui adresse la plaquette elle-même. Ne lève jamais.
+ */
+export async function sendBuyerRequestEmail(request: BuyerRequestInput, vehicle: BuyerRequestVehicle): Promise<{ sent: boolean; error?: string }> {
+  if (!isMailConfigured) {
+    console.info('[demande acheteur] SMTP non configuré — email non envoyé', { kind: request.kind, ref: vehicle.ref })
+    return { sent: false, error: 'smtp-not-configured' }
+  }
+  const { subject, text, html } = buyerRequestMessage(request, vehicle)
+  try {
+    await transporter().sendMail({
+      from: `"${SITE.name} — annonces" <${notifyFrom}>`,
+      to: notifyTo!.split(',').map((address) => address.trim()),
+      replyTo: `"${request.firstName} ${request.lastName}" <${request.email}>`,
+      subject,
+      text,
+      html,
+    })
+    return { sent: true }
+  } catch (error) {
+    console.error('[demande acheteur] envoi email échoué', error)
     return { sent: false, error: error instanceof Error ? error.message : 'unknown' }
   }
 }

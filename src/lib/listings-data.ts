@@ -27,6 +27,14 @@ export async function fetchListingBySlug(slug: string): Promise<Listing | null> 
   return (data as Listing | null) ?? null
 }
 
+/** Une annonce par sa référence réseau (demandes faites depuis une fiche). */
+export async function fetchListingByRef(sourceRef: string): Promise<Listing | null> {
+  if (!canWriteLeads) return null
+  const { data, error } = await createAdminSupabase().from('listings').select('*').eq('source_ref', sourceRef).maybeSingle()
+  if (error) throw new Error(`Annonce indisponible : ${error.message}`)
+  return (data as Listing | null) ?? null
+}
+
 /** Véhicules similaires : même type de carrosserie et prix voisin avant tout, puis les plus récents. */
 export async function fetchSimilarListings(listing: Listing, limit = 4): Promise<Listing[]> {
   const all = (await fetchActiveListings()).filter((other) => other.id !== listing.id)

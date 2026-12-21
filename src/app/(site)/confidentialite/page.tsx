@@ -29,6 +29,10 @@ export default function ConfidentialitePage() {
             téléphone, code postal, ville), les caractéristiques de votre véhicule (marque, modèle, année,
             kilométrage, énergie, boîte, état, immatriculation si vous la renseignez) et votre message éventuel.
           </p>
+          <p className="mt-2">
+            Via les demandes de réservation et de plaquette PDF faites depuis une annonce : votre identité (prénom, nom),
+            vos coordonnées (email, téléphone) et le véhicule concerné.
+          </p>
         </div>
 
         <div>
