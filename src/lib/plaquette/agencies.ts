@@ -33,7 +33,7 @@ export const AGENCIES: readonly Agency[] = [
   {
     shop: 'shop-clermont-ferrand-sud-79',
     name: 'Transakauto Clermont-Fd',
-    legalName: 'AP AUTOMOBILE (SAS)',
+    legalName: 'TFCS AUTO (SAS)',
     phoneDisplay: '06 76 42 76 03',
     email: 'clermont-ferrandsud@transakauto.com',
     address: { street: '8 Avenue Jean Curabet', postalCode: '63170', city: 'Aubière' },
