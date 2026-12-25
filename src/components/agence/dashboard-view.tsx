@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   type AgencyAppointment,
   type AgencyCost,
@@ -97,6 +97,13 @@ const sumCosts = (costs: AgencyCost[], months: string[]) => months.reduce((sum, 
  * détail par mois et les véhicules vendus. Un commercial voit ses ventes et sa
  * commission sur les dossiers validés.
  */
+/** Référent : chiffres de toute l'agence, ou les siens seulement. */
+type Scope = 'agence' | 'moi'
+const SCOPE_KEY = 'agence-tableau-de-bord-chiffres'
+const scopeChip = 'rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors'
+const scopeOn = `${scopeChip} border-ink bg-ink text-white`
+const scopeOff = `${scopeChip} border-line bg-white text-graphite hover:border-ink hover:text-ink`
+
 export function DashboardView({
   user,
   initialSales,
@@ -122,7 +129,18 @@ export function DashboardView({
 }) {
   // `admin` : charges, seuil de rentabilité, net agence (administrateur seul). `team` : chiffres de toute l'équipe (administrateur ou référent).
   const admin = user.role === 'admin'
-  const team = seesTeam(user)
+  // Référent : au choix les chiffres de l'agence ou les siens seuls, présentés comme à un commercial. Le choix est gardé sur l'appareil.
+  const referent = user.role === 'referent'
+  const [scope, setScope] = useState<Scope>('agence')
+  useEffect(() => {
+    if (referent && window.localStorage.getItem(SCOPE_KEY) === 'moi') setScope('moi')
+  }, [referent])
+  const chooseScope = (next: Scope) => {
+    setScope(next)
+    window.localStorage.setItem(SCOPE_KEY, next)
+  }
+  const ownOnly = referent && scope === 'moi'
+  const team = seesTeam(user) && !ownOnly
   const [period, setPeriod] = useState<Period>(currentMonthPeriod)
   const [allSales, setAllSales] = useState(initialSales)
   const [rdvs, setRdvs] = useState(appointments)
@@ -130,8 +148,10 @@ export function DashboardView({
   const [reviewing, setReviewing] = useState<AgencySale | null>(null)
   const [rankBy, setRankBy] = useState<RankKey>('revenueHt')
   // Les brouillons ne comptent dans aucun chiffre.
-  const sales = useMemo(() => allSales.filter((sale) => !sale.draft), [allSales])
-  const drafts = allSales.length - sales.length
+  const visibleSales = useMemo(() => (ownOnly ? allSales.filter((sale) => sale.seller_id === user.id || sale.split_with === user.id) : allSales), [allSales, ownOnly, user.id])
+  const sales = useMemo(() => visibleSales.filter((sale) => !sale.draft), [visibleSales])
+  const drafts = visibleSales.length - sales.length
+  const visibleRdvs = useMemo(() => (ownOnly ? rdvs.filter((item) => item.seller_id === user.id) : rdvs), [rdvs, ownOnly, user.id])
   const options = useMemo(() => monthOptions(sales), [sales])
   const byId = useMemo(() => new Map(users.map((item) => [item.id, item])), [users])
   const docs = useDocuments(documents)
@@ -141,8 +161,9 @@ export function DashboardView({
   const myCommission = useCallback(
     (list: AgencySale[]) => {
       // Un référent reçoit les ventes de toute l'équipe : seules les siennes (ou scindées avec lui) comptent ici.
-      const validated = list.filter((sale) => (sale.seller_id === user.id || sale.split_with === user.id) && dossierValidated(sale, bySale.get(sale.id)))
-      return { amount: validated.reduce((sum, sale) => sum + agentShare(sale, computeSale(sale)), 0), pending: list.length - validated.length }
+      const own = list.filter((sale) => sale.seller_id === user.id || sale.split_with === user.id)
+      const validated = own.filter((sale) => dossierValidated(sale, bySale.get(sale.id)))
+      return { amount: validated.reduce((sum, sale) => sum + agentShare(sale, computeSale(sale)), 0), pending: own.length - validated.length }
     },
     [bySale, user.id],
   )
@@ -252,7 +273,19 @@ export function DashboardView({
         </button>
       </div>
 
-      <RemindersCard appointments={rdvs} users={byId} admin={team} prospectionHref={agencyHref(base, 'prospection')} onChange={(item) => setRdvs((list) => list.map((entry) => (entry.id === item.id ? item : entry)))} />
+      <RemindersCard appointments={visibleRdvs} users={byId} admin={team} prospectionHref={agencyHref(base, 'prospection')} onChange={(item) => setRdvs((list) => list.map((entry) => (entry.id === item.id ? item : entry)))} />
+
+      {referent && (
+        <div role="group" aria-label="Chiffres affichés" className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-muted">Chiffres affichés :</span>
+          <button type="button" aria-pressed={scope === 'agence'} onClick={() => chooseScope('agence')} className={scope === 'agence' ? scopeOn : scopeOff}>
+            Agence
+          </button>
+          <button type="button" aria-pressed={scope === 'moi'} onClick={() => chooseScope('moi')} className={scope === 'moi' ? scopeOn : scopeOff}>
+            Mes chiffres
+          </button>
+        </div>
+      )}
 
       <PeriodPicker value={period} months={options} onChange={setPeriod} />
 
