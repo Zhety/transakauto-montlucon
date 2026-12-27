@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { Poppins } from 'next/font/google'
+import { VisitTracker } from '@/components/visit-tracker'
 import { SITE } from '@/lib/site'
 import './globals.css'
 
@@ -67,7 +68,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="fr" className={poppins.variable}>
-      <body className="min-h-screen bg-paper text-ink">{children}</body>
+      <body className="min-h-screen bg-paper text-ink">
+        {children}
+        <VisitTracker />
+      </body>
     </html>
   )
 }

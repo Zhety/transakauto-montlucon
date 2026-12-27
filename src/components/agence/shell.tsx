@@ -102,6 +102,16 @@ const NAV: NavItem[] = [
     ),
   },
   {
+    page: 'visiteurs',
+    label: 'Visiteurs',
+    admin: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <path d="M1.5 10S4.5 4.5 10 4.5 18.5 10 18.5 10 15.5 15.5 10 15.5 1.5 10 1.5 10z" /><circle cx="10" cy="10" r="2.5" />
+      </svg>
+    ),
+  },
+  {
     page: 'publications',
     label: 'Réseaux sociaux',
     icon: (

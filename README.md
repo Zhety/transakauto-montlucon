@@ -35,6 +35,20 @@ Sans SMTP configuré, le site fonctionne quand même : les demandes sont validé
 Chaque demande envoie deux emails : le récapitulatif complet à l'agence (avec `Reply-To` sur le
 client, donc « Répondre » écrit directement au vendeur) et un accusé de réception au client.
 
+## Mesure des visites (onglet « Visiteurs »)
+
+Chaque page affichée sur le site et sur les annonces est signalée à `/api/visite` par
+`src/components/visit-tracker.tsx` (monté dans `src/app/layout.tsx`), puis enregistrée dans `site_visits`
+(migration 043). Aucun cookie, rien d'écrit dans le navigateur ; l'adresse IP et le navigateur ne sont pas
+conservés, seulement une empreinte qui change chaque jour et relie les pages d'un même visiteur dans la
+journée. Les robots, l'espace agence et le tableau des leads ne sont pas comptés ; le signal « Ne pas me
+pister » est respecté.
+
+L'onglet « Visiteurs » de l'espace agence (administrateurs, `src/components/agence/visitors-view.tsx`, chiffres
+par `/api/agence/visiteurs`) montre les visiteurs et les pages vues par jour, les pages les plus vues, la
+provenance, la page d'arrivée, l'appareil, la ville et le parcours des derniers visiteurs. La synthèse est
+calculée dans la base par la fonction `site_visit_stats`.
+
 ## Prise de rendez-vous en ligne (test du 27 décembre 2026)
 
 Sur la page d'accueil, le bloc « Rendez-vous à l'agence » (`src/components/rdv-booking.tsx`) propose un jour et

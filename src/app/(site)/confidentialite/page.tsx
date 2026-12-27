@@ -101,6 +101,13 @@ export default function ConfidentialitePage() {
             rattacher votre demande à la publicité qui l&apos;a générée. Si vous refusez les cookies, rien n&apos;est
             transmis.
           </p>
+          <p className="mt-2">
+            Indépendamment de ces cookies, nous comptons les visites de nos pages de façon anonyme : page consultée,
+            site d&apos;origine, type d&apos;appareil et ville approximative. Cette mesure ne dépose rien sur votre
+            appareil et ne conserve ni votre adresse IP ni l&apos;identité de votre navigateur ; elle ne permet pas de
+            vous reconnaître d&apos;un jour à l&apos;autre. Elle n&apos;a pas lieu si votre navigateur envoie le signal
+            « Ne pas me pister ».
+          </p>
         </div>
       </div>
     </section>
