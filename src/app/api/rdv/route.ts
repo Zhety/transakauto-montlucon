@@ -11,8 +11,9 @@ const noStore = { 'Cache-Control': 'no-store' }
 /** Créneaux encore libres pour un rendez-vous d'estimation à l'agence. */
 export async function GET() {
   try {
-    const { days } = await availableDays()
-    return NextResponse.json({ ok: true, days }, { headers: noStore })
+    // `agenda` : « google » quand les plages occupées de l'agenda de l'agence sont prises en compte, « erreur » s'il n'a pas répondu, « aucun » s'il n'est pas branché.
+    const { days, calendar } = await availableDays()
+    return NextResponse.json({ ok: true, days, agenda: calendar }, { headers: noStore })
   } catch (error) {
     console.error('[rdv] calcul des créneaux échoué', error)
     return NextResponse.json({ ok: false, errors: [`Les créneaux ne s'affichent pas pour le moment. Appelez l'agence au ${SITE.phoneDisplay}.`] }, { status: 500, headers: noStore })
