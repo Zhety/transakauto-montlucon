@@ -31,6 +31,8 @@ export const isCalendarConnected = Boolean(calendarId && account)
 
 const b64url = (input: Buffer | string) => Buffer.from(input).toString('base64url')
 const TIMEOUT_MS = 6000
+/** Identifiant de la couleur jaune des événements Google Agenda. */
+const EVENT_COLOR_YELLOW = '5'
 
 let cached: { token: string; expires: number } | null = null
 
@@ -85,6 +87,8 @@ export async function createCalendarEvent(event: CalendarEvent): Promise<string>
     location: event.location,
     start: { dateTime: event.startsAt, timeZone: 'Europe/Paris' },
     end: { dateTime: event.endsAt, timeZone: 'Europe/Paris' },
+    // Les rendez-vous pris sur le site se repèrent d'un coup d'œil : jaune (« Banane » dans Google Agenda).
+    colorId: EVENT_COLOR_YELLOW,
     reminders: { useDefault: true },
   })
   return String(created.id)

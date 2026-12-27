@@ -15,6 +15,12 @@ const field =
   'w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-[15px] text-ink outline-none transition-colors placeholder:text-muted/70 focus:border-ink'
 const labelCls = 'mb-1.5 block text-sm font-medium text-graphite'
 
+/** Une case d'heure : même gabarit pour les boutons, les cases vides et l'attente du chargement. */
+const slotCell = 'rounded-lg border px-1 py-2 text-center text-sm font-medium tabular-nums'
+const slotGrid = 'mt-2 grid grid-cols-4 gap-2 sm:grid-cols-5 lg:grid-cols-4'
+/** Nombre d'heures d'une journée entière : la place réservée pendant le chargement. */
+const FULL_DAY = 18
+
 const EMPTY = { vehicle: '', firstName: '', lastName: '', email: '', phone: '', consent: false, website: '' }
 
 /** Paramètres de campagne, comme sur le formulaire d'estimation. */
@@ -76,6 +82,9 @@ export function RdvBooking() {
   }, [open])
 
   const slots = days?.find((item) => item.day === day)?.slots ?? []
+  // Le bloc garde la même hauteur d'un jour à l'autre : la grille des heures est complétée par des cases vides
+  // jusqu'au nombre d'heures du jour le plus rempli. Changer de jour ne déplace donc rien dans la page.
+  const fullest = Math.max(0, ...(days ?? []).map((item) => item.slots.length))
   const chosen = day && time && slots.some((slot) => slot.time === time) ? { day, time } : null
 
   async function submit(event: React.FormEvent) {
@@ -144,9 +153,26 @@ export function RdvBooking() {
           .
         </p>
       ) : !days ? (
-        <div aria-busy="true" aria-label="Chargement des créneaux" className="mt-5 space-y-3">
-          <div className="h-14 animate-pulse rounded-xl bg-paper" />
-          <div className="h-28 animate-pulse rounded-xl bg-paper" />
+        <div aria-busy="true" aria-label="Chargement des créneaux">
+          <p className="mt-5 text-sm font-medium text-graphite">1. Choisissez un jour</p>
+          <div className="mt-2 flex gap-2 overflow-hidden pb-1">
+            {Array.from({ length: 4 }, (_, index) => (
+              <span key={index} className="shrink-0 animate-pulse rounded-xl border border-transparent bg-paper px-3 py-2 text-transparent">
+                <span className="block text-[11px] font-medium uppercase tracking-wide">lun</span>
+                <span className="block whitespace-nowrap text-sm font-semibold">28 déc.</span>
+              </span>
+            ))}
+          </div>
+          <p className="mt-4 text-sm font-medium text-graphite">2. Choisissez une heure</p>
+          <div className={slotGrid}>
+            {Array.from({ length: FULL_DAY }, (_, index) => (
+              <span key={index} className={`${slotCell} animate-pulse border-transparent bg-paper text-transparent`}>
+                00h00
+              </span>
+            ))}
+          </div>
+          <span className="mt-5 block rounded-full bg-line px-6 py-3.5 text-center text-sm font-semibold uppercase tracking-wide text-muted">Prendre RDV</span>
+          <p className="mt-2.5 text-center text-xs text-muted">Chargement des créneaux…</p>
         </div>
       ) : days.length === 0 ? (
         <p className="mt-5 rounded-xl bg-paper px-4 py-3 text-sm leading-relaxed text-graphite">
@@ -182,7 +208,7 @@ export function RdvBooking() {
           </div>
 
           <p className="mt-4 text-sm font-medium text-graphite">2. Choisissez une heure</p>
-          <div role="group" aria-label="Heure du rendez-vous" className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-5 lg:grid-cols-4">
+          <div role="group" aria-label="Heure du rendez-vous" className={slotGrid}>
             {slots.map((slot) => {
               const active = slot.time === time
               return (
@@ -191,12 +217,17 @@ export function RdvBooking() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setTime(slot.time)}
-                  className={`cursor-pointer rounded-lg border px-1 py-2 text-sm font-medium tabular-nums transition-colors ${active ? 'border-accent bg-accent text-white' : 'border-line bg-white text-ink hover:border-ink'}`}
+                  className={`${slotCell} cursor-pointer transition-colors ${active ? 'border-accent bg-accent text-white' : 'border-line bg-white text-ink hover:border-ink'}`}
                 >
                   {timeLabel(slot.time)}
                 </button>
               )
             })}
+            {Array.from({ length: fullest - slots.length }, (_, index) => (
+              <span key={`vide-${index}`} aria-hidden className={`${slotCell} invisible`}>
+                00h00
+              </span>
+            ))}
           </div>
 
           <button
