@@ -18,6 +18,11 @@ const labelCls = 'mb-1.5 block text-sm font-medium text-graphite'
 /** Une case d'heure : même gabarit pour les boutons, les cases vides et l'attente du chargement. */
 const slotCell = 'rounded-lg border px-1 py-2 text-center text-sm font-medium tabular-nums'
 const slotGrid = 'mt-2 grid grid-cols-4 gap-2 sm:grid-cols-5 lg:grid-cols-4'
+/** Jours affichés à la fois : les flèches passent aux quatre suivants (pas de défilement latéral, identique sur tous les appareils). */
+const DAYS_SHOWN = 4
+const dayGrid = 'mt-2 grid grid-cols-4 gap-2'
+const dayCell = 'rounded-xl border px-1 py-2 text-center'
+const arrowBtn = 'flex size-8 items-center justify-center rounded-full border border-line pb-0.5 text-xl leading-none text-ink transition-colors enabled:cursor-pointer enabled:hover:border-ink disabled:text-line'
 /** Nombre d'heures d'une journée entière : la place réservée pendant le chargement. */
 const FULL_DAY = 18
 
@@ -39,6 +44,8 @@ export function RdvBooking() {
   const [loadError, setLoadError] = useState(false)
   const [day, setDay] = useState<string | null>(null)
   const [time, setTime] = useState<string | null>(null)
+  /** Page de jours affichée (quatre jours par page). */
+  const [page, setPage] = useState(0)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState<string[]>([])
@@ -49,6 +56,16 @@ export function RdvBooking() {
   function applyDays(next: RdvDay[]) {
     setDays(next)
     setDay((current) => (current && next.some((item) => item.day === current) ? current : (next[0]?.day ?? null)))
+    setPage((current) => Math.min(current, Math.max(0, Math.ceil(next.length / DAYS_SHOWN) - 1)))
+  }
+
+  /** Flèches : affiche les quatre jours précédents ou suivants et sélectionne le premier. */
+  function showPage(next: number) {
+    const first = days?.[next * DAYS_SHOWN]
+    if (!first) return
+    setPage(next)
+    setDay(first.day)
+    setTime(null)
   }
 
   useEffect(() => {
@@ -85,6 +102,8 @@ export function RdvBooking() {
   // Le bloc garde la même hauteur d'un jour à l'autre : la grille des heures est complétée par des cases vides
   // jusqu'au nombre d'heures du jour le plus rempli. Changer de jour ne déplace donc rien dans la page.
   const fullest = Math.max(0, ...(days ?? []).map((item) => item.slots.length))
+  const pages = Math.ceil((days?.length ?? 0) / DAYS_SHOWN)
+  const shownDays = (days ?? []).slice(page * DAYS_SHOWN, (page + 1) * DAYS_SHOWN)
   const chosen = day && time && slots.some((slot) => slot.time === time) ? { day, time } : null
 
   async function submit(event: React.FormEvent) {
@@ -154,10 +173,16 @@ export function RdvBooking() {
         </p>
       ) : !days ? (
         <div aria-busy="true" aria-label="Chargement des créneaux">
-          <p className="mt-5 text-sm font-medium text-graphite">1. Choisissez un jour</p>
-          <div className="mt-2 flex gap-2 overflow-hidden pb-1">
-            {Array.from({ length: 4 }, (_, index) => (
-              <span key={index} className="shrink-0 animate-pulse rounded-xl border border-transparent bg-paper px-3 py-2 text-transparent">
+          <div className="mt-5 flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-graphite">1. Choisissez un jour</p>
+            <div className="flex gap-1.5" aria-hidden>
+              <span className={`${arrowBtn} text-line`}>‹</span>
+              <span className={`${arrowBtn} text-line`}>›</span>
+            </div>
+          </div>
+          <div className={dayGrid}>
+            {Array.from({ length: DAYS_SHOWN }, (_, index) => (
+              <span key={index} className={`${dayCell} animate-pulse border-transparent bg-paper text-transparent`}>
                 <span className="block text-[11px] font-medium uppercase tracking-wide">lun</span>
                 <span className="block whitespace-nowrap text-sm font-semibold">28 déc.</span>
               </span>
@@ -184,9 +209,19 @@ export function RdvBooking() {
         </p>
       ) : (
         <>
-          <p className="mt-5 text-sm font-medium text-graphite">1. Choisissez un jour</p>
-          <div role="group" aria-label="Jour du rendez-vous" className="-mx-1 mt-2 flex gap-2 overflow-x-auto px-1 pb-1">
-            {days.map((item) => {
+          <div className="mt-5 flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-graphite">1. Choisissez un jour</p>
+            <div className="flex gap-1.5">
+              <button type="button" aria-label="Jours précédents" disabled={page === 0} onClick={() => showPage(page - 1)} className={arrowBtn}>
+                ‹
+              </button>
+              <button type="button" aria-label="Jours suivants" disabled={page >= pages - 1} onClick={() => showPage(page + 1)} className={arrowBtn}>
+                ›
+              </button>
+            </div>
+          </div>
+          <div role="group" aria-label="Jour du rendez-vous" className={dayGrid}>
+            {shownDays.map((item) => {
               const label = shortDayLabel(item.day)
               const active = item.day === day
               return (
@@ -198,7 +233,7 @@ export function RdvBooking() {
                     setDay(item.day)
                     setTime(null)
                   }}
-                  className={`shrink-0 cursor-pointer rounded-xl border px-3 py-2 text-center transition-colors ${active ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink'}`}
+                  className={`${dayCell} cursor-pointer transition-colors ${active ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink'}`}
                 >
                   <span className={`block text-[11px] font-medium uppercase tracking-wide ${active ? 'text-white/70' : 'text-muted'}`}>{label.weekday}</span>
                   <span className="block whitespace-nowrap text-sm font-semibold">{label.date}</span>
