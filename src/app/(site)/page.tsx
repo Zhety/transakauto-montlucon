@@ -166,7 +166,7 @@ export default function HomePage() {
 
           <p className="mt-5 text-sm text-white/50">
             Réponse sous 24h ouvrées · Sans engagement · Ou appelez-nous au{' '}
-            <a href={`tel:${SITE.phone.replace(/\s/g, '')}`} className="text-white underline underline-offset-4">
+            <a href={`tel:${SITE.phone.replace(/\s/g, '')}`} className="whitespace-nowrap text-white underline underline-offset-4">
               {SITE.phoneDisplay}
             </a>
           </p>
