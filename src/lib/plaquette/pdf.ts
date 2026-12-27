@@ -72,7 +72,10 @@ const C = {
 const FONT_DIR = path.join(process.cwd(), 'src', 'assets', 'fonts')
 const LOGO_PATH = path.join(process.cwd(), 'public', 'transakauto-logo.png')
 /** Tableau de l'assureur : ce que couvre chaque formule de garantie (document fourni par l'agence, remis à l'endroit). */
-const WARRANTY_GRID_PATH = path.join(process.cwd(), 'src', 'assets', 'plaquette', 'garantie-wtw.jpg')
+// Tableau de l'assureur (dernière page) : découpé en carreaux par scripts/garantie-carreaux.mjs,
+// car une seule grande image se redessine mal quand on zoome dans un lecteur PDF de téléphone.
+const WARRANTY_GRID_DIR = path.join(process.cwd(), 'src', 'assets', 'plaquette')
+const WARRANTY_GRID = { width: 2600, height: 1814, cols: 4, rows: 3, overlap: 4 }
 
 let fontsReady = false
 function ensureFonts() {
@@ -99,10 +102,29 @@ function logo(): Buffer {
   return logoCache
 }
 
-let warrantyGridCache: Buffer | null = null
-function warrantyGrid(): Buffer {
-  if (!warrantyGridCache) warrantyGridCache = fs.readFileSync(WARRANTY_GRID_PATH)
-  return warrantyGridCache
+type GridTile = { data: Buffer; left: number; top: number; width: number; height: number }
+let warrantyTilesCache: GridTile[] | null = null
+function warrantyTiles(): GridTile[] {
+  if (warrantyTilesCache) return warrantyTilesCache
+  const { width, height, cols, rows, overlap } = WARRANTY_GRID
+  const xs = Array.from({ length: cols + 1 }, (_, i) => Math.round((i * width) / cols))
+  const ys = Array.from({ length: rows + 1 }, (_, i) => Math.round((i * height) / rows))
+  const tiles: GridTile[] = []
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const left = Math.max(0, xs[col] - overlap)
+      const top = Math.max(0, ys[row] - overlap)
+      tiles.push({
+        data: fs.readFileSync(path.join(WARRANTY_GRID_DIR, `garantie-wtw-l${row + 1}c${col + 1}.jpg`)),
+        left,
+        top,
+        width: Math.min(width, xs[col + 1] + overlap) - left,
+        height: Math.min(height, ys[row + 1] + overlap) - top,
+      })
+    }
+  }
+  warrantyTilesCache = tiles
+  return tiles
 }
 
 const jpg = (data: Buffer) => ({ data, format: 'jpg' as const })
@@ -710,10 +732,20 @@ function warrantyPage(frame: Frame, dossier: VehicleDossier, content: BrochureCo
  * Pleine page, sans bandeau ni pied : le tableau doit rester lisible.
  */
 function warrantyGridPage() {
+  const margin = mm(5)
+  const scale = Math.min((PAGE_H - 2 * margin) / WARRANTY_GRID.width, (PAGE_W - 2 * margin) / WARRANTY_GRID.height)
+  const originX = (PAGE_H - WARRANTY_GRID.width * scale) / 2
+  const originY = (PAGE_W - WARRANTY_GRID.height * scale) / 2
   return h(
     Page,
-    { size: 'A4', orientation: 'landscape', style: { width: PAGE_H, height: PAGE_W, padding: mm(5), backgroundColor: '#ffffff' } },
-    h(Image, { src: jpg(warrantyGrid()), style: { width: '100%', height: '100%', objectFit: 'contain' } }),
+    { size: 'A4', orientation: 'landscape', style: { width: PAGE_H, height: PAGE_W, backgroundColor: '#ffffff' } },
+    ...warrantyTiles().map((tile, index) =>
+      h(Image, {
+        key: index,
+        src: jpg(tile.data),
+        style: { position: 'absolute', left: originX + tile.left * scale, top: originY + tile.top * scale, width: tile.width * scale, height: tile.height * scale },
+      }),
+    ),
   )
 }
 
