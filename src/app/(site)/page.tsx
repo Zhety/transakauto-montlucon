@@ -124,7 +124,7 @@ export default function HomePage() {
           aria-hidden
           className="pointer-events-none absolute -right-40 -top-40 size-[560px] rounded-full bg-accent/15 blur-3xl"
         />
-        <div className="relative mx-auto grid max-w-6xl gap-10 px-5 pb-20 pt-10 sm:pb-28 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_23.5rem] lg:items-center lg:gap-12">
+        <div className="relative mx-auto grid max-w-6xl gap-10 px-5 pb-20 pt-10 sm:pb-28 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_23.5rem] lg:items-start lg:gap-12">
           <div className="min-w-0">
           <p className="inline-flex items-center gap-2 rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-medium uppercase tracking-[0.16em] text-white/70">
             <span className="size-1.5 rounded-full bg-accent" />
