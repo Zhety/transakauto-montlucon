@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { CtaBanner } from '@/components/cta-banner'
 import { FaqList } from '@/components/faq-list'
 import { JsonLd } from '@/components/json-ld'
+import { RdvBooking } from '@/components/rdv-booking'
 import { CITY_PAGES, PAGE_LINKS } from '@/lib/landing-pages'
 import { AGENCY_ID, MAPS_URL, faqJsonLd, pageMetadata } from '@/lib/seo'
 import { SITE, SITE_AREAS } from '@/lib/site'
@@ -123,13 +124,14 @@ export default function HomePage() {
           aria-hidden
           className="pointer-events-none absolute -right-40 -top-40 size-[560px] rounded-full bg-accent/15 blur-3xl"
         />
-        <div className="relative mx-auto max-w-6xl px-5 pb-20 pt-10 sm:pb-28 sm:pt-12">
+        <div className="relative mx-auto grid max-w-6xl gap-10 px-5 pb-20 pt-10 sm:pb-28 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_23.5rem] lg:items-center lg:gap-12">
+          <div className="min-w-0">
           <p className="inline-flex items-center gap-2 rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-medium uppercase tracking-[0.16em] text-white/70">
             <span className="size-1.5 rounded-full bg-accent" />
             Agence d&apos;intermédiation automobile · Montluçon
           </p>
 
-          <h1 className="mt-7 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-6xl">
+          <h1 className="mt-7 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-6xl lg:text-5xl xl:text-6xl">
             Vendez votre voiture à Montluçon au <span className="text-accent">meilleur prix</span>, sans en gérer une
             seule étape.
           </h1>
@@ -153,6 +155,13 @@ export default function HomePage() {
             >
               Demander une reprise
             </Link>
+            {/* Sur téléphone et tablette, le bloc de rendez-vous est plus bas dans la page : ce bouton y mène. */}
+            <a
+              href="#rdv"
+              className="inline-flex items-center justify-center rounded-full border border-white/25 px-7 py-3.5 text-sm font-semibold text-white transition-colors hover:border-white lg:hidden"
+            >
+              Prendre RDV à l&apos;agence
+            </a>
           </div>
 
           <p className="mt-5 text-sm text-white/50">
@@ -161,6 +170,10 @@ export default function HomePage() {
               {SITE.phoneDisplay}
             </a>
           </p>
+          </div>
+
+          {/* Test : prise de rendez-vous d'estimation, reliée à l'agenda de l'agence. */}
+          <RdvBooking />
         </div>
 
         <div className="relative border-t border-white/10">

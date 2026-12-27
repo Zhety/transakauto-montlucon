@@ -8,7 +8,7 @@ export const INTENT_LABELS: Record<LeadIntent, string> = {
 }
 
 /** Mobile ou fixe français, tolérant sur les séparateurs et le préfixe +33. */
-const PHONE_RE = /^(?:(?:\+|00)33[\s.-]?(?:\(0\)[\s.-]?)?|0)[1-9](?:[\s.-]?\d{2}){4}$/
+export const PHONE_RE = /^(?:(?:\+|00)33[\s.-]?(?:\(0\)[\s.-]?)?|0)[1-9](?:[\s.-]?\d{2}){4}$/
 
 const CURRENT_YEAR = new Date().getFullYear()
 

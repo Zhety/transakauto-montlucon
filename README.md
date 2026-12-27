@@ -35,6 +35,25 @@ Sans SMTP configuré, le site fonctionne quand même : les demandes sont validé
 Chaque demande envoie deux emails : le récapitulatif complet à l'agence (avec `Reply-To` sur le
 client, donc « Répondre » écrit directement au vendeur) et un accusé de réception au client.
 
+## Prise de rendez-vous en ligne (test du 27 décembre 2026)
+
+Sur la page d'accueil, le bloc « Rendez-vous à l'agence » (`src/components/rdv-booking.tsx`) propose un jour et
+une heure, puis le bouton « Prendre RDV » ouvre les coordonnées. Règles des créneaux dans `src/lib/rdv.ts`
+(`RDV` : 30 minutes, 10h à 18h30, lundi au samedi, hors jours fériés, 14 jours, 2 heures de délai).
+Chaque rendez-vous est enregistré dans `site_appointments` (migration 042, un seul par créneau), créé sur le
+tableau des leads en « Oui RDV », envoyé à l'agence par e-mail et confirmé au visiteur.
+
+Agenda Google de l'agence (`src/lib/google-calendar.ts`) : avec les deux réglages ci-dessous, les plages
+occupées de l'agenda ne sont plus proposées et le rendez-vous y est inscrit. Sans eux, le mail de l'agence porte
+un bouton « Ajouter à Google Agenda ».
+
+| Variable | Rôle |
+| --- | --- |
+| `GOOGLE_CALENDAR_ID` | adresse de l'agenda Google de l'agence |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | clé JSON (ou base64) du compte de service avec lequel l'agenda est partagé en modification |
+
+Retour en arrière : le repère git `avant-test-rdv-2026-12-27` est le site d'avant le test.
+
 ## Identité visuelle
 
 Charte du réseau Transakauto : noir `#000000`, magenta `#EC008C`, fond clair `#F5F9FF`, gris

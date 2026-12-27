@@ -33,6 +33,11 @@ export default function ConfidentialitePage() {
             Via les demandes de réservation et de plaquette PDF faites depuis une annonce : votre identité (prénom, nom),
             vos coordonnées (email, téléphone) et le véhicule concerné.
           </p>
+          <p className="mt-2">
+            Via la prise de rendez-vous en ligne : votre identité (prénom, nom), vos coordonnées (email, téléphone), la
+            voiture à estimer, le jour et l&apos;heure du rendez-vous. Le rendez-vous est inscrit dans l&apos;agenda de
+            l&apos;agence.
+          </p>
         </div>
 
         <div>
