@@ -25,7 +25,7 @@ const nextConfig: NextConfig = {
   htmlLimitedBots:
     /Googlebot|Google-InspectionTool|Storebot-Google|AdsBot-Google|GoogleOther|APIs-Google|Mediapartners-Google|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti/i,
   outputFileTracingIncludes: {
-    "/api/board/plaquette": ["./src/assets/fonts/*.ttf", "./public/transakauto-logo.png"],
+    "/api/board/plaquette": ["./src/assets/fonts/*.ttf", "./src/assets/plaquette/*.jpg", "./public/transakauto-logo.png"],
   },
 
   /** Une seule URL canonique : le www renvoie vers le domaine nu. */

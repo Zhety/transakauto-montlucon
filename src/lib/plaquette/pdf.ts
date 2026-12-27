@@ -71,6 +71,8 @@ const C = {
 
 const FONT_DIR = path.join(process.cwd(), 'src', 'assets', 'fonts')
 const LOGO_PATH = path.join(process.cwd(), 'public', 'transakauto-logo.png')
+/** Tableau de l'assureur : ce que couvre chaque formule de garantie (document fourni par l'agence, remis à l'endroit). */
+const WARRANTY_GRID_PATH = path.join(process.cwd(), 'src', 'assets', 'plaquette', 'garantie-wtw.jpg')
 
 let fontsReady = false
 function ensureFonts() {
@@ -95,6 +97,12 @@ let logoCache: Buffer | null = null
 function logo(): Buffer {
   if (!logoCache) logoCache = fs.readFileSync(LOGO_PATH)
   return logoCache
+}
+
+let warrantyGridCache: Buffer | null = null
+function warrantyGrid(): Buffer {
+  if (!warrantyGridCache) warrantyGridCache = fs.readFileSync(WARRANTY_GRID_PATH)
+  return warrantyGridCache
 }
 
 const jpg = (data: Buffer) => ({ data, format: 'jpg' as const })
@@ -696,6 +704,19 @@ function warrantyPage(frame: Frame, dossier: VehicleDossier, content: BrochureCo
   )
 }
 
+/**
+ * Dernière page de toutes les plaquettes, en paysage : le tableau de l'assureur,
+ * pour que l'acheteur voie ce que couvre chaque formule d'extension de garantie.
+ * Pleine page, sans bandeau ni pied : le tableau doit rester lisible.
+ */
+function warrantyGridPage() {
+  return h(
+    Page,
+    { size: 'A4', orientation: 'landscape', style: { width: PAGE_H, height: PAGE_W, padding: mm(5), backgroundColor: '#ffffff' } },
+    h(Image, { src: jpg(warrantyGrid()), style: { width: '100%', height: '100%', objectFit: 'contain' } }),
+  )
+}
+
 function historyPage(frame: Frame, content: BrochureContent) {
   const history = content.history
   if (!history) return null
@@ -824,6 +845,7 @@ export async function renderBrochurePdf(dossier: VehicleDossier, content: Brochu
     allPhotosPage(frame, assets),
     historyPage(frame, content),
     warrantyPage(frame, dossier, content),
+    warrantyGridPage(),
   )
 
   const buffer = await renderToBuffer(document as React.ReactElement<React.ComponentProps<typeof Document>>)
