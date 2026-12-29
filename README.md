@@ -471,6 +471,24 @@ de la veille. Mêmes formules que le tableau de bord (`src/lib/daily-report.ts`)
   le Vault (`rapport_token`) ; la route n'envoie que si l'heure de Paris est 9 h, donc une seule
   des deux passe selon la saison. Journal : `select * from cron.job_run_details order by start_time desc`.
 
+### Classement entre agences (depuis le 29 décembre 2026)
+
+Onglet « Classement », ouvert à toute l'équipe (commerciaux compris) : un tableau des agences
+côte à côte, puis tous les commerciaux de toutes les agences classés sur le critère choisi —
+ventes, CA HT, garanties, avis Google, entrées en mandat, leads traités, RDV pris, plaquettes
+PDF produites. Période au choix (mois, année, entre deux dates). Uniquement des chiffres
+d'activité : ni commission, ni charges, ni rentabilité, aucun nom de client. Mêmes règles que
+le tableau de bord (`src/lib/ranking.ts`).
+
+- Chaque site calcule ses chiffres avec sa propre base et les donne aux autres par
+  `GET /api/agence/classement/partage?from=AAAA-MM-JJ&to=AAAA-MM-JJ`, protégée par
+  `Authorization: Bearer <CLASSEMENT_TOKEN>`.
+- Variables Vercel : `CLASSEMENT_TOKEN` (même valeur sur tous les sites qui se comparent) et
+  `CLASSEMENT_PARTENAIRES` (adresses des autres espaces agence, séparées par des virgules).
+  Sans elles, l'onglet n'affiche que cette agence.
+- Une agence partenaire qui ne répond pas n'empêche pas l'affichage : un bandeau signale que
+  le classement est incomplet.
+
 ## Plaquette PDF
 
 Onglet **Plaquette PDF** du tableau (`leads.<domaine>/plaquette`) : on colle le lien d'une fiche

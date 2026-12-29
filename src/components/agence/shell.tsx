@@ -62,6 +62,15 @@ const NAV: NavItem[] = [
     ),
   },
   {
+    page: 'classement',
+    label: 'Classement',
+    icon: (
+      <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" {...stroke} aria-hidden="true">
+        <path d="M6 3.5h8v4a4 4 0 01-8 0v-4zM6 5H3.5a2.5 2.5 0 002.7 2.5M14 5h2.5a2.5 2.5 0 01-2.7 2.5M10 11.5v3M7 17h6M8 14.5h4" />
+      </svg>
+    ),
+  },
+  {
     page: 'prospection',
     label: 'Prospection',
     commercial: true,
