@@ -56,7 +56,10 @@ export async function middleware(request: NextRequest) {
 
   // Les routes API gardent leur chemin : les outils appellent /api/* depuis
   // le sous-domaine, une réécriture les enverrait vers /board/api/... (404).
-  if (tool && !pathname.startsWith('/api')) {
+  // Même chose pour l'image de partage du site (/opengraph-image), que les pages
+  // sans image propre annoncent sur leur sous-domaine : réécrite, elle rendait
+  // la page « introuvable » au lieu de l'image.
+  if (tool && !pathname.startsWith('/api') && pathname !== '/opengraph-image') {
     const rewritten = request.nextUrl.clone()
     rewritten.pathname = `${tool.path}${pathname === '/' ? '' : pathname}`
     response = NextResponse.rewrite(rewritten)
