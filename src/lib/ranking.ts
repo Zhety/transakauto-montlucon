@@ -129,11 +129,12 @@ export function sumFigures(list: RankingFigures[]): RankingFigures {
   return zero
 }
 
-export type RankingKey = 'sales' | 'revenueHt' | 'warranties' | 'reviews' | 'mandates' | 'leadsHandled' | 'leadsRdv' | 'plaquettes'
+export type RankingKey = 'sales' | 'revenueHt' | 'averageHt' | 'warranties' | 'reviews' | 'mandates' | 'leadsHandled' | 'leadsRdv' | 'plaquettes'
 
 export const RANKING_KEYS: { key: RankingKey; label: string }[] = [
   { key: 'sales', label: 'Ventes' },
   { key: 'revenueHt', label: 'CA HT' },
+  { key: 'averageHt', label: 'Marge HT moyenne' },
   { key: 'warranties', label: 'Garanties' },
   { key: 'reviews', label: 'Avis Google' },
   { key: 'mandates', label: 'Mandats' },
@@ -142,12 +143,18 @@ export const RANKING_KEYS: { key: RankingKey; label: string }[] = [
   { key: 'plaquettes', label: 'Plaquettes' },
 ]
 
+/** Marge HT moyenne par vente : le chiffre d'affaires HT divisé par le nombre de ventes (0 sans vente). */
+export const averageHt = (row: RankingFigures): number => (row.sales > 0 ? row.revenueHt / row.sales : 0)
+
+/** Valeur d'un critère pour une ligne. */
+export const rankingValue = (row: RankingFigures, key: RankingKey): number => (key === 'averageHt' ? averageHt(row) : row[key])
+
 /** Classe du plus grand au plus petit sur le critère ; à égalité, même rang, puis le chiffre d'affaires départage l'ordre. */
 export function rankBy<T extends RankingFigures>(rows: T[], key: RankingKey): (T & { rank: number })[] {
-  const sorted = [...rows].sort((a, b) => b[key] - a[key] || b.revenueHt - a.revenueHt || b.sales - a.sales)
+  const sorted = [...rows].sort((a, b) => rankingValue(b, key) - rankingValue(a, key) || b.revenueHt - a.revenueHt || b.sales - a.sales)
   let rank = 0
   return sorted.map((row, index) => {
-    if (index === 0 || row[key] !== sorted[index - 1][key]) rank = index + 1
+    if (index === 0 || rankingValue(row, key) !== rankingValue(sorted[index - 1], key)) rank = index + 1
     return { ...row, rank }
   })
 }

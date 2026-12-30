@@ -122,6 +122,8 @@ export async function POST(request: Request) {
     }
     const filename = (decode('x-plaquette-filename') ?? 'plaquette.pdf').replace(/[^A-Za-z0-9._-]/g, '_')
     const pdfPath = `${id}/${filename}`
+    // Absent tant que le programme local n'a pas été relancé : on ne l'efface pas.
+    const commercial = decode('x-plaquette-commercial')?.trim().slice(0, 120) || null
 
     // L'API Storage refuse parfois un dépôt quand son pool de connexions est
     // plein (« Too many connections issued to the database ») : on réessaie
@@ -145,6 +147,7 @@ export async function POST(request: Request) {
         note: decode('x-plaquette-note'),
         ref: decode('x-plaquette-ref'),
         title: decode('x-plaquette-title'),
+        ...(commercial ? { commercial } : {}),
         pdf_path: pdfPath,
         pdf_filename: filename,
         error: null,

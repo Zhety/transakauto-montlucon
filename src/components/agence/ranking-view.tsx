@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { addMonths, currentMonthKey, formatRate, monthRange } from '@/lib/agency'
 import { type Period, currentMonthPeriod, periodBounds, periodLabel } from '@/lib/agency-period'
-import { RANKING_KEYS, type RankingFigures, type RankingKey, type RankingResponse, rankBy, sumFigures } from '@/lib/ranking'
+import { RANKING_KEYS, type RankingFigures, type RankingKey, type RankingResponse, averageHt, rankBy, rankingValue, sumFigures } from '@/lib/ranking'
 import { PeriodPicker } from './period-picker'
 import { Money, cardCls, tdCls, tdRight, thCls, thRight } from './ui'
 
@@ -18,10 +18,12 @@ const warrantyCell = (row: RankingFigures) => (row.sales ? `${row.warranties} ·
 const reviewCell = (row: RankingFigures) => (row.reviewsPossible ? [`${row.reviews}/${row.reviewsPossible}`, stars(row)].filter(Boolean).join(' · ') : '—')
 const mandateCell = (row: RankingFigures) => (row.mandatesDecided ? `${row.mandates}/${row.mandatesDecided}` : '—')
 const leadCell = (row: RankingFigures) => (row.leads ? `${row.leadsHandled}/${row.leads}` : '—')
+const averageCell = (row: RankingFigures) => (row.sales ? <Money value={averageHt(row)} /> : '—')
 
 /** Le chiffre mis en avant pour le critère choisi. */
 function headline(row: RankingFigures, key: RankingKey): React.ReactNode {
   if (key === 'revenueHt') return <Money value={row.revenueHt} />
+  if (key === 'averageHt') return <Money value={averageHt(row)} />
   if (key === 'sales') return plural(row.sales, 'vente')
   if (key === 'warranties') return plural(row.warranties, 'garantie')
   if (key === 'reviews') return `${row.reviews} avis`
@@ -42,7 +44,8 @@ const agencyTag = (index: number) => `inline-block whitespace-nowrap rounded-ful
 /**
  * Onglet « Classement », ouvert à toute l'équipe : les agences côte à côte, puis
  * tous les commerciaux classés sur le critère choisi (ventes, chiffre d'affaires,
- * garanties, avis, mandats, leads, plaquettes). Chiffres d'activité seulement.
+ * marge HT moyenne par vente, garanties, avis, mandats, leads, plaquettes).
+ * Chiffres d'activité seulement.
  */
 export function RankingView({ userId, endpoint = '/api/agence/classement' }: { userId: string; endpoint?: string }) {
   const [period, setPeriod] = useState<Period>(currentMonthPeriod)
@@ -100,7 +103,7 @@ export function RankingView({ userId, endpoint = '/api/agence/classement' }: { u
   const unassigned = agencies
     .map((agency) => ({ agency: agency.agency, plaquettes: agency.totals.plaquettes - agency.sellers.reduce((sum, seller) => sum + seller.plaquettes, 0) }))
     .filter((item) => item.plaquettes > 0)
-  const podium = sellers.filter((row) => row.rank <= 3 && row[key] > 0).slice(0, 3)
+  const podium = sellers.filter((row) => row.rank <= 3 && rankingValue(row, key) > 0).slice(0, 3)
   const label = RANKING_KEYS.find((item) => item.key === key)?.label ?? ''
 
   return (
@@ -127,13 +130,14 @@ export function RankingView({ userId, endpoint = '/api/agence/classement' }: { u
           <section className={cardCls}>
             <h2 className="text-lg font-semibold tracking-tight">{agencies.length > 1 ? 'Les agences' : 'L’agence'}</h2>
             <div className="-mx-5 mt-2 overflow-x-auto px-5">
-              <table className="w-full min-w-[860px] text-[13px]">
+              <table className="w-full min-w-[960px] text-[13px]">
                 <thead>
                   <tr className="border-b border-line">
                     <th className={thCls}>Agence</th>
                     <th className={thRight}>Commerciaux</th>
                     <th className={thRight}>Ventes</th>
                     <th className={thRight}>CA HT</th>
+                    <th className={thRight} title="Marge HT moyenne par vente : CA HT ÷ ventes">Marge HT moy.</th>
                     <th className={thRight} title="Ventes avec une extension de garantie · part des ventes">Garanties</th>
                     <th className={thRight} title="Avis Google obtenus sur deux possibles par vente · note moyenne">Avis Google</th>
                     <th className={thRight} title="Entrées en mandat sur les rendez-vous call center dont l'issue est connue">Mandats</th>
@@ -151,6 +155,7 @@ export function RankingView({ userId, endpoint = '/api/agence/classement' }: { u
                       <td className={tdRight}>{agency.sellers.length}</td>
                       <td className={`${tdRight} ${lead(index, (row) => row.sales)}`}>{agency.totals.sales}</td>
                       <td className={`${tdRight} ${lead(index, (row) => row.revenueHt)}`}><Money value={agency.totals.revenueHt} /></td>
+                      <td className={`${tdRight} ${lead(index, averageHt)}`}>{averageCell(agency.totals)}</td>
                       <td className={`${tdRight} whitespace-nowrap ${lead(index, (row) => row.warranties)}`}>{warrantyCell(agency.totals)}</td>
                       <td className={`${tdRight} whitespace-nowrap ${lead(index, (row) => row.reviews)}`}>{reviewCell(agency.totals)}</td>
                       <td className={`${tdRight} whitespace-nowrap ${lead(index, (row) => row.mandates)}`}>{mandateCell(agency.totals)}</td>
@@ -167,6 +172,7 @@ export function RankingView({ userId, endpoint = '/api/agence/classement' }: { u
                       <td className={tdRight}>{agencies.reduce((sum, agency) => sum + agency.sellers.length, 0)}</td>
                       <td className={tdRight}>{total.sales}</td>
                       <td className={tdRight}><Money value={total.revenueHt} /></td>
+                      <td className={tdRight}>{averageCell(total)}</td>
                       <td className={`${tdRight} whitespace-nowrap`}>{warrantyCell(total)}</td>
                       <td className={`${tdRight} whitespace-nowrap`}>{reviewCell(total)}</td>
                       <td className={`${tdRight} whitespace-nowrap`}>{mandateCell(total)}</td>
@@ -222,15 +228,16 @@ export function RankingView({ userId, endpoint = '/api/agence/classement' }: { u
                 )}
 
                 <div className="-mx-5 mt-4 overflow-x-auto px-5">
-                  <table className="w-full min-w-[980px] text-[13px]">
+                  <table className="w-full min-w-[1080px] text-[13px]">
                     <thead>
                       <tr className="border-b border-line">
                         <th className={`${thCls} w-10`}>Rang</th>
                         <th className={thCls}>Commercial</th>
-                        <th className={`${thRight} min-[1340px]:hidden`}>{label}</th>
+                        <th className={`${thRight} min-[1440px]:hidden`}>{label}</th>
                         <th className={`${thCls} hidden md:table-cell`}>Agence</th>
                         <th className={thRight}>Ventes</th>
                         <th className={thRight}>CA HT</th>
+                        <th className={thRight} title="Marge HT moyenne par vente : CA HT ÷ ventes">Marge HT moy.</th>
                         <th className={thRight} title="Ventes avec une extension de garantie · part des ventes">Garanties</th>
                         <th className={thRight} title="Avis Google obtenus sur deux possibles par vente · note moyenne">Avis Google</th>
                         <th className={thRight} title="Entrées en mandat sur les rendez-vous call center dont l'issue est connue">Mandats</th>
@@ -245,17 +252,18 @@ export function RankingView({ userId, endpoint = '/api/agence/classement' }: { u
                         return (
                           <tr key={row.uid} className={`border-b border-line/70 last:border-0 ${row.mine ? 'bg-amber-50' : ''}`}>
                             <td className={tdCls}>
-                              <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${medal(row.rank, row[key] > 0)}`}>{row.rank}</span>
+                              <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${medal(row.rank, rankingValue(row, key) > 0)}`}>{row.rank}</span>
                             </td>
                             <td className={`${tdCls} whitespace-nowrap font-medium`}>
                               {row.name}
                               {row.mine && <span className="ml-2 rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-900">vous</span>}
                               <span className="mt-1 block md:hidden"><span className={agencyTag(row.agencyIndex)}>{row.agency}</span></span>
                             </td>
-                            <td className={`${tdRight} whitespace-nowrap font-semibold min-[1340px]:hidden ${row[key] > 0 ? 'text-accent-ink' : 'text-muted'}`}>{row[key] > 0 ? headline(row, key) : '—'}</td>
+                            <td className={`${tdRight} whitespace-nowrap font-semibold min-[1440px]:hidden ${rankingValue(row, key) > 0 ? 'text-accent-ink' : 'text-muted'}`}>{rankingValue(row, key) > 0 ? headline(row, key) : '—'}</td>
                             <td className={`${tdCls} hidden md:table-cell`}><span className={agencyTag(row.agencyIndex)}>{row.agency}</span></td>
                             <td className={`${tdRight} ${on('sales')}`}>{row.sales}</td>
                             <td className={`${tdRight} ${on('revenueHt')}`}><Money value={row.revenueHt} /></td>
+                            <td className={`${tdRight} ${on('averageHt')}`}>{averageCell(row)}</td>
                             <td className={`${tdRight} whitespace-nowrap ${on('warranties')}`}>{warrantyCell(row)}</td>
                             <td className={`${tdRight} whitespace-nowrap ${on('reviews')}`}>{reviewCell(row)}</td>
                             <td className={`${tdRight} whitespace-nowrap ${on('mandates')}`}>{mandateCell(row)}</td>

@@ -45,6 +45,8 @@ interface Produced {
   title: string
   agent: AgentKind | 'generique'
   note: string | null
+  /** Commercial du mandat (« Votre conseiller »), pour compter la plaquette à son nom. */
+  commercial: string | null
 }
 
 /** Fiche → dossier de travail → Claude Code → PDF. Repli générique si Claude Code échoue. */
@@ -87,6 +89,7 @@ async function produce(input: string, requestId: string, feesEur: number | null 
     title: `${dossier.make} ${dossier.model}`.trim() || dossier.title,
     agent: agent === 'local' ? 'local' : 'generique',
     note,
+    commercial: dossier.commercial,
   }
 }
 
@@ -140,6 +143,7 @@ async function handle(request: QueuedRequest) {
           'x-plaquette-ref': encodeURIComponent(produced.ref),
           'x-plaquette-title': encodeURIComponent(produced.title),
           ...(produced.note ? { 'x-plaquette-note': encodeURIComponent(produced.note.slice(0, 500)) } : {}),
+          ...(produced.commercial ? { 'x-plaquette-commercial': encodeURIComponent(produced.commercial.slice(0, 120)) } : {}),
         },
       })
     // Le PDF est déjà produit : si le dépôt échoue (stockage saturé, réseau),

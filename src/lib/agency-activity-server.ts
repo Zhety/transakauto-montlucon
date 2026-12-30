@@ -14,8 +14,9 @@ const fold = (value: string | null | undefined) =>
  * de l'espace agence. Le tableau des leads a ses propres comptes (`members`,
  * id = compte Supabase Auth) : on rapproche par la fiche reliée (`agency_users.member_id`),
  * puis par compte Auth (`agency_users.auth_id`), par e-mail de connexion, puis par prénom + nom. Un lead sans commercial affecté
- * revient à l'auteur de sa dernière note. Lecture avec la clé de service, réservée
- * aux pages admin.
+ * revient à l'auteur de sa dernière note. Une plaquette compte pour celui qui l'a
+ * demandée ; demandée depuis un compte partagé, pour le commercial du mandat
+ * (prénom + nom lus sur la fiche). Lecture avec la clé de service.
  */
 export async function loadAgencyActivity(users: AgencyUser[]): Promise<AgencyActivity> {
   if (!canWriteLeads) return { leads: [], plaquettes: [] }
@@ -25,7 +26,7 @@ export async function loadAgencyActivity(users: AgencyUser[]): Promise<AgencyAct
     admin.auth.admin.listUsers({ perPage: 500 }),
     admin.from('leads').select('id, status, assigned_to, created_at'),
     admin.from('lead_notes').select('lead_id, author_id, created_at').order('created_at', { ascending: false }),
-    admin.from('plaquettes').select('requested_by, requested_by_agency, created_at, status'),
+    admin.from('plaquettes').select('requested_by, requested_by_agency, commercial, created_at, status'),
   ])
 
   const emails = new Map((auth.data?.users ?? []).map((user) => [user.id, (user.email ?? '').toLowerCase()]))
@@ -51,7 +52,12 @@ export async function loadAgencyActivity(users: AgencyUser[]): Promise<AgencyAct
       return { status: lead.status, user_id: member ? (memberToUser.get(member) ?? null) : null, created_at: lead.created_at as string }
     }),
     plaquettes: (plaquettes ?? []).map((item) => ({
-      user_id: (item.requested_by_agency as string | null) ?? (item.requested_by ? (memberToUser.get(item.requested_by as string) ?? null) : null),
+      // Demandée depuis un compte qui n'est celui de personne (compte partagé) : elle compte pour le commercial du mandat.
+      user_id:
+        (item.requested_by_agency as string | null) ??
+        (item.requested_by ? memberToUser.get(item.requested_by as string) : undefined) ??
+        (item.commercial ? byName.get(fold(item.commercial as string)) : undefined) ??
+        null,
       created_at: item.created_at as string,
       ready: item.status === 'prete',
     })),
