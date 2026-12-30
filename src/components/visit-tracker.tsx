@@ -21,7 +21,8 @@ export function VisitTracker() {
     const host = window.location.hostname
     if (host.startsWith('agence.') || host.startsWith('leads.')) return
     const path = window.location.pathname
-    if (/^\/(agence|board|api)(\/|$)/.test(path)) return
+    // La page d'avis (/avis/<jeton>) n'est pas une page du site : pas de mesure.
+    if (/^\/(agence|board|api|avis)(\/|$)/.test(path)) return
 
     const body: Record<string, unknown> = { path, w: window.innerWidth }
     if (!firstPageSent) {

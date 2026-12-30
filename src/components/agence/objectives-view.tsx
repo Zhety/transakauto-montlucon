@@ -311,7 +311,17 @@ export function ObjectivesView({ user, users, initialSales, appointments, base }
         </>
       )}
 
-      {reviewing && <ReviewModal sale={reviewing} onSaved={upsert} onClose={() => setReviewing(null)} />}
+      {reviewing && (
+        <ReviewModal
+          sale={reviewing}
+          onSaved={upsert}
+          onUpdated={(sale) => {
+            setSales((list) => list.map((item) => (item.id === sale.id ? sale : item)))
+            setReviewing(sale)
+          }}
+          onClose={() => setReviewing(null)}
+        />
+      )}
     </div>
   )
 }

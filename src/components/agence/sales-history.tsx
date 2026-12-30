@@ -157,6 +157,7 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
           onEdit={(sale) => setModal(sale)}
           onRemove={(sale) => void remove(sale)}
           onReview={setReviewing}
+          onInvoiced={admin ? (sale) => setSales((list) => list.map((item) => (item.id === sale.id ? sale : item))) : undefined}
           onPreview={docs.setPreview}
           emptyText={sales.length === 0 ? 'Aucune vente pour l’instant. Ajoutez la première avec « + Vente ».' : query.trim() || draftsOnly ? 'Aucune vente ne correspond à ces filtres.' : `Aucune vente en ${monthLabel(month).toLowerCase()}.`}
         />
@@ -168,6 +169,10 @@ export function SalesHistory({ initialSales, initialDocuments, user, users }: { 
           onSaved={(sale) => {
             setSales((list) => list.map((item) => (item.id === sale.id ? sale : item)))
             setReviewing(null)
+          }}
+          onUpdated={(sale) => {
+            setSales((list) => list.map((item) => (item.id === sale.id ? sale : item)))
+            setReviewing(sale)
           }}
           onClose={() => setReviewing(null)}
         />

@@ -633,13 +633,17 @@ export function DashboardView({
 
       <section className={cardCls}>
         <h2 className="text-lg font-semibold tracking-tight">Véhicules vendus · {label.charAt(0).toLowerCase() + label.slice(1)}</h2>
-        <SalesTable sales={periodSales} mode={admin ? 'admin' : team ? 'referent' : 'commercial'} users={byId} userId={user.id} documents={bySale} onEdit={(sale) => setModal(sale)} onReview={setReviewing} onPreview={docs.setPreview} emptyText="Aucune vente sur cette période." />
+        <SalesTable sales={periodSales} mode={admin ? 'admin' : team ? 'referent' : 'commercial'} users={byId} userId={user.id} documents={bySale} onEdit={(sale) => setModal(sale)} onReview={setReviewing} onInvoiced={admin ? (sale) => setAllSales((list) => list.map((item) => (item.id === sale.id ? sale : item))) : undefined} onPreview={docs.setPreview} emptyText="Aucune vente sur cette période." />
         {reviewing && (
           <ReviewModal
             sale={reviewing}
             onSaved={(sale) => {
               setAllSales((list) => list.map((item) => (item.id === sale.id ? sale : item)))
               setReviewing(null)
+            }}
+            onUpdated={(sale) => {
+              setAllSales((list) => list.map((item) => (item.id === sale.id ? sale : item)))
+              setReviewing(sale)
             }}
             onClose={() => setReviewing(null)}
           />

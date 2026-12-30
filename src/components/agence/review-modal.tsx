@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { type AgencySale, REVIEW_PARTIES, REVIEW_PARTY_LABEL, type ReviewParty, buyerName, reviewOf } from '@/lib/agency'
+import { EMAIL_RE, type ReviewRequest, partyName } from '@/lib/review-request'
 import { createBrowserSupabase } from '@/lib/supabase'
 import { Modal, describeError, fieldCls, ghostBtn, labelCls, primaryBtn } from './ui'
 
@@ -42,17 +43,114 @@ function StarPicker({ value, onChange, id }: { value: number; onChange: (stars: 
 
 type Draft = Record<ReviewParty, { stars: number; text: string }>
 
+const day = (iso: string) => new Date(iso).toLocaleDateString('fr-FR')
+
+/**
+ * Demande d'avis par e-mail à l'une des deux personnes de la vente : adresse,
+ * bouton d'envoi, puis ce qu'elle a répondu sur notre page (note, et commentaire
+ * resté chez nous quand la note est de 1 à 4).
+ */
+function ReviewRequestPanel({ sale, party, requests, onSent }: { sale: AgencySale; party: ReviewParty; requests: ReviewRequest[]; onSent: (sale: AgencySale, request: ReviewRequest) => void }) {
+  const [email, setEmail] = useState((party === 'vendor' ? sale.vendor_email : sale.buyer_email) ?? '')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const known = Boolean(partyName(sale, party))
+  const last = requests[0] ?? null
+  const answered = requests.filter((request) => request.stars)
+
+  async function send() {
+    const to = email.trim()
+    if (!EMAIL_RE.test(to)) return setError('Adresse e-mail invalide.')
+    setSending(true)
+    setError(null)
+    try {
+      const response = await fetch('/api/agence/avis', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ saleId: sale.id, party, email: to }) })
+      const data = (await response.json().catch(() => null)) as { sale?: AgencySale; request?: ReviewRequest; error?: string } | null
+      if (!response.ok || !data?.sale || !data.request) throw new Error(data?.error ?? 'Envoi impossible.')
+      onSent(data.sale, data.request)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Envoi impossible.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div className="mb-4 rounded-xl bg-paper p-3">
+      <label className={labelCls} htmlFor={`mail-${party}`}>
+        Demander l&apos;avis par e-mail
+      </label>
+      {known ? (
+        <>
+          <input id={`mail-${party}`} type="email" autoComplete="off" placeholder="adresse@exemple.fr" className={fieldCls} value={email} onChange={(event) => setEmail(event.target.value)} />
+          <button type="button" onClick={() => void send()} disabled={sending || !email.trim()} className={`${primaryBtn} mt-2 w-full`}>
+            {sending ? 'Envoi…' : last ? 'Renvoyer la demande d’avis' : 'Envoyer la demande d’avis'}
+          </button>
+        </>
+      ) : (
+        <p className="text-xs text-muted">{party === 'vendor' ? 'Renseignez d’abord le vendeur sur la vente.' : 'Renseignez d’abord l’acheteur sur la vente.'}</p>
+      )}
+      {error && <p className="mt-2 text-xs text-red-700">{error}</p>}
+      {last && (
+        <p className="mt-2 text-xs text-muted">
+          Demande envoyée le {day(last.created_at)} à {last.email}
+          {requests.length > 1 ? ` (${requests.length} envois)` : ''}
+          {answered.length === 0 ? ' · pas encore de réponse' : ''}
+        </p>
+      )}
+      {answered.map((request) => (
+        <div key={request.id} className="mt-2 rounded-lg border border-line bg-white p-2.5 text-xs">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <Stars value={request.stars!} size="text-xs" />
+            <span className="text-muted">
+              {request.stars === 5 ? 'conduit(e) sur Google' : 'note restée chez nous'}
+              {request.rated_at ? ` · ${day(request.rated_at)}` : ''}
+            </span>
+          </p>
+          {request.comment && <p className="mt-1.5 whitespace-pre-wrap text-graphite">{request.comment}</p>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /**
  * Avis Google d'une vente : celui du vendeur (propriétaire) et celui de
  * l'acheteur, saisis quand ils arrivent. Étoiles + commentaire recopié.
  */
-export function ReviewModal({ sale, onSaved, onClose }: { sale: AgencySale; onSaved: (sale: AgencySale) => void; onClose: () => void }) {
+export function ReviewModal({
+  sale,
+  onSaved,
+  onUpdated,
+  onClose,
+}: {
+  sale: AgencySale
+  onSaved: (sale: AgencySale) => void
+  /** Vente modifiée sans fermer la fenêtre (demande d'avis envoyée). */
+  onUpdated?: (sale: AgencySale) => void
+  onClose: () => void
+}) {
   const [draft, setDraft] = useState<Draft>(() => ({
     vendor: { stars: sale.vendor_review_stars ?? 0, text: sale.vendor_review_text ?? '' },
     buyer: { stars: sale.buyer_review_stars ?? 0, text: sale.buyer_review_text ?? '' },
   }))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Demandes d'avis par e-mail : affichées seulement quand la fonction est réglée (lien Google + envoi de mails).
+  const [asking, setAsking] = useState<{ enabled: boolean; requests: ReviewRequest[] }>({ enabled: false, requests: [] })
+
+  useEffect(() => {
+    let alive = true
+    fetch(`/api/agence/avis?sale=${sale.id}`, { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { enabled?: boolean; requests?: ReviewRequest[] } | null) => {
+        if (alive && data) setAsking({ enabled: Boolean(data.enabled), requests: data.requests ?? [] })
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [sale.id])
 
   async function save() {
     setSaving(true)
@@ -84,6 +182,7 @@ export function ReviewModal({ sale, onSaved, onClose }: { sale: AgencySale; onSa
   return (
     <Modal title="Avis Google" subtitle={`${sale.vehicle}${sale.plate ? ` · ${sale.plate}` : ''}`} onClose={onClose} width="max-w-3xl">
       <p className="text-sm text-muted">Recopiez l&apos;avis laissé sur la fiche Google de l&apos;agence : le nombre d&apos;étoiles et le commentaire. Deux avis possibles par vente, l&apos;objectif est d&apos;en obtenir la moitié.</p>
+      {asking.enabled && <p className="mt-2 text-sm text-muted">La demande par e-mail conduit sur une page de notre site : à 5 étoiles la personne arrive sur notre fiche Google, de 1 à 4 son commentaire reste ici.</p>}
       <div className="mt-5 grid gap-6 md:grid-cols-2">
         {REVIEW_PARTIES.map((party) => (
           <fieldset key={party} className="rounded-2xl border border-line p-4">
@@ -91,6 +190,17 @@ export function ReviewModal({ sale, onSaved, onClose }: { sale: AgencySale; onSa
               {REVIEW_PARTY_LABEL[party]}
               {who[party] && <span className="ml-2 font-normal text-muted">{who[party]}</span>}
             </legend>
+            {(asking.enabled || asking.requests.some((request) => request.party === party)) && (
+              <ReviewRequestPanel
+                sale={sale}
+                party={party}
+                requests={asking.requests.filter((request) => request.party === party)}
+                onSent={(updated, request) => {
+                  setAsking((state) => ({ ...state, requests: [request, ...state.requests] }))
+                  onUpdated?.(updated)
+                }}
+              />
+            )}
             <p id={`stars-${party}`} className={labelCls}>
               Étoiles
             </p>
@@ -126,13 +236,30 @@ export function ReviewModal({ sale, onSaved, onClose }: { sale: AgencySale; onSa
 
 /** Cellule compacte : « V ★★★★☆ · A ★★★★★ », ou ce qu'il manque. */
 export function ReviewCell({ sale, onClick }: { sale: AgencySale; onClick?: () => void }) {
-  const items = REVIEW_PARTIES.map((party) => ({ party, review: reviewOf(sale, party) }))
+  const items = REVIEW_PARTIES.map((party) => ({
+    party,
+    review: reviewOf(sale, party),
+    asked: party === 'vendor' ? sale.vendor_review_asked_at : sale.buyer_review_asked_at,
+    feedback: party === 'vendor' ? sale.vendor_feedback_stars : sale.buyer_feedback_stars,
+  }))
   const content = (
     <span className="inline-flex flex-col gap-0.5">
-      {items.map(({ party, review }) => (
+      {items.map(({ party, review, asked, feedback }) => (
         <span key={party} className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs" title={review?.text ?? undefined}>
           <span className="w-3 text-muted">{party === 'vendor' ? 'V' : 'A'}</span>
-          {review ? <Stars value={review.stars} size="text-xs" /> : <span className="text-muted">—</span>}
+          {review ? (
+            <Stars value={review.stars} size="text-xs" />
+          ) : feedback ? (
+            <span className={feedback === 5 ? 'text-emerald-700' : 'text-amber-700'} title={feedback === 5 ? 'A choisi 5 étoiles sur notre page : conduit(e) sur Google' : 'Note donnée sur notre page, restée chez nous'}>
+              {feedback === 5 ? '5/5 → Google' : `${feedback}/5 chez nous`}
+            </span>
+          ) : asked ? (
+            <span className="text-muted" title="Demande d’avis envoyée par e-mail, pas encore de réponse">
+              demandé le {new Date(asked).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}
+            </span>
+          ) : (
+            <span className="text-muted">—</span>
+          )}
         </span>
       ))}
     </span>

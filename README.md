@@ -515,6 +515,29 @@ fois dans `network_mails` (migration 045). Le script ne modifie rien dans la bo�
 - Réglage `mails_reseau_depuis` : les mails reçus avant cette date restent en attente, sans lead.
 - Aucune lecture par un modèle : le format des mails est fixe.
 
+### Vente « facturée / terminée » (depuis le 31 décembre 2026)
+
+Dans le tableau des ventes vu par un administrateur (tableau de bord et historique), une colonne
+« Facturation » : un bouton pose l'état « Facturée / terminée » sur une vente validée, avec la date,
+et un lien l'annule. Les autres rôles ne voient pas la colonne et la base leur refuse le changement
+(`agency_sales.invoiced_at`, `invoiced_by`, migration 047). L'état ne modifie aucun chiffre.
+
+### Demande d'avis par e-mail (depuis le 31 décembre 2026)
+
+Dans la fenêtre « Avis Google » d'une vente, le commercial de la vente (ou un administrateur) saisit
+l'adresse du vendeur ou de l'acheteur et envoie la demande d'avis. Il suffit que la vente soit
+validée et que le nom de la personne soit renseigné ; les pièces du dossier n'ont pas à être au vert.
+
+- Le mail (`src/lib/review-request.ts`) mène à une page du site, `/avis/<identifiant>`, avec cinq
+  étoiles. À 5 étoiles, la personne est conduite sur la fiche Google de l'agence. De 1 à 4, elle
+  écrit un commentaire qui reste dans l'espace agence (fenêtre « Avis Google » de la vente).
+- Chaque envoi est une ligne de `review_requests` (migration 048) ; la vente retient l'adresse, la
+  date de la demande et la note donnée sur la page (colonne « Avis » : « demandé le … »,
+  « 3/5 chez nous », « 5/5 → Google »). L'avis réellement publié sur Google se recopie comme avant.
+- La fonction reste éteinte tant que le lien de la fiche Google n'est pas rangé dans
+  `agency_settings`, clé `avis_google_lien` (et que l'envoi de mails n'est pas réglé).
+- Routes : `GET|POST /api/agence/avis` (espace agence), `POST /api/avis` (page publique).
+
 ## Plaquette PDF
 
 Onglet **Plaquette PDF** du tableau (`leads.<domaine>/plaquette`) : on colle le lien d'une fiche

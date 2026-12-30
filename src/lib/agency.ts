@@ -148,6 +148,17 @@ export interface AgencySale {
   eplaque: boolean
   eplaque_ref: string | null
   eplaque_done_at: string | null
+  /** Vente « facturée / terminée » : posé par un administrateur (date, auteur). Aucun effet sur les chiffres. */
+  invoiced_at: string | null
+  invoiced_by: string | null
+  /** Adresses e-mail du vendeur et de l'acheteur, pour la demande d'avis. */
+  vendor_email: string | null
+  buyer_email: string | null
+  /** Demande d'avis par e-mail : date du dernier envoi, et dernière note donnée sur la page du site (1 à 5). */
+  vendor_review_asked_at: string | null
+  buyer_review_asked_at: string | null
+  vendor_feedback_stars: number | null
+  buyer_feedback_stars: number | null
   created_at: string
   updated_at: string
 }

@@ -2,16 +2,65 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useState } from 'react'
 import { type AgencySale, type AgencySaleDocument, type AgencyUser, agentShare, buyerName, computeSale, docsRequired, dossierValidated, formatDay, formatEuros, greenKinds, requiredKinds, sumSales } from '@/lib/agency'
+import { createBrowserSupabase } from '@/lib/supabase'
 import { DossierDots } from './documents'
 import { ReviewCell } from './review-modal'
-import { CheckChip, IconPaperclip, Money, linkBtn, tdCls, tdRight, thCls, thRight } from './ui'
+import { CheckChip, IconPaperclip, Money, describeError, linkBtn, tdCls, tdRight, thCls, thRight } from './ui'
 
 /** La pièce la plus parlante d'une vente : un écart avant un conforme, le plus récent sinon. */
 export function leadDocument(docs: AgencySaleDocument[] | undefined): AgencySaleDocument | null {
   if (!docs?.length) return null
   const rank = { ecart: 0, doute: 1, illisible: 1, erreur: 2, en_cours: 3, en_attente: 4, conforme: 5 }
   return [...docs].sort((a, b) => rank[a.check_status] - rank[b.check_status] || b.created_at.localeCompare(a.created_at))[0]
+}
+
+/**
+ * État « facturée / terminée » d'une vente, réservé aux administrateurs (la base
+ * refuse le changement aux autres rôles) : un bouton pour le poser, la date et
+ * un lien pour le retirer une fois posé.
+ */
+function InvoiceCell({ sale, userId, onChanged }: { sale: AgencySale; userId?: string; onChanged: (sale: AgencySale) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function set(invoiced: boolean) {
+    if (!invoiced && !window.confirm('Retirer l’état « facturée / terminée » de cette vente ?')) return
+    setBusy(true)
+    setError(null)
+    const { data, error: dbError } = await createBrowserSupabase()
+      .from('agency_sales')
+      .update({ invoiced_at: invoiced ? new Date().toISOString() : null, invoiced_by: invoiced ? (userId ?? null) : null })
+      .eq('id', sale.id)
+      .select('*')
+      .single()
+    setBusy(false)
+    if (dbError || !data) return setError(describeError(dbError ?? "la base n'a rien enregistré"))
+    onChanged(data as AgencySale)
+  }
+
+  if (sale.draft) return <span className="text-xs text-muted">—</span>
+  return (
+    <>
+      {sale.invoiced_at ? (
+        <>
+          <span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Facturée / terminée</span>
+          <span className="mt-0.5 block text-[11px] text-muted">
+            le {new Date(sale.invoiced_at).toLocaleDateString('fr-FR')} ·{' '}
+            <button type="button" onClick={() => void set(false)} disabled={busy} className="cursor-pointer underline-offset-2 hover:text-ink hover:underline">
+              annuler
+            </button>
+          </span>
+        </>
+      ) : (
+        <button type="button" onClick={() => void set(true)} disabled={busy} className="cursor-pointer whitespace-nowrap rounded-full border border-line bg-white px-2.5 py-1 text-xs font-medium text-graphite transition-colors hover:border-ink hover:text-ink disabled:opacity-60">
+          {busy ? 'Enregistrement…' : 'Passer en facturée'}
+        </button>
+      )}
+      {error && <span className="mt-0.5 block max-w-40 whitespace-normal text-[11px] text-red-700">{error}</span>}
+    </>
+  )
 }
 
 /**
@@ -28,6 +77,7 @@ export function SalesTable({
   onEdit,
   onRemove,
   onReview,
+  onInvoiced,
   onPreview,
   emptyText = 'Aucune vente.',
 }: {
@@ -41,6 +91,8 @@ export function SalesTable({
   onRemove?: (sale: AgencySale) => void
   /** Saisie des avis Google (vendeur, acheteur) de la vente. */
   onReview?: (sale: AgencySale) => void
+  /** Administrateur : la vente vient de passer en « facturée / terminée » (ou d'en sortir). Affiche la colonne. */
+  onInvoiced?: (sale: AgencySale) => void
   onPreview: (doc: AgencySaleDocument) => void
   emptyText?: string
 }) {
@@ -48,6 +100,7 @@ export function SalesTable({
   const admin = mode === 'admin'
   const team = mode !== 'commercial'
   const actions = Boolean(onEdit || onRemove)
+  const invoicing = admin && Boolean(onInvoiced)
   // Fiche véhicule de l'espace agence : même base que la page courante (/agence sur le domaine principal, rien sur agence.).
   const pathname = usePathname()
   const vehiclesBase = `${pathname.startsWith('/agence') ? '/agence' : ''}/vehicules`
@@ -65,7 +118,7 @@ export function SalesTable({
 
   return (
     <div className="-mx-5 mt-3 overflow-x-auto px-5">
-      <table className={`w-full text-[13px] ${admin ? 'min-w-[1400px]' : team ? 'min-w-[1180px]' : 'min-w-[1080px]'}`}>
+      <table className={`w-full text-[13px] ${admin ? (invoicing ? 'min-w-[1540px]' : 'min-w-[1400px]') : team ? 'min-w-[1180px]' : 'min-w-[1080px]'}`}>
         <thead>
           <tr className="border-b border-line">
             <th className={thCls}>Date</th>
@@ -74,6 +127,7 @@ export function SalesTable({
             <th className={thCls}>Vendeur / Acheteur</th>
             <th className={thCls}>Dossier</th>
             <th className={thCls} title="Avis Google du vendeur (V) et de l'acheteur (A)">Avis</th>
+            {invoicing && <th className={thCls} title="Vente facturée et terminée, état posé par un administrateur">Facturation</th>}
             <th className={thRight}>Total TTC</th>
             <th className={thRight}>CA HT</th>
             <th className={thRight} title="Prix de vente TTC de la garantie (marge + achat)">Garantie vendue</th>
@@ -159,6 +213,11 @@ export function SalesTable({
                   )}
                 </td>
                 <td className={`${tdCls} whitespace-nowrap`}>{sale.draft ? <span className="text-xs text-muted">—</span> : <ReviewCell sale={sale} onClick={onReview && mine ? () => onReview(sale) : undefined} />}</td>
+                {invoicing && (
+                  <td className={`${tdCls} whitespace-nowrap`}>
+                    <InvoiceCell sale={sale} userId={userId} onChanged={onInvoiced!} />
+                  </td>
+                )}
                 <td className={tdRight}>
                   <Money value={figures.totalTtc} />
                 </td>
@@ -214,7 +273,7 @@ export function SalesTable({
         </tbody>
         <tfoot>
           <tr className="border-t border-line font-semibold">
-            <td className={tdCls} colSpan={team ? 6 : 5}>
+            <td className={tdCls} colSpan={(team ? 6 : 5) + (invoicing ? 1 : 0)}>
               Total · {counted.length} vente{counted.length > 1 ? 's' : ''}
               {drafts > 0 && <span className="ml-2 text-xs font-normal text-muted">+ {drafts} brouillon{drafts > 1 ? 's' : ''} non compté{drafts > 1 ? 's' : ''}</span>}
               {hidden > 0 && <span className="ml-2 text-xs font-normal text-muted">commission hors {hidden} dossier{hidden > 1 ? 's' : ''} non validé{hidden > 1 ? 's' : ''}</span>}
