@@ -118,7 +118,16 @@ export interface DailyReport {
   }
   /** Mandats en stock sur mytransak : total, et libellés non rapprochés d'un commercial ; null si mytransak n'a pas répondu. */
   stock: { total: number; unmatched: { label: string; count: number }[] } | null
+  /**
+   * Leads du tableau encore « À traiter », toutes dates confondues : combien, combien attendent
+   * depuis plus de 48 h, jour du plus ancien, et répartition par commercial quand ils sont
+   * attribués ; null si le tableau n'a pas été lu.
+   */
+  leads: { pending: number; late: number; oldest: string | null; bySeller: { name: string; count: number }[]; unassigned: number } | null
 }
+
+/** Au-delà de ce délai, un lead « À traiter » est compté en retard. */
+export const LEAD_LATE_HOURS = 48
 
 export interface DailyReportInput {
   now?: Date
@@ -129,9 +138,11 @@ export interface DailyReportInput {
   appointments: AgencyAppointment[]
   /** Mandats en stock mytransak par commercial (id agency_users) ; null si la lecture a échoué. */
   stock: { byUser: Map<string, number>; unmatched: Map<string, number> } | null
+  /** Leads du tableau encore « À traiter » (commercial attribué ou null, date de réception) ; null si la lecture a échoué. */
+  pendingLeads?: { user_id: string | null; created_at: string }[] | null
 }
 
-export function buildDailyReport({ now = new Date(), users, sales, appointments, stock }: DailyReportInput): DailyReport {
+export function buildDailyReport({ now = new Date(), users, sales, appointments, stock, pendingLeads = null }: DailyReportInput): DailyReport {
   const clock = parisClock(now)
   const monthStart = `${clock.day.slice(0, 7)}-01`
   const nowMs = now.getTime()
@@ -183,6 +194,21 @@ export function buildDailyReport({ now = new Date(), users, sales, appointments,
     .map(sellerReport)
     .sort((a, b) => b.revenueHt - a.revenueHt || b.sales - a.sales || a.name.localeCompare(b.name))
 
+  const leadsBySeller = new Map<string, number>()
+  for (const lead of pendingLeads ?? []) if (lead.user_id) leadsBySeller.set(lead.user_id, (leadsBySeller.get(lead.user_id) ?? 0) + 1)
+  const lateBefore = nowMs - LEAD_LATE_HOURS * 3_600_000
+  const leads = pendingLeads
+    ? {
+        pending: pendingLeads.length,
+        late: pendingLeads.filter((lead) => new Date(lead.created_at).getTime() < lateBefore).length,
+        oldest: pendingLeads.length ? parisDay(pendingLeads.reduce((min, lead) => (lead.created_at < min ? lead.created_at : min), pendingLeads[0].created_at)) : null,
+        bySeller: [...leadsBySeller.entries()]
+          .map(([id, count]) => ({ name: byId.get(id) ? agencyUserName(byId.get(id)!) : 'Compte retiré', count }))
+          .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+        unassigned: pendingLeads.filter((lead) => !lead.user_id).length,
+      }
+    : null
+
   const activeSellers = sellers.filter((row) => row.active).length
   const revenueHt = sellers.reduce((sum, row) => sum + row.revenueHt, 0)
   return {
@@ -207,6 +233,7 @@ export function buildDailyReport({ now = new Date(), users, sales, appointments,
           unmatched: [...stock.unmatched.entries()].map(([label, count]) => ({ label, count })),
         }
       : null,
+    leads,
   }
 }
 
@@ -228,6 +255,26 @@ function callCenterText(row: SellerReport): string {
   return `${c.mandateYes} oui M · ${c.mandateNo} non M · ${plural(c.callbacks, 'rappel')}`
 }
 
+const shortDate = (day: string) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long' }).format(new Date(`${day}T12:00:00Z`))
+
+/** « 12 depuis plus de 48 h · le plus ancien date du 20 décembre · Hugo 3 · non attribués 12 » ; vide s'il n'y a rien à traiter. */
+function leadsDetail(leads: NonNullable<DailyReport['leads']>): string {
+  if (!leads.pending) return ''
+  return [
+    leads.late ? `${leads.late} depuis plus de ${LEAD_LATE_HOURS} h` : `aucun depuis plus de ${LEAD_LATE_HOURS} h`,
+    leads.oldest ? `le plus ancien date du ${shortDate(leads.oldest)}` : '',
+    ...(leads.bySeller.length ? [...leads.bySeller.map((item) => `${item.name} ${item.count}`), leads.unassigned ? `non attribués ${leads.unassigned}` : ''] : []),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function leadsText(report: DailyReport): string {
+  if (!report.leads) return 'Leads à traiter : tableau non lu'
+  const detail = leadsDetail(report.leads)
+  return `Leads à traiter : ${report.leads.pending}${detail ? ` (${detail})` : ''}`
+}
+
 export function reportSubject(report: DailyReport): string {
   const t = report.totals
   return `Point du jour ${longDate(report.day)} · ${plural(t.sales, 'vente')} · ${euros(t.revenueHt)} HT`
@@ -242,6 +289,7 @@ export function reportText(report: DailyReport): string {
     `Agence : ${plural(t.sales, 'vente')} · CA HT ${euros(t.revenueHt)} (objectif ${euros(REVENUE_TARGET_HT)} HT) · moyenne HT par vente ${euros(t.averagePerSale)} (objectif ${euros(SALE_AVERAGE_TARGET_HT)} HT)`,
     `Avis Google ${ratioText(t.reviews)} (objectif 50 %) · Garanties ${ratioText(t.warranty)} (objectif 30 %)`,
     `Mandats en stock mytransak : ${report.stock ? plural(report.stock.total, 'voiture') : 'non lu'} · RDV call center du mois : ${t.rdv}${t.callbacksLate ? ` · rappels en retard : ${t.callbacksLate}` : ''}`,
+    leadsText(report),
     '',
   ]
   for (const row of report.sellers) {
@@ -318,6 +366,15 @@ export function reportHtml(report: DailyReport): string {
         ${kpi('Call center', `${t.rdv}`, `RDV du mois · ${t.mandates.count} oui M · ${t.mandates.total - t.mandates.count} non M${t.callbacksLate ? ` · <span style="color:#c40074">${plural(t.callbacksLate, 'rappel')} en retard</span>` : ''}`)}
         ${kpi('Entrées en mandat', t.mandates.total ? esc(formatRate(t.mandates.rate)) : '—', `sur les RDV call center décidés${t.mandates.pending ? ` · ${t.mandates.pending} sans réponse` : ''}`)}
       </tr></table>
+
+      <div style="margin:10px 16px 0;padding:12px 14px;border:1px solid ${report.leads?.late ? '#f3b6d9' : '#e2e7f1'};border-radius:10px;background:${report.leads?.late ? '#fdf2f8' : '#ffffff'}">
+        <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8e949d">Leads à traiter</div>
+        <div style="margin-top:4px;font-size:14px;color:#000">
+          <span style="font-size:20px;font-weight:600;${report.leads?.late ? 'color:#c40074' : ''}">${report.leads ? report.leads.pending : '—'}</span>
+          <span style="color:#3d4450">&nbsp;${report.leads ? esc(leadsDetail(report.leads) || 'tout est traité') : 'tableau des leads non lu ce matin'}</span>
+        </div>
+        <div style="${muted};margin-top:4px"><a href="https://leads.transakautomontlucon.com" style="color:#000">Ouvrir le tableau des leads</a></div>
+      </div>
 
       <div style="padding:14px 16px 4px">
         <table style="width:100%;border-collapse:collapse">

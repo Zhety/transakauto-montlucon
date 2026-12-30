@@ -1,10 +1,12 @@
 import { z } from 'zod'
 
-export type LeadIntent = 'estimation' | 'reprise'
+/** « contact » : question d'un acheteur sur une annonce, reçue du site du réseau (jamais créée par les formulaires du site). */
+export type LeadIntent = 'estimation' | 'reprise' | 'contact'
 
 export const INTENT_LABELS: Record<LeadIntent, string> = {
   estimation: "Demande d'estimation",
   reprise: 'Demande de reprise',
+  contact: 'Question d’un acheteur',
 }
 
 /** Mobile ou fixe français, tolérant sur les séparateurs et le préfixe +33. */
@@ -108,8 +110,9 @@ const yesNo = (value?: boolean) => (value === undefined ? '—' : value ? 'Oui' 
 type Nullable<T> = T | null | undefined
 export type LeadLike = Omit<
   LeadInput,
-  'make' | 'model' | 'year' | 'mileageKm' | 'fuel' | 'gearbox' | 'condition' | 'phone' | 'postalCode' | 'lastName'
+  'intent' | 'make' | 'model' | 'year' | 'mileageKm' | 'fuel' | 'gearbox' | 'condition' | 'phone' | 'postalCode' | 'lastName'
 > & {
+  intent: LeadIntent
   make?: Nullable<string>
   model?: Nullable<string>
   year?: Nullable<number>

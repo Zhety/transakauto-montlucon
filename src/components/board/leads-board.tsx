@@ -524,10 +524,10 @@ export function LeadsBoard({
                         <p className="truncate text-sm font-semibold">{vehicleLabel(lead)}</p>
                         <span
                           className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                            lead.intent === 'reprise' ? 'bg-ink text-white' : 'bg-accent-soft text-accent-ink'
+                            lead.intent === 'reprise' ? 'bg-ink text-white' : lead.intent === 'contact' ? 'bg-sky-50 text-sky-700' : 'bg-accent-soft text-accent-ink'
                           }`}
                         >
-                          {lead.intent === 'reprise' ? 'Reprise' : 'Estim.'}
+                          {lead.intent === 'reprise' ? 'Reprise' : lead.intent === 'contact' ? 'Acheteur' : 'Estim.'}
                         </span>
                       </div>
 

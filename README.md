@@ -459,7 +459,10 @@ en cours, commercial par commercial : ventes, CA HT (et moyennes par commercial 
 entrées en mandat déclarées sur les RDV call center, avis Google obtenus sur les deux possibles
 par vente (avec %), garanties vendues (avec % des ventes), suivi call center (RDV du mois, à
 venir, mandat oui / non / sans réponse, rappels à faire et en retard), stock en ligne et ventes
-de la veille. Mêmes formules que le tableau de bord (`src/lib/daily-report.ts`).
+de la veille. Mêmes formules que le tableau de bord (`src/lib/daily-report.ts`). Depuis le
+31 décembre 2026, un encadré « Leads à traiter » : combien de leads du tableau sont encore
+« À traiter », combien attendent depuis plus de 48 h, la date du plus ancien, et la répartition
+par commercial quand ils sont attribués.
 
 - Route : `GET /api/agence/rapport` avec `Authorization: Bearer <RAPPORT_TOKEN>` (variable Vercel).
   `?dry=1` renvoie le HTML sans envoyer, `?force=1` envoie hors créneau, `?to=a@b.fr` remplace
@@ -507,7 +510,8 @@ fois dans `network_mails` (migration 045). Le script ne modifie rien dans la bo�
 - Mails retenus : ceux de l'adresse d'envoi du site du réseau. Objet « ESTIMATION - … » : un lead
   « estimation » est créé dans le tableau (`src/lib/network-mail.ts`), daté de la réception du
   mail, origine « Site du réseau transakauto.com », sans e-mail de notification (l'agence a déjà
-  le mail). Objet « CONTACT - … » (question d'un acheteur sur une annonce) : gardé, sans lead.
+  le mail). Objet « CONTACT - … » (question d'un acheteur sur une annonce) : un lead
+  « contact » (pastille « Acheteur » dans le tableau, migration 046), avec l'annonce et le message.
 - Réglage `mails_reseau_depuis` : les mails reçus avant cette date restent en attente, sans lead.
 - Aucune lecture par un modèle : le format des mails est fixe.
 

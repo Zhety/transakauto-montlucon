@@ -5,15 +5,15 @@
  *
  *   « ESTIMATION - MARQUE MODÈLE - Nom Prénom »  demande d'estimation d'un vendeur :
  *       une ligne par champ, « Libellé valeur » → lead du tableau ;
- *   « CONTACT - … »  question d'un acheteur sur une annonce : pas un lead vendeur,
- *       laissé de côté ;
+ *   « CONTACT - … »  question d'un acheteur sur une annonce : un libellé entre
+ *       astérisques, sa valeur sur les lignes suivantes → lead « contact » ;
  *   autre objet : format inconnu.
  */
 import { FUELS, GEARBOXES } from './lead'
 
 /** Ligne à insérer dans `leads` (colonnes de la table), sans date ni identifiant. */
 export interface NetworkLeadRow {
-  intent: 'estimation'
+  intent: 'estimation' | 'contact'
   make: string | null
   model: string | null
   version: string | null
@@ -28,12 +28,13 @@ export interface NetworkLeadRow {
   email: string
   phone: string | null
   postal_code: string | null
+  city: string | null
   message: string | null
   source: string
   utm: Record<string, string> | null
 }
 
-export type NetworkMail = { kind: 'estimation'; row: NetworkLeadRow } | { kind: 'contact' } | { kind: 'inconnu'; reason: string }
+export type NetworkMail = { kind: 'estimation' | 'contact'; row: NetworkLeadRow } | { kind: 'inconnu'; reason: string }
 
 export const NETWORK_SOURCE = 'Site du réseau transakauto.com'
 
@@ -82,6 +83,12 @@ function fuelOf(value: string): (typeof FUELS)[number] | null {
   return null
 }
 
+/** Le formulaire écrit parfois le code postal comme un nombre (« 3,190 ») : on rétablit les cinq chiffres. */
+function postalOf(value: string | undefined): string | null {
+  const postal = digits(value)
+  return postal && postal.length <= 5 ? postal.padStart(5, '0') : null
+}
+
 function gearboxOf(value: string): (typeof GEARBOXES)[number] | null {
   if (/auto/i.test(value)) return 'Automatique'
   if (/manu/i.test(value)) return 'Manuelle'
@@ -118,7 +125,6 @@ function parseEstimation(body: string): NetworkMail {
 
   const year = Number(digits(fields.get('Année de mise en circulation')))
   const mileage = digits(fields.get('Kilométrage'))
-  const postal = digits(fields.get('Code postal'))
   const energy = clean(fields.get('Énergie'))
   const fuel = energy ? fuelOf(energy) : null
   const history = clean(fields.get("Historique d'entretien"))
@@ -165,8 +171,74 @@ function parseEstimation(body: string): NetworkMail {
       last_name: capped(clean(fields.get('Nom')), 60) || null,
       email: capped(email, 160),
       phone: clean(fields.get('Téléphone')).replace(/\s+/g, '') || null,
-      // Le formulaire écrit parfois le code postal comme un nombre (« 3,190 ») : on rétablit les cinq chiffres.
-      postal_code: postal && postal.length <= 5 ? postal.padStart(5, '0') : null,
+      postal_code: postalOf(fields.get('Code postal')),
+      city: null,
+      message: message ? capped(message, 2000) : null,
+      source: NETWORK_SOURCE,
+      utm: Object.keys(utm).length ? utm : null,
+    },
+  }
+}
+
+/** Formulaire de contact : « *Libellé* » sur une ligne, la valeur sur les suivantes, jusqu'au libellé suivant. */
+function parseContact(body: string): NetworkMail {
+  const fields = new Map<string, string>()
+  let current: string | null = null
+  let softWrap = false
+  for (const raw of body.split('\n')) {
+    const line = raw.trim()
+    const label = /^\*([^*]+)\*$/.exec(line)
+    if (label) {
+      current = label[1].replace(/\s*\(HandL\)$/, '').trim()
+      if (fields.has(current)) current = null
+      else fields.set(current, '')
+    } else if (current && line) {
+      const before = fields.get(current) ?? ''
+      fields.set(current, before ? `${before}${softWrap ? ' ' : '\n'}${line}` : line)
+    }
+    softWrap = raw.endsWith(' ')
+  }
+
+  const email = clean(fields.get('E-mail')).toLowerCase()
+  const firstName = clean(fields.get('Prénom'))
+  if (!firstName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { kind: 'inconnu', reason: 'prénom ou e-mail introuvable' }
+
+  // « CUPRA FORMENTOR VZ 245ch … » avec le type « FORMENTOR » → marque CUPRA, modèle FORMENTOR, le reste en version.
+  const listing = clean(fields.get('Nom véhicule'))
+  const type = clean(fields.get('Type véhicule'))
+  const at = type ? listing.toUpperCase().indexOf(type.toUpperCase()) : -1
+  const make = at > 0 ? listing.slice(0, at).trim() : ''
+  const version = at >= 0 ? listing.slice(at + type.length).replace(/^[\s-]+/, '') : listing
+
+  const subject = clean(fields.get('Sujet de votre demande')).replace(/\s*-\s*ID\s*:\s*$/i, '')
+  const text = (fields.get('Message') ?? '').trim()
+  const message = [text, subject ? `Sujet : ${subject}` : '', listing ? `Annonce : ${listing}` : ''].filter(Boolean).join('\n')
+
+  const utm: Record<string, string> = {}
+  for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'traffic_source', 'organic_source_str']) {
+    const value = clean(fields.get(key))
+    if (value) utm[key] = capped(value, 200)
+  }
+
+  return {
+    kind: 'contact',
+    row: {
+      intent: 'contact',
+      make: capped(make, 40) || null,
+      model: capped(type, 60) || null,
+      version: capped(version, 80) || null,
+      year: null,
+      mileage_km: null,
+      fuel: null,
+      gearbox: null,
+      plate: null,
+      service_history: null,
+      first_name: capped(firstName, 60),
+      last_name: capped(clean(fields.get('Nom')), 60) || null,
+      email: capped(email, 160),
+      phone: clean(fields.get('Téléphone')).replace(/\s+/g, '') || null,
+      postal_code: postalOf(fields.get('Code Postal')),
+      city: capped(clean(fields.get('Ville')), 80) || null,
       message: message ? capped(message, 2000) : null,
       source: NETWORK_SOURCE,
       utm: Object.keys(utm).length ? utm : null,
@@ -178,6 +250,6 @@ function parseEstimation(body: string): NetworkMail {
 export function parseNetworkMail(subject: string, body: string): NetworkMail {
   const title = subject.trim()
   if (/^ESTIMATION\b/i.test(title)) return parseEstimation(body.replace(/\r\n/g, '\n'))
-  if (/^CONTACT\b/i.test(title)) return { kind: 'contact' }
+  if (/^CONTACT\b/i.test(title)) return parseContact(body.replace(/\r\n/g, '\n'))
   return { kind: 'inconnu', reason: 'objet non reconnu' }
 }

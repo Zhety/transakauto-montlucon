@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { type AgencyAppointment, type AgencySale, type AgencyUser } from '@/lib/agency'
+import { loadAgencyActivity } from '@/lib/agency-activity-server'
 import { REPORT_RECIPIENTS_KEY, buildDailyReport, parisClock, reportHtml, reportSubject, reportText } from '@/lib/daily-report'
 import { isSmtpConfigured, sendMail } from '@/lib/mail'
 import { fetchMandateStock, mandatesBySeller } from '@/lib/mytransak-stock'
@@ -76,12 +77,17 @@ export async function GET(request: Request) {
   if (dbError) return failure(dbError.message)
 
   const userList = (users.data ?? []) as AgencyUser[]
+  // Leads encore « À traiter », rattachés aux commerciaux comme dans l'espace agence ; le rapport part même si la lecture échoue.
+  const pendingLeads = await loadAgencyActivity(userList)
+    .then((activity) => activity.leads.filter((lead) => lead.status === 'a_traiter').map((lead) => ({ user_id: lead.user_id, created_at: lead.created_at })))
+    .catch(() => null)
   const report = buildDailyReport({
     now,
     users: userList,
     sales: (sales.data ?? []) as AgencySale[],
     appointments: (appointments.data ?? []) as AgencyAppointment[],
     stock: mandates ? mandatesBySeller(mandates, userList) : null,
+    pendingLeads,
   })
   const html = reportHtml(report)
   if (dry) return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })
@@ -110,6 +116,7 @@ export async function GET(request: Request) {
     revenueHt: Math.round(report.totals.revenueHt),
     stock: report.stock?.total ?? null,
     stockError,
+    leadsPending: report.leads?.pending ?? null,
     sellers: report.sellers.map((row) => ({ name: row.name, sales: row.sales, revenueHt: Math.round(row.revenueHt), stock: row.stock })),
   })
 }

@@ -23,8 +23,9 @@ export const dynamic = 'force-dynamic'
  * pas fixée. Le script la retient à la première réception et ne la change plus.
  *
  * À chaque appel, les mails complets pas encore traités deviennent des leads du
- * tableau (`src/lib/network-mail.ts`) : une demande d'estimation crée un lead
- * daté de la réception du mail, une question d'acheteur est laissée de côté.
+ * tableau (`src/lib/network-mail.ts`), datés de la réception du mail : une
+ * demande d'estimation crée un lead « estimation », la question d'un acheteur
+ * sur une annonce un lead « contact ».
  * Aucun e-mail n'est envoyé : l'agence a déjà le mail d'origine dans sa boîte.
  * Réglage `mails_reseau_depuis` (date ISO) : les mails reçus avant restent en
  * attente, sans lead.
@@ -45,10 +46,10 @@ async function processPending(admin: Admin, since: string | null): Promise<void>
 
   for (const mail of pending ?? []) {
     const parsed = parseNetworkMail(mail.subject as string, (mail.body as string | null) ?? '')
-    const status = parsed.kind === 'estimation' ? 'lead' : parsed.kind === 'contact' ? 'ignore' : 'illisible'
-    const note = parsed.kind === 'contact' ? 'Question d’un acheteur sur une annonce' : parsed.kind === 'inconnu' ? parsed.reason : null
+    const status = parsed.kind === 'inconnu' ? 'illisible' : 'lead'
+    const note = parsed.kind === 'inconnu' ? parsed.reason : null
     const { data: taken } = await admin.from('network_mails').update({ status, note }).eq('id', mail.id).eq('status', 'recu').select('id')
-    if (!taken?.length || parsed.kind !== 'estimation') continue
+    if (!taken?.length || parsed.kind === 'inconnu') continue
 
     const { data: lead, error: insertError } = await admin
       .from('leads')
