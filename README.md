@@ -493,6 +493,19 @@ le tableau de bord (`src/lib/ranking.ts`).
   le commercial du mandat : le programme local envoie son nom au dépôt du PDF
   (`plaquettes.commercial`, migration 044).
 
+### Demandes du site du réseau reçues par e-mail (depuis le 31 décembre 2026)
+
+Les demandes faites sur le site du réseau arrivent par e-mail dans la boîte Gmail de l'agence.
+Un script installé dans cette boîte (`scripts/gmail-leads.gs`, à coller dans script.google.com)
+les transmet toutes les cinq minutes à `POST /api/reseau/mails`, protégée par
+`Authorization: Bearer <MAILS_RESEAU_TOKEN>` (variable Vercel). Chaque mail est gardé une seule
+fois dans `network_mails` (migration 045). Le script ne modifie rien dans la boîte.
+
+- Premier passage : un aperçu (expéditeur, objet, date) des mails récents, pour reconnaître ceux
+  du réseau. Le filtre Gmail retenu est rangé dans `agency_settings`, clé `mails_reseau_filtre` ;
+  le script le reçoit une fois et ne le change plus (fonction `reinitialiser` pour repartir de zéro).
+- Aucune lecture par un modèle : le format des mails est fixe.
+
 ## Plaquette PDF
 
 Onglet **Plaquette PDF** du tableau (`leads.<domaine>/plaquette`) : on colle le lien d'une fiche
