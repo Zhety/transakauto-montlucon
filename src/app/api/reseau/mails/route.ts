@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { parseNetworkMail } from '@/lib/network-mail'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -21,9 +22,47 @@ export const dynamic = 'force-dynamic'
  * (réglage `mails_reseau_filtre` de `agency_settings`), null tant qu'elle n'est
  * pas fixée. Le script la retient à la première réception et ne la change plus.
  *
+ * À chaque appel, les mails complets pas encore traités deviennent des leads du
+ * tableau (`src/lib/network-mail.ts`) : une demande d'estimation crée un lead
+ * daté de la réception du mail, une question d'acheteur est laissée de côté.
+ * Aucun e-mail n'est envoyé : l'agence a déjà le mail d'origine dans sa boîte.
+ * Réglage `mails_reseau_depuis` (date ISO) : les mails reçus avant restent en
+ * attente, sans lead.
+ *
  * Jeton : `Authorization: Bearer <MAILS_RESEAU_TOKEN>`.
  */
 const FILTER_KEY = 'mails_reseau_filtre'
+const SINCE_KEY = 'mails_reseau_depuis'
+
+type Admin = ReturnType<typeof createAdminSupabase>
+
+/** Transforme les mails en attente en leads ; chaque mail n'est pris qu'une fois (passage de « recu » à un autre état). */
+async function processPending(admin: Admin, since: string | null): Promise<void> {
+  let query = admin.from('network_mails').select('id, subject, body, received_at').eq('kind', 'mail').eq('status', 'recu').order('received_at').limit(50)
+  if (since) query = query.gte('received_at', since)
+  const { data: pending, error } = await query
+  if (error) throw new Error(error.message)
+
+  for (const mail of pending ?? []) {
+    const parsed = parseNetworkMail(mail.subject as string, (mail.body as string | null) ?? '')
+    const status = parsed.kind === 'estimation' ? 'lead' : parsed.kind === 'contact' ? 'ignore' : 'illisible'
+    const note = parsed.kind === 'contact' ? 'Question d’un acheteur sur une annonce' : parsed.kind === 'inconnu' ? parsed.reason : null
+    const { data: taken } = await admin.from('network_mails').update({ status, note }).eq('id', mail.id).eq('status', 'recu').select('id')
+    if (!taken?.length || parsed.kind !== 'estimation') continue
+
+    const { data: lead, error: insertError } = await admin
+      .from('leads')
+      .insert({ ...parsed.row, created_at: mail.received_at })
+      .select('id')
+      .single()
+    if (insertError || !lead) {
+      console.error('[réseau] lead non créé', insertError?.message)
+      await admin.from('network_mails').update({ status: 'illisible', note: `Lead non créé : ${insertError?.message ?? 'erreur inconnue'}`.slice(0, 300) }).eq('id', mail.id)
+      continue
+    }
+    await admin.from('network_mails').update({ lead_id: lead.id }).eq('id', mail.id)
+  }
+}
 
 function authorized(request: Request): boolean {
   const expected = process.env.MAILS_RESEAU_TOKEN
@@ -72,8 +111,18 @@ export async function POST(request: Request) {
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 })
   }
 
-  const { data: setting, error } = await admin.from('agency_settings').select('value').eq('key', FILTER_KEY).maybeSingle()
+  const { data: settings, error } = await admin.from('agency_settings').select('key, value').in('key', [FILTER_KEY, SINCE_KEY])
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 })
-  const filtre = typeof setting?.value === 'string' && setting.value.trim() ? setting.value.trim() : null
-  return NextResponse.json({ ok: true, filtre, recus: messages.length })
+  const setting = (key: string) => {
+    const value = settings?.find((item) => item.key === key)?.value
+    return typeof value === 'string' && value.trim() ? value.trim() : null
+  }
+
+  try {
+    await processPending(admin, setting(SINCE_KEY))
+  } catch (cause) {
+    // Les mails sont enregistrés : le traitement sera repris au prochain passage.
+    console.error('[réseau] traitement des mails', cause)
+  }
+  return NextResponse.json({ ok: true, filtre: setting(FILTER_KEY), recus: messages.length })
 }

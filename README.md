@@ -504,6 +504,11 @@ fois dans `network_mails` (migration 045). Le script ne modifie rien dans la bo�
 - Premier passage : un aperçu (expéditeur, objet, date) des mails récents, pour reconnaître ceux
   du réseau. Le filtre Gmail retenu est rangé dans `agency_settings`, clé `mails_reseau_filtre` ;
   le script le reçoit une fois et ne le change plus (fonction `reinitialiser` pour repartir de zéro).
+- Mails retenus : ceux de l'adresse d'envoi du site du réseau. Objet « ESTIMATION - … » : un lead
+  « estimation » est créé dans le tableau (`src/lib/network-mail.ts`), daté de la réception du
+  mail, origine « Site du réseau transakauto.com », sans e-mail de notification (l'agence a déjà
+  le mail). Objet « CONTACT - … » (question d'un acheteur sur une annonce) : gardé, sans lead.
+- Réglage `mails_reseau_depuis` : les mails reçus avant cette date restent en attente, sans lead.
 - Aucune lecture par un modèle : le format des mails est fixe.
 
 ## Plaquette PDF
