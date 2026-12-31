@@ -68,6 +68,15 @@ export function vendorDocumentRefusal(sale: Pick<AgencySale, 'plate'>, doc: Agen
   return null
 }
 
+/**
+ * Ce qui empêche d'envoyer les deux pièces au vendeur, d'après les lignes du
+ * dossier (sans ouvrir les fichiers). Liste vide : le garde-fou passe.
+ */
+export function vendorDocumentsRefusals(sale: Pick<AgencySale, 'plate' | 'draft'>, docs: AgencySaleDocument[]): string[] {
+  if (sale.draft) return ['Vente encore en brouillon']
+  return VENDOR_DOCUMENT_KINDS.map((kind) => vendorDocumentRefusal(sale, documentOfKind(docs, kind), kind)).filter((reason): reason is string => Boolean(reason))
+}
+
 export interface VendorDocumentFile {
   kind: VendorDocumentKind
   documentId: string
@@ -83,14 +92,13 @@ export type VendorDocumentsResult = { ok: true; files: VendorDocumentFile[] } | 
  * réserve sur l'une des deux et rien n'est renvoyé.
  */
 export async function vendorDocuments(admin: SupabaseClient, sale: Pick<AgencySale, 'id' | 'plate' | 'draft'>): Promise<VendorDocumentsResult> {
-  if (sale.draft) return { ok: false, reasons: ['Vente encore en brouillon'] }
   const { data, error } = await admin.from('agency_sale_documents').select('*').eq('sale_id', sale.id).in('kind', VENDOR_DOCUMENT_KINDS)
   if (error) return { ok: false, reasons: [`Lecture du dossier impossible : ${error.message}`] }
   const docs = (data ?? []) as AgencySaleDocument[]
 
-  const chosen = VENDOR_DOCUMENT_KINDS.map((kind) => ({ kind, doc: documentOfKind(docs, kind) }))
-  const reasons = chosen.map(({ kind, doc }) => vendorDocumentRefusal(sale, doc, kind)).filter((reason): reason is string => Boolean(reason))
+  const reasons = vendorDocumentsRefusals(sale, docs)
   if (reasons.length) return { ok: false, reasons }
+  const chosen = VENDOR_DOCUMENT_KINDS.map((kind) => ({ kind, doc: documentOfKind(docs, kind) }))
 
   const plate = sale.plate?.trim().toUpperCase() ?? ''
   const files: VendorDocumentFile[] = []

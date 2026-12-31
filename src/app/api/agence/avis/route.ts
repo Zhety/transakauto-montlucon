@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { type AgencySale, type AgencyUser } from '@/lib/agency'
+import { type AgencySale, type AgencySaleDocument, type AgencyUser } from '@/lib/agency'
 import { getAgencySession } from '@/lib/agency-auth'
 import { isSmtpConfigured, sendMail } from '@/lib/mail'
 import { EMAIL_RE, REVIEW_ACTIVE_KEY, REVIEW_LINK_KEY, type ReviewRequest, partyName, reviewMail, reviewPageUrl, reviewPixelUrl } from '@/lib/review-request'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
+import { VENDOR_DOCUMENT_KINDS, VENDOR_DOCUMENT_PHRASE, vendorDocuments, vendorDocumentsRefusals } from '@/lib/vendor-documents'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -12,12 +13,17 @@ export const dynamic = 'force-dynamic'
 /**
  * Demande d'avis par e-mail (voir `src/lib/review-request.ts`).
  *
- *   GET  ?sale=<id>                    { enabled, requests } : la fonction est-elle réglée, et les demandes déjà envoyées pour cette vente
+ *   GET  ?sale=<id>                    { enabled, requests, vendorBlocked } : la fonction est-elle réglée, les demandes déjà envoyées pour cette vente, et ce qui empêche la demande au vendeur
  *   POST { saleId, party, email }      envoie le mail au vendeur ou à l'acheteur, retient l'adresse sur la vente
  *
  * Qui peut envoyer : un administrateur, le commercial de la vente ou celui avec
  * qui elle est scindée. La vente doit être validée (pas un brouillon) et le nom
- * de la personne renseigné ; les pièces du dossier n'ont pas besoin d'être au vert.
+ * de la personne renseigné.
+ *
+ * Vendeur : le mail porte toujours en pièces jointes le certificat de cession et
+ * la carte grise barrée. Si le garde-fou (lib/vendor-documents) refuse l'une des
+ * deux pièces, rien ne part : pas de demande d'avis au vendeur sans ses documents.
+ * Acheteur : demande d'avis seule, jamais de pièce, quel que soit l'état du dossier.
  */
 type Admin = ReturnType<typeof createAdminSupabase>
 
@@ -45,14 +51,20 @@ export async function GET(request: NextRequest) {
   if (!z.string().uuid().safeParse(saleId).success) return NextResponse.json({ error: 'Vente inconnue.' }, { status: 400 })
 
   const admin = createAdminSupabase()
-  const { data: sale } = await admin.from('agency_sales').select('id, seller_id, split_with').eq('id', saleId).maybeSingle()
+  const { data: sale } = await admin.from('agency_sales').select('id, seller_id, split_with, plate, draft').eq('id', saleId).maybeSingle()
   if (!sale) return NextResponse.json({ error: 'Vente inconnue.' }, { status: 404 })
   const team = session.user.role === 'admin' || session.user.role === 'referent'
   if (!team && !canAct(session.user, sale)) return NextResponse.json({ error: 'Accès refusé.' }, { status: 403 })
 
-  const [link, { data: requests, error }] = await Promise.all([googleLink(admin), admin.from('review_requests').select('*').eq('sale_id', saleId).order('created_at', { ascending: false })])
+  const [link, { data: requests, error }, { data: docs, error: docsError }] = await Promise.all([
+    googleLink(admin),
+    admin.from('review_requests').select('*').eq('sale_id', saleId).order('created_at', { ascending: false }),
+    admin.from('agency_sale_documents').select('*').eq('sale_id', saleId).in('kind', VENDOR_DOCUMENT_KINDS),
+  ])
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ enabled: Boolean(link) && isSmtpConfigured, requests: (requests ?? []) as ReviewRequest[] }, { headers: { 'cache-control': 'no-store' } })
+  // Dossier illisible : on ne laisse pas croire que la demande au vendeur est possible.
+  const vendorBlocked = docsError ? ['Lecture du dossier impossible'] : vendorDocumentsRefusals(sale, (docs ?? []) as AgencySaleDocument[])
+  return NextResponse.json({ enabled: Boolean(link) && isSmtpConfigured, requests: (requests ?? []) as ReviewRequest[], vendorBlocked }, { headers: { 'cache-control': 'no-store' } })
 }
 
 const payload = z.object({
@@ -85,7 +97,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: `Une demande vient d’être envoyée : attendez ${RESEND_MINUTES} minutes avant de relancer.` }, { status: 429 })
   }
 
-  const { data: created, error: insertError } = await admin.from('review_requests').insert({ sale_id: sale.id, party, email, sent_by: session.user.id }).select('*').single()
+  // Vendeur : ses deux documents partent avec la demande, ou rien ne part.
+  let attachments: Array<{ filename: string; content: Buffer; contentType: string }> | undefined
+  let documents: Array<{ id: string; kind: string; version: number }> | null = null
+  let phrases: string[] | undefined
+  if (party === 'vendor') {
+    const gathered = await vendorDocuments(admin, sale)
+    if (!gathered.ok) {
+      return NextResponse.json({ error: `Pas de demande au vendeur tant que ses documents ne sont pas au vert. ${gathered.reasons.join(' · ')}`, reasons: gathered.reasons }, { status: 409 })
+    }
+    attachments = gathered.files.map((file) => ({ filename: file.filename, content: file.content, contentType: 'application/pdf' }))
+    documents = gathered.files.map((file) => ({ id: file.documentId, kind: file.kind, version: file.version }))
+    phrases = gathered.files.map((file) => VENDOR_DOCUMENT_PHRASE[file.kind])
+  }
+
+  const { data: created, error: insertError } = await admin.from('review_requests').insert({ sale_id: sale.id, party, email, sent_by: session.user.id, documents }).select('*').single()
   if (insertError || !created) return NextResponse.json({ error: insertError?.message ?? 'Enregistrement impossible.' }, { status: 500 })
   const requestRow = created as ReviewRequest
 
@@ -97,9 +123,10 @@ export async function POST(request: Request) {
     sellerName: (seller?.first_name as string | undefined) ?? session.user.first_name,
     link: reviewPageUrl(requestRow.id),
     pixel: reviewPixelUrl(requestRow.id),
+    documents: phrases,
   })
   try {
-    const sent = await sendMail({ to: [email], subject: mail.subject, text: mail.text, html: mail.html })
+    const sent = await sendMail({ to: [email], subject: mail.subject, text: mail.text, html: mail.html, attachments })
     if (!sent.accepted.length) throw new Error('adresse refusée par le serveur d’envoi')
   } catch (cause) {
     // Rien n'est parti : la ligne ne doit pas laisser croire le contraire.

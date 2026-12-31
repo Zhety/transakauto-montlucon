@@ -547,16 +547,21 @@ validée et que le nom de la personne soit renseigné ; les pièces du dossier n
   demandes de ses ventes). L'ouverture du mail est indicative.
 - Note de 1 à 4 : l'agence est prévenue par e-mail, à la note puis au commentaire. Destinataires :
   réglage `avis_alerte_destinataires`, à défaut ceux du point du jour.
-- Documents de vente au vendeur (à l'essai, migration 051) : le mail du vendeur peut porter en
-  pièces jointes le certificat de cession et la carte grise barrée, et rien d'autre. Garde-fou
+- Documents de vente au vendeur (migration 051) : le mail du vendeur porte toujours en pièces
+  jointes le certificat de cession et la carte grise barrée, et rien d'autre. Garde-fou
   (`lib/vendor-documents.ts`), tout ou rien : chaque pièce doit être la pièce courante de sa case,
   lue par l'agent du Mac et reconnue par lui comme le bon document (une carte grise signalée non
   barrée est refusée), porter l'immatriculation de la vente, être au vert (conforme, ou contrôlée
   par un administrateur), et le fichier doit être le PDF déposé. Une seule réserve sur l'une des
-  deux et rien ne part. Pour l'instant seul l'envoi d'essai s'en sert :
-  `…/essai?to=a@b.fr&party=vendor&sale=<id>&documents=1` (`&dry=1` : résultat du garde-fou sans
-  envoi). L'acheteur ne reçoit jamais de pièce. Les pièces parties sont notées dans
-  `review_requests.documents`.
+  deux et rien ne part : pas de demande d'avis au vendeur sans ses documents (la fenêtre « Avis
+  Google » dit alors ce qui bloque). L'acheteur ne reçoit jamais de pièce, sa demande d'avis ne
+  dépend pas du dossier. Les pièces parties sont notées dans `review_requests.documents`.
+  Essai : `…/essai?to=a@b.fr&party=vendor&sale=<id>&documents=1` (`&dry=1` : résultat du
+  garde-fou sans envoi).
+- Le mail nomme le véhicule par sa marque et son modèle seulement (`lib/vehicle-name.ts`), même
+  quand la vente porte le titre complet de l'annonce.
+- Une enveloppe verte dans la colonne « Avis » du tableau des ventes signale qu'un mail de
+  demande est parti (au vendeur, à l'acheteur).
 - Routes : `GET|POST /api/agence/avis` (espace agence), `POST /api/avis` (page publique).
 
 ## Plaquette PDF

@@ -7,6 +7,7 @@
  */
 import { type AgencySale, type ReviewParty, buyerName } from './agency'
 import { SITE } from './site'
+import { brandModel } from './vehicle-name'
 
 /** Réglage `agency_settings` : lien de la fiche Google où l'on publie un avis. Sans lui, aucune demande ne part. */
 export const REVIEW_LINK_KEY = 'avis_google_lien'
@@ -68,7 +69,8 @@ const esc = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;',
  */
 export function reviewMail(input: { party: ReviewParty; vehicle: string; firstName: string | null; sellerName: string | null; link: string; pixel?: string; documents?: string[] }): { subject: string; text: string; html: string } {
   const hello = input.firstName ? `Bonjour ${input.firstName},` : 'Bonjour,'
-  const vehicle = input.vehicle.trim()
+  // Marque et modèle seulement : le nom saisi sur la vente peut être le titre complet de l'annonce.
+  const vehicle = brandModel(input.vehicle)
   const thanks =
     input.party === 'vendor'
       ? `Merci de nous avoir confié la vente de votre ${vehicle}.`
