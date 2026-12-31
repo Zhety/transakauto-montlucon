@@ -534,8 +534,12 @@ validée et que le nom de la personne soit renseigné ; les pièces du dossier n
 - Chaque envoi est une ligne de `review_requests` (migration 048) ; la vente retient l'adresse, la
   date de la demande et la note donnée sur la page (colonne « Avis » : « demandé le … »,
   « 3/5 chez nous », « 5/5 → Google »). L'avis réellement publié sur Google se recopie comme avant.
-- La fonction reste éteinte tant que le lien de la fiche Google n'est pas rangé dans
-  `agency_settings`, clé `avis_google_lien` (et que l'envoi de mails n'est pas réglé).
+- Deux réglages dans `agency_settings` : `avis_google_lien` (lien de la fiche Google où l'on
+  publie un avis) et `avis_demande_active` (« oui » ouvre l'envoi aux commerciaux). Sans les
+  deux, la fenêtre « Avis Google » ne propose pas l'envoi.
+- Envoi d'essai : `GET /api/agence/avis/essai?to=a@b.fr` avec `Authorization: Bearer <RAPPORT_TOKEN>`
+  envoie le mail à l'adresse donnée, avec un vrai lien ; la demande n'est rattachée à aucune
+  vente (migration 049). Il fonctionne dès que le lien Google est réglé.
 - Routes : `GET|POST /api/agence/avis` (espace agence), `POST /api/avis` (page publique).
 
 ## Plaquette PDF

@@ -39,7 +39,8 @@ export async function POST(request: Request) {
     .update({ stars, rated_at: now, google_at: stars === 5 ? now : null, ...(text ? { comment: text, comment_at: now } : {}) })
     .eq('id', id)
   if (error) return NextResponse.json({ ok: false }, { status: 500 })
-  await admin.from('agency_sales').update({ [`${found.party}_feedback_stars`]: stars }).eq('id', found.sale_id)
+  // Une demande d'essai n'a pas de vente : rien à reporter.
+  if (found.sale_id) await admin.from('agency_sales').update({ [`${found.party}_feedback_stars`]: stars }).eq('id', found.sale_id)
 
   if (stars < 5) return NextResponse.json({ ok: true, closed: Boolean(text) })
   const { data: setting } = await admin.from('agency_settings').select('value').eq('key', REVIEW_LINK_KEY).maybeSingle()

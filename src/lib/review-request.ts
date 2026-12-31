@@ -10,12 +10,15 @@ import { SITE } from './site'
 
 /** Réglage `agency_settings` : lien de la fiche Google où l'on publie un avis. Sans lui, aucune demande ne part. */
 export const REVIEW_LINK_KEY = 'avis_google_lien'
+/** Réglage `agency_settings` : « oui » ouvre l'envoi aux commerciaux. Avant cela, seul l'envoi d'essai fonctionne. */
+export const REVIEW_ACTIVE_KEY = 'avis_demande_active'
 
 /** Ligne de `review_requests` : un mail envoyé. */
 export interface ReviewRequest {
   id: string
   created_at: string
-  sale_id: string
+  /** null : demande d'essai, sans vente. */
+  sale_id: string | null
   party: ReviewParty
   email: string
   sent_by: string | null

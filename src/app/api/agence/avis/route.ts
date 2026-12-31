@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { type AgencySale, type AgencyUser } from '@/lib/agency'
 import { getAgencySession } from '@/lib/agency-auth'
 import { isSmtpConfigured, sendMail } from '@/lib/mail'
-import { EMAIL_RE, REVIEW_LINK_KEY, type ReviewRequest, partyName, reviewMail, reviewPageUrl } from '@/lib/review-request'
+import { EMAIL_RE, REVIEW_ACTIVE_KEY, REVIEW_LINK_KEY, type ReviewRequest, partyName, reviewMail, reviewPageUrl } from '@/lib/review-request'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -24,10 +24,15 @@ type Admin = ReturnType<typeof createAdminSupabase>
 /** Au moins ce délai entre deux envois à la même personne (double clic, relance trop rapprochée). */
 const RESEND_MINUTES = 10
 
+/** Lien de la fiche Google, et envoi ouvert ou non aux commerciaux (réglage posé une fois le mail validé). */
 async function googleLink(admin: Admin): Promise<string | null> {
-  const { data } = await admin.from('agency_settings').select('value').eq('key', REVIEW_LINK_KEY).maybeSingle()
-  const value = typeof data?.value === 'string' ? data.value.trim() : ''
-  return /^https:\/\//.test(value) ? value : null
+  const { data } = await admin.from('agency_settings').select('key, value').in('key', [REVIEW_LINK_KEY, REVIEW_ACTIVE_KEY])
+  const setting = (key: string) => {
+    const value = data?.find((item) => item.key === key)?.value
+    return typeof value === 'string' ? value.trim() : ''
+  }
+  const link = setting(REVIEW_LINK_KEY)
+  return setting(REVIEW_ACTIVE_KEY) === 'oui' && /^https:\/\//.test(link) ? link : null
 }
 
 const canAct = (user: AgencyUser, sale: Pick<AgencySale, 'seller_id' | 'split_with'>) => user.role === 'admin' || sale.seller_id === user.id || sale.split_with === user.id
