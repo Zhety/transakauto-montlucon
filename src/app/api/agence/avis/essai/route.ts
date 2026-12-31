@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { isSmtpConfigured, sendMail } from '@/lib/mail'
-import { EMAIL_RE, REVIEW_LINK_KEY, reviewMail, reviewPageUrl } from '@/lib/review-request'
+import { EMAIL_RE, REVIEW_LINK_KEY, reviewMail, reviewPageUrl, reviewPixelUrl } from '@/lib/review-request'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -52,6 +52,7 @@ export async function GET(request: Request) {
     firstName: party === 'buyer' ? params.get('prenom')?.trim() || null : null,
     sellerName: params.get('commercial')?.trim() || null,
     link: reviewPageUrl(created.id as string),
+    pixel: reviewPixelUrl(created.id as string),
   })
   try {
     const smtp = await sendMail({ to: [to], subject: mail.subject, text: mail.text, html: mail.html })

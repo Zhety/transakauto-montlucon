@@ -38,6 +38,7 @@ import { DocumentPreview } from './documents'
 import { PeriodPicker } from './period-picker'
 import { RemindersCard } from './reminders-card'
 import { ReviewModal } from './review-modal'
+import { ReviewRequestsCard } from './review-requests-card'
 import { SaleModal } from './sale-modal'
 import { SalesTable } from './sales-table'
 import { Kpi, Money, cardCls, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
@@ -409,6 +410,8 @@ export function DashboardView({
           </div>
         </section>
       )}
+
+      <ReviewRequestsCard sales={sales} users={byId} bounds={bounds} label={label} team={team} />
 
       {team && (
         <section className={cardCls}>

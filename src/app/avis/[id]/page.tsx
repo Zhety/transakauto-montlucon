@@ -31,6 +31,11 @@ export default async function AvisPage({ params }: { params: Promise<{ id: strin
     admin.from('agency_settings').select('value').eq('key', REVIEW_LINK_KEY).maybeSingle(),
   ])
   if (!found) notFound()
+  // Clic sur le lien du mail : la page s'ouvre, on le compte (suivi de l'espace agence).
+  await admin.rpc('review_request_opened', { request_id: id, what: 'page' }).then(
+    () => undefined,
+    () => undefined,
+  )
   const google = typeof setting?.value === 'string' && /^https:\/\//.test(setting.value.trim()) ? setting.value.trim() : null
 
   return (

@@ -12,6 +12,8 @@ import { SITE } from './site'
 export const REVIEW_LINK_KEY = 'avis_google_lien'
 /** Réglage `agency_settings` : « oui » ouvre l'envoi aux commerciaux. Avant cela, seul l'envoi d'essai fonctionne. */
 export const REVIEW_ACTIVE_KEY = 'avis_demande_active'
+/** Réglage `agency_settings` : adresses prévenues d'une note de 1 à 4 (séparées par des virgules). À défaut, celles du point du jour. */
+export const REVIEW_ALERT_KEY = 'avis_alerte_destinataires'
 
 /** Ligne de `review_requests` : un mail envoyé. */
 export interface ReviewRequest {
@@ -27,6 +29,13 @@ export interface ReviewRequest {
   google_at: string | null
   comment: string | null
   comment_at: string | null
+  /** Suivi : première ouverture du mail (image invisible) et de la page (clic sur le lien), et nombre de fois. */
+  mail_opened_at: string | null
+  mail_opens: number
+  page_opened_at: string | null
+  page_opens: number
+  /** Alerte envoyée à l'agence pour une note de 1 à 4. */
+  alerted_at: string | null
 }
 
 export const STAR_LEGENDS: Record<number, string> = { 1: 'Très déçu(e)', 2: 'Déçu(e)', 3: 'Moyen', 4: 'Bien', 5: 'Excellent !' }
@@ -42,6 +51,11 @@ export function reviewPageUrl(id: string): string {
   return `${SITE.url}/avis/${id}`
 }
 
+/** Image invisible du mail : son chargement signale l'ouverture. */
+export function reviewPixelUrl(id: string): string {
+  return `${SITE.url}/api/avis/ouverture/${id}`
+}
+
 const esc = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 /**
@@ -49,7 +63,7 @@ const esc = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;',
  * saisi en un seul champ « nom et prénom », on le salue sans prénom) ;
  * `sellerName` : prénom du commercial qui signe.
  */
-export function reviewMail(input: { party: ReviewParty; vehicle: string; firstName: string | null; sellerName: string | null; link: string }): { subject: string; text: string; html: string } {
+export function reviewMail(input: { party: ReviewParty; vehicle: string; firstName: string | null; sellerName: string | null; link: string; pixel?: string }): { subject: string; text: string; html: string } {
   const hello = input.firstName ? `Bonjour ${input.firstName},` : 'Bonjour,'
   const vehicle = input.vehicle.trim()
   const thanks =
@@ -84,6 +98,41 @@ export function reviewMail(input: { party: ReviewParty; vehicle: string; firstNa
         <p style="margin:0 0 18px"><strong>${esc(signature)}</strong><br><span style="color:#8e949d;font-size:13px">${esc(SITE.phoneDisplay)} &middot; ${esc(`${SITE.address.street}, ${SITE.address.postalCode} ${SITE.address.city}`)}</span></p>
       </div>
       <div style="padding:14px 24px 18px;border-top:1px solid #e2e7f1;font-size:12px;line-height:1.5;color:#8e949d">${esc(reason)}</div>
+    </div>${input.pixel ? `\n    <img src="${esc(input.pixel)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px">` : ''}
+  </div>`
+  return { subject, text, html }
+}
+
+/**
+ * Alerte envoyée à l'agence quand une personne donne une note de 1 à 4 sur la
+ * page d'avis : qui, pour quel véhicule, quelle note, et son commentaire s'il
+ * est déjà écrit. Mail interne.
+ */
+export function badReviewAlert(input: { stars: number; party: ReviewParty; person: string | null; email: string; vehicle: string | null; sellerName: string | null; comment: string | null }): { subject: string; text: string; html: string } {
+  const who = input.party === 'vendor' ? 'Vendeur' : 'Acheteur'
+  const vehicle = input.vehicle?.trim() || 'Demande d’essai (aucune vente)'
+  const subject = `Avis ${input.stars}/5 — ${vehicle}${input.comment ? ' — commentaire reçu' : ''}`
+  const rows: Array<[string, string]> = [
+    ['Note', `${input.stars}/5 (${STAR_LEGENDS[input.stars] ?? ''})`],
+    [who, [input.person, input.email].filter(Boolean).join(' · ')],
+    ['Véhicule', vehicle],
+    ['Commercial', input.sellerName ?? '—'],
+  ]
+  const intro = input.comment ? 'Un commentaire vient d’être laissé sur la page d’avis. Il n’est pas publié.' : 'Une note de 1 à 4 vient d’être donnée sur la page d’avis. Rien n’est publié ; un commentaire peut suivre.'
+  const text = [intro, '', ...rows.map(([key, value]) => `${key.padEnd(12)}: ${value}`), ...(input.comment ? ['', 'Commentaire :', input.comment] : []), '', `Espace agence : ${SITE.url.replace('https://', 'https://agence.')}`].join('\n')
+  const html = `
+  <div style="background:#f5f9ff;padding:24px;font-family:Segoe UI,Helvetica,Arial,sans-serif">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e7f1;border-radius:14px;overflow:hidden">
+      <div style="background:#000000;color:#ffffff;padding:18px 24px;font-size:16px;font-weight:600">Avis ${input.stars}/5 <span style="color:#fbbc04;letter-spacing:2px">${'&#9733;'.repeat(input.stars)}</span><span style="color:#5b616b;letter-spacing:2px">${'&#9733;'.repeat(5 - input.stars)}</span></div>
+      <div style="height:4px;background:#ec008c;font-size:0;line-height:0">&nbsp;</div>
+      <div style="padding:20px 24px;font-size:14px;line-height:1.6;color:#000000">
+        <p style="margin:0 0 14px">${esc(intro)}</p>
+        <table style="border-collapse:collapse;width:100%">${rows
+          .map(([key, value]) => `<tr><td style="padding:7px 12px 7px 0;border-bottom:1px solid #e2e7f1;color:#8e949d;font-size:13px;white-space:nowrap;vertical-align:top">${esc(key)}</td><td style="padding:7px 0;border-bottom:1px solid #e2e7f1;font-weight:500">${esc(value)}</td></tr>`)
+          .join('')}</table>
+        ${input.comment ? `<div style="margin-top:16px;padding:12px 14px;background:#f5f9ff;border-radius:10px;white-space:pre-wrap">${esc(input.comment)}</div>` : ''}
+        <p style="margin:18px 0 0;font-size:13px"><a href="${esc(SITE.url.replace('https://', 'https://agence.'))}" style="color:#000">Ouvrir l’espace agence</a></p>
+      </div>
     </div>
   </div>`
   return { subject, text, html }

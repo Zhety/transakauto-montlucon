@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { type AgencySale, type AgencyUser } from '@/lib/agency'
 import { getAgencySession } from '@/lib/agency-auth'
 import { isSmtpConfigured, sendMail } from '@/lib/mail'
-import { EMAIL_RE, REVIEW_ACTIVE_KEY, REVIEW_LINK_KEY, type ReviewRequest, partyName, reviewMail, reviewPageUrl } from '@/lib/review-request'
+import { EMAIL_RE, REVIEW_ACTIVE_KEY, REVIEW_LINK_KEY, type ReviewRequest, partyName, reviewMail, reviewPageUrl, reviewPixelUrl } from '@/lib/review-request'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -96,6 +96,7 @@ export async function POST(request: Request) {
     firstName: party === 'buyer' ? sale.buyer_first_name?.trim() || null : null,
     sellerName: (seller?.first_name as string | undefined) ?? session.user.first_name,
     link: reviewPageUrl(requestRow.id),
+    pixel: reviewPixelUrl(requestRow.id),
   })
   try {
     const sent = await sendMail({ to: [email], subject: mail.subject, text: mail.text, html: mail.html })

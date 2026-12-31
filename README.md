@@ -540,6 +540,13 @@ validée et que le nom de la personne soit renseigné ; les pièces du dossier n
 - Envoi d'essai : `GET /api/agence/avis/essai?to=a@b.fr` avec `Authorization: Bearer <RAPPORT_TOKEN>`
   envoie le mail à l'adresse donnée, avec un vrai lien ; la demande n'est rattachée à aucune
   vente (migration 049). Il fonctionne dès que le lien Google est réglé.
+- Suivi (migration 050) : le mail porte une image invisible (`/api/avis/ouverture/<id>`) qui
+  signale son ouverture, la page compte chaque ouverture du lien. Le tableau de bord affiche un
+  bloc « Demandes d'avis par e-mail » : envois, mails ouverts, liens cliqués, notes données,
+  5 étoiles, notes de 1 à 4, et le détail personne par personne (un commercial ne voit que les
+  demandes de ses ventes). L'ouverture du mail est indicative.
+- Note de 1 à 4 : l'agence est prévenue par e-mail, à la note puis au commentaire. Destinataires :
+  réglage `avis_alerte_destinataires`, à défaut ceux du point du jour.
 - Routes : `GET|POST /api/agence/avis` (espace agence), `POST /api/avis` (page publique).
 
 ## Plaquette PDF
