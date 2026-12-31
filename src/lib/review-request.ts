@@ -36,6 +36,8 @@ export interface ReviewRequest {
   page_opens: number
   /** Alerte envoyée à l'agence pour une note de 1 à 4. */
   alerted_at: string | null
+  /** Pièces jointes au mail du vendeur (certificat de cession, carte grise barrée) ; null si aucune. */
+  documents: Array<{ id: string; kind: string; version: number }> | null
 }
 
 export const STAR_LEGENDS: Record<number, string> = { 1: 'Très déçu(e)', 2: 'Déçu(e)', 3: 'Moyen', 4: 'Bien', 5: 'Excellent !' }
@@ -61,22 +63,27 @@ const esc = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;',
 /**
  * Le mail de demande d'avis. `firstName` : prénom de l'acheteur (le vendeur est
  * saisi en un seul champ « nom et prénom », on le salue sans prénom) ;
- * `sellerName` : prénom du commercial qui signe.
+ * `sellerName` : prénom du commercial qui signe ; `documents` : libellés des
+ * pièces jointes au mail du vendeur (le texte les annonce).
  */
-export function reviewMail(input: { party: ReviewParty; vehicle: string; firstName: string | null; sellerName: string | null; link: string; pixel?: string }): { subject: string; text: string; html: string } {
+export function reviewMail(input: { party: ReviewParty; vehicle: string; firstName: string | null; sellerName: string | null; link: string; pixel?: string; documents?: string[] }): { subject: string; text: string; html: string } {
   const hello = input.firstName ? `Bonjour ${input.firstName},` : 'Bonjour,'
   const vehicle = input.vehicle.trim()
   const thanks =
     input.party === 'vendor'
       ? `Merci de nous avoir confié la vente de votre ${vehicle}.`
       : `Merci de nous avoir fait confiance pour l'achat de votre ${vehicle}.`
+  const documents = input.party === 'vendor' ? (input.documents ?? []) : []
+  const attached = documents.length
+    ? `Vous trouverez en pièces jointes ${documents.length > 1 ? 'les documents' : 'le document'} de la vente : ${documents.join(' et ')}. Conservez-${documents.length > 1 ? 'les' : 'le'} précieusement.`
+    : null
   const ask = 'Votre avis nous aide à progresser et guide les automobilistes qui hésitent à nous confier leur projet. Il suffit de choisir une note : cela prend moins d’une minute.'
   const bye = 'Merci d’avance, et bonne route !'
   const signature = [input.sellerName, SITE.name].filter(Boolean).join(' · ')
   const reason = `Vous recevez ce message parce que vous avez ${input.party === 'vendor' ? 'vendu' : 'acheté'} un véhicule par l’intermédiaire de notre agence.`
 
-  const subject = `Votre avis sur ${SITE.name}`
-  const text = [hello, '', thanks, '', ask, '', `Donner mon avis : ${input.link}`, '', bye, signature, `${SITE.phoneDisplay} · ${SITE.address.street}, ${SITE.address.postalCode} ${SITE.address.city}`, '', reason].join('\n')
+  const subject = attached ? `Vos documents de vente et votre avis — ${SITE.name}` : `Votre avis sur ${SITE.name}`
+  const text = [hello, '', thanks, '', ...(attached ? [attached, ''] : []), ask, '', `Donner mon avis : ${input.link}`, '', bye, signature, `${SITE.phoneDisplay} · ${SITE.address.street}, ${SITE.address.postalCode} ${SITE.address.city}`, '', reason].join('\n')
 
   const html = `
   <div style="background:#f5f9ff;padding:24px;font-family:Segoe UI,Helvetica,Arial,sans-serif">
@@ -88,7 +95,7 @@ export function reviewMail(input: { party: ReviewParty; vehicle: string; firstNa
       <div style="height:4px;background:#ec008c;font-size:0;line-height:0">&nbsp;</div>
       <div style="padding:26px 24px 8px;font-size:15px;line-height:1.6;color:#000000">
         <p style="margin:0 0 14px">${esc(hello)}</p>
-        <p style="margin:0 0 14px">${esc(thanks)}</p>
+        <p style="margin:0 0 14px">${esc(thanks)}</p>${attached ? `\n        <p style="margin:0 0 14px;padding:12px 14px;background:#f5f9ff;border-radius:10px">${esc(attached)}</p>` : ''}
         <p style="margin:0 0 22px">${esc(ask)}</p>
         <div style="text-align:center;margin:0 0 10px;font-size:30px;letter-spacing:6px;color:#fbbc04;line-height:1">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
         <div style="text-align:center;margin:0 0 24px">

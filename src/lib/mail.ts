@@ -49,7 +49,7 @@ function transporter() {
  * Envoi interne (rapport quotidien aux administrateurs). Lève en cas d'échec :
  * l'appelant décide quoi en faire.
  */
-export async function sendMail(message: { to: string[]; subject: string; text: string; html: string; fromLabel?: string }): Promise<{ accepted: string[]; rejected: string[]; response: string; from: string; host: string }> {
+export async function sendMail(message: { to: string[]; subject: string; text: string; html: string; fromLabel?: string; attachments?: Array<{ filename: string; content: Buffer; contentType: string }> }): Promise<{ accepted: string[]; rejected: string[]; response: string; from: string; host: string }> {
   if (!isSmtpConfigured) throw new Error('SMTP non configuré')
   const info = await transporter().sendMail({
     from: `"${message.fromLabel ?? SITE.name}" <${notifyFrom}>`,
@@ -58,6 +58,7 @@ export async function sendMail(message: { to: string[]; subject: string; text: s
     subject: message.subject,
     text: message.text,
     html: message.html,
+    attachments: message.attachments,
   })
   return {
     accepted: (info.accepted ?? []).map(String),
