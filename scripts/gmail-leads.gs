@@ -9,9 +9,10 @@
  * Ensuite le script tourne seul toutes les cinq minutes. Il ne modifie et ne
  * supprime rien dans la boîte : il lit, et transmet au site de l'agence.
  *
- *  1. Au premier passage il envoie un aperçu (expéditeur, objet, date — sans le
- *     texte) des mails des dernières semaines, pour que le site reconnaisse
- *     ceux du réseau.
+ *  1. Au premier passage il demande au site le filtre Gmail à appliquer. Si le
+ *     site ne le connaît pas encore, il lui envoie un aperçu (expéditeur, objet,
+ *     date — sans le texte) des mails des dernières semaines, pour qu'il
+ *     reconnaisse ceux du réseau.
  *  2. Le site répond avec le filtre Gmail à appliquer. Le script le retient une
  *     fois pour toutes (lancer « reinitialiser » pour repartir de zéro).
  *  3. À chaque passage, les nouveaux mails qui passent ce filtre sont transmis
@@ -49,10 +50,14 @@ function releve() {
     let jours = JOURS_COURANT
 
     if (!filtre) {
-      const dejaVu = reglages.getProperty('APERCU_ENVOYE') === '1'
-      const reponse = envoyer({ etape: 'apercu', messages: dejaVu ? [] : apercu() })
+      // Le site connaît peut-être déjà le filtre : on le lui demande avant d'envoyer le moindre aperçu.
+      let reponse = envoyer({ etape: 'apercu', messages: [] })
       if (!reponse) return
-      reglages.setProperty('APERCU_ENVOYE', '1')
+      if (!reponse.filtre && reglages.getProperty('APERCU_ENVOYE') !== '1') {
+        reponse = envoyer({ etape: 'apercu', messages: apercu() })
+        if (!reponse) return
+        reglages.setProperty('APERCU_ENVOYE', '1')
+      }
       if (!reponse.filtre) return
       filtre = String(reponse.filtre)
       reglages.setProperty('FILTRE', filtre)

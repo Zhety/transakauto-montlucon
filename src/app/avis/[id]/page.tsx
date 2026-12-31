@@ -38,7 +38,7 @@ export default async function AvisPage({ params }: { params: Promise<{ id: strin
       <div className="w-full max-w-md overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
         <div className="flex items-center gap-3 bg-ink px-6 py-5">
           <Image src={logo} alt="Transakauto" height={38} priority className="h-8 w-auto" />
-          <span className="border-l border-white/25 pl-3 text-[11px] font-medium uppercase tracking-[0.28em] text-white/70">{SITE.address.city}</span>
+          <span className="border-l border-white/25 pl-3 text-[11px] font-medium uppercase tracking-[0.28em] text-white/70">Montluçon</span>
         </div>
         <div className="h-1 bg-accent" />
         <ReviewPage id={found.id as string} agency={SITE.name} google={google} initialStars={(found.stars as number | null) ?? 0} closed={Boolean(found.comment)} />
