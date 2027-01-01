@@ -32,6 +32,7 @@ export const SITE = {
    * page Facebook dès qu'elles existent.
    */
   profiles: [
+    'https://g.page/r/Caf8KApGhVhkEBM',
     'https://annonces.transakauto.com/concessionnaire-voiture-occasion/agence-montlucon',
     'https://www.facebook.com/624474297409236',
     'https://www.instagram.com/transakautomontlucon/',

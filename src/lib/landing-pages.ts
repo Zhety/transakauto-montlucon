@@ -47,6 +47,10 @@ export interface LandingPageContent {
 /** Libellés des liens internes entre pages (« Voir aussi »). */
 export const PAGE_LINKS: Record<string, { label: string; hint: string }> = {
   '/estimation': { label: 'Estimation gratuite', hint: 'La valeur réelle de votre voiture, sous 24h ouvrées.' },
+  '/agence-automobile-montlucon': {
+    label: 'Agence automobile à Montluçon',
+    hint: 'Un intermédiaire pour vendre ou acheter, au 56 rue Eugène Sue.',
+  },
   '/reprise': { label: 'Rachat et reprise', hint: 'Une offre ferme, sans attendre de trouver un acheteur.' },
   '/depot-vente-voiture-montlucon': {
     label: 'Dépôt-vente à Montluçon',
@@ -89,6 +93,99 @@ const SERVICES = [
 ]
 
 export const LANDING_PAGES: LandingPageContent[] = [
+  {
+    slug: 'agence-automobile-montlucon',
+    kind: 'service',
+    updated: '2027-01-01',
+    metaTitle: 'Agence automobile à Montluçon : vendre, acheter | Transakauto',
+    metaDescription:
+      "Agence automobile à Montluçon, 56 rue Eugène Sue : un conseiller vend votre voiture à votre place ou vous accompagne pour en acheter une. Estimation gratuite.",
+    label: 'Agence automobile',
+    eyebrow: 'Agence automobile · Montluçon',
+    title: 'Agence automobile à Montluçon : un intermédiaire pour vendre ou acheter votre voiture',
+    intro: `Une agence automobile fonctionne comme une agence immobilière : elle ne possède pas les voitures, elle réunit un vendeur et un acheteur et sécurise la vente du début à la fin. À Montluçon, l'agence Transakauto vous reçoit au ${SITE.address.street}, du lundi au samedi de 10h à 19h.`,
+    serviceType: 'Agence automobile : intermédiation pour la vente et l’achat de véhicules d’occasion',
+    places: ['Montluçon', 'Domérat', 'Désertines', 'Prémilhat', 'Commentry', 'Néris-les-Bains'],
+    sections: [
+      {
+        title: 'Une agence automobile, comment ça marche ?',
+        paragraphs: [
+          "Un garage achète votre voiture pour la revendre plus cher : sa marge se prend sur votre prix. Vendre seul rapporte davantage, mais il faut rédiger l'annonce, répondre aux appels, recevoir des inconnus et s'assurer du paiement.",
+          "L'agence automobile se place entre les deux. Elle vend votre voiture au prix du marché, à votre place, et se rémunère par une commission fixée avec vous avant la mise en vente, prélevée uniquement le jour de la vente. Tant que la voiture n'est pas vendue, vous la gardez et vous continuez à rouler avec.",
+        ],
+      },
+      {
+        title: 'Vous vendez : ce que l’agence fait à votre place',
+        bullets: SERVICES,
+        link: { href: '/estimation', label: 'Demander une estimation gratuite' },
+      },
+      {
+        title: 'Vous achetez : ce que l’agence vous apporte',
+        paragraphs: ["Chaque voiture vendue par l'agence de Montluçon l'est avec l'accompagnement d'un conseiller, de l'essai à la remise des clés :"],
+        bullets: [
+          'Une garantie de 3 mois moteur, boîte et pont, extensible à 6, 12 ou 24 mois',
+          'Un paiement par virement, sur une plateforme de paiement sécurisée',
+          'Un essai sur rendez-vous, avec un conseiller qui connaît l’historique du véhicule',
+          'Les documents administratifs réunis pour vous : certificat de situation administrative, contrôle technique, certificat de cession',
+        ],
+        link: { href: SITE.stockUrl, label: 'Voir les voitures disponibles' },
+      },
+      {
+        title: 'Comparer les agences automobiles à Montluçon : les questions à poser',
+        paragraphs: [
+          "Toutes les agences automobiles ne travaillent pas de la même façon. Avant de confier votre voiture, posez ces questions, et comparez les réponses.",
+        ],
+        table: {
+          head: ['La question', 'Pourquoi elle compte', 'Chez Transakauto Montluçon'],
+          rows: [
+            ['Où reste la voiture pendant la vente ?', 'Une voiture laissée sur un parc est une voiture dont vous ne vous servez plus.', 'Chez vous : vous roulez avec jusqu’au jour de la vente.'],
+            ['Quand l’agence est-elle payée ?', 'Une somme demandée à la signature reste perdue si la voiture ne se vend pas.', 'Uniquement le jour de la vente, par une commission fixée avec vous au départ.'],
+            ['Comment le prix est-il fixé ?', 'Un prix trop haut fait traîner la vente, un prix trop bas vous coûte de l’argent.', 'Estimation gratuite sous 24h ouvrées, fondée sur le marché local.'],
+            ['Comment l’acheteur paie-t-il ?', 'Le faux chèque de banque reste le piège le plus courant.', 'Par virement sur une plateforme sécurisée ; les clés sont remises une fois le paiement confirmé.'],
+            ['L’acheteur est-il garanti ?', 'Une garantie rassure l’acheteur et facilite la vente.', 'Garantie de 3 mois moteur, boîte et pont, extensible à 6, 12 ou 24 mois.'],
+            ['Qui s’occupe des papiers ?', 'Une cession mal déclarée, et les amendes du nouveau propriétaire arrivent chez vous.', 'Déclaration de cession et dossier administratif pris en charge.'],
+            ['Et si je dois vendre vite ?', 'Attendre un acheteur n’est pas toujours possible.', 'Une offre de reprise ferme sous 24h, en plus de la vente accompagnée.'],
+          ],
+        },
+      },
+      {
+        title: 'Une agence à Montluçon, des conseillers qui se déplacent',
+        paragraphs: [
+          `L'agence se trouve au ${SITE.address.street}, ${SITE.address.postalCode} ${SITE.address.city}. Elle est ouverte du lundi au samedi, de 10h à 19h. Vous pouvez passer nous voir, nous appeler au ${SITE.phoneDisplay} ou réserver un rendez-vous en ligne.`,
+          "Nous intervenons à Montluçon, Domérat, Désertines, Prémilhat, Commentry, Néris-les-Bains et dans tout le bassin montluçonnais, ainsi que dans le Cher et la Creuse voisins. Le reportage photo, les visites et la remise des clés peuvent se faire chez vous.",
+        ],
+        link: { href: '/#rdv', label: 'Prendre rendez-vous à l’agence' },
+      },
+    ],
+    faq: [
+      {
+        q: 'Quelle différence entre une agence automobile et un garage ?',
+        a: "Un garage achète votre voiture puis la revend : sa marge se prend sur le prix qu'il vous propose. Une agence automobile vend votre voiture pour vous, au prix du marché, et se rémunère par une commission prélevée uniquement le jour de la vente.",
+      },
+      {
+        q: 'Combien coûte une agence automobile à Montluçon ?',
+        a: "Chez Transakauto Montluçon, l'estimation est gratuite et sans engagement. La commission est fixée avec vous avant la mise en vente : vous connaissez dès le départ le prix visé et ce que coûte le service. Elle n'est prélevée que le jour de la vente.",
+      },
+      {
+        q: 'Dois-je laisser ma voiture à l’agence ?',
+        a: 'Non. Votre voiture reste chez vous et vous continuez à rouler avec jusqu’au jour de la vente. Nous organisons les visites et les essais avec vous.',
+      },
+      {
+        q: 'En combien de temps l’agence vend-elle une voiture ?',
+        a: 'En 22 jours en moyenne en vente accompagnée. Si vous ne pouvez pas attendre, nous vous faisons une offre de reprise ferme sous 24h.',
+      },
+      {
+        q: 'Ma voiture est à crédit ou en LOA : l’agence peut-elle la vendre ?',
+        a: 'Oui. Le solde du crédit ou l’option d’achat est réglé dans la vente, et vous encaissez la différence.',
+      },
+      {
+        q: 'Peut-on acheter une voiture à l’agence ?',
+        a: 'Oui. Les voitures en vente sont en ligne, avec une garantie de 3 mois moteur, boîte et pont comprise et un paiement par virement sur une plateforme sécurisée. L’essai se fait sur rendez-vous.',
+      },
+    ],
+    related: ['/estimation', '/reprise', '/voiture-occasion-montlucon'],
+  },
+
   {
     slug: 'depot-vente-voiture-montlucon',
     kind: 'service',
@@ -570,7 +667,7 @@ export const LANDING_PAGES: LandingPageContent[] = [
         a: 'Oui. Votre conseiller organise l’essai avec vous et répond à vos questions sur l’historique du véhicule.',
       },
     ],
-    related: ['/estimation', '/reprise', '/vendre-voiture-credit-loa-montlucon'],
+    related: ['/agence-automobile-montlucon', '/estimation', '/reprise'],
   },
 
   {
