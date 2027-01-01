@@ -69,6 +69,7 @@ export function ReviewRequestsView({ sales, users, bounds, label, team, requests
   if (requests.length === 0) return null
 
   const sent = rows.length
+  const bounced = rows.filter((row) => row.bounced_at).length
   const mailOpened = rows.filter((row) => row.mail_opened_at || row.page_opened_at || row.stars).length
   const clicked = rows.filter((row) => row.page_opened_at || row.stars).length
   const rated = rows.filter((row) => row.stars).length
@@ -82,7 +83,7 @@ export function ReviewRequestsView({ sales, users, bounds, label, team, requests
       <h2 className="text-lg font-semibold tracking-tight">Demandes d&apos;avis par e-mail</h2>
       <p className="text-xs text-muted">{label} · demandes envoyées (date d&apos;envoi), ouvertures et clics. L&apos;ouverture du mail est indicative : certaines messageries ne la signalent pas.</p>
       <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="Demandes envoyées" value={String(sent)} hint="mails partis" />
+        <Kpi label="Demandes envoyées" value={String(sent)} hint={bounced ? `dont ${bounced} non remis${bounced > 1 ? 'es' : 'e'}` : 'mails partis'} tone={bounced ? 'bad' : 'default'} />
         <Kpi label="Mails ouverts" value={String(mailOpened)} hint={`${rate(mailOpened)} des envois`} />
         <Kpi label="Lien cliqué" value={String(clicked)} hint={`${rate(clicked)} des envois`} />
         <Kpi label="Notes données" value={String(rated)} hint={`${rate(rated)} des envois`} tone={rated ? 'accent' : 'default'} />
@@ -122,9 +123,7 @@ export function ReviewRequestsView({ sales, users, bounds, label, team, requests
                     </td>
                     <td className={tdCls}>{sale?.vehicle ?? <span className="text-muted">—</span>}</td>
                     {team && <td className={`${tdCls} whitespace-nowrap`}>{seller ? agencyUserName(seller) : <span className="text-muted">—</span>}</td>}
-                    <td className={tdCls}>
-                      <Step at={row.mail_opened_at} count={row.mail_opens} />
-                    </td>
+                    <td className={tdCls}>{row.bounced_at ? <span className="whitespace-nowrap text-red-700">Non remis : {row.bounce_reason ?? 'mail non remis'}</span> : <Step at={row.mail_opened_at} count={row.mail_opens} />}</td>
                     <td className={tdCls}>
                       <Step at={row.page_opened_at} count={row.page_opens} />
                     </td>

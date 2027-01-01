@@ -157,6 +157,9 @@ export interface AgencySale {
   /** Demande d'avis par e-mail : date du dernier envoi, et dernière note donnée sur la page du site (1 à 5). */
   vendor_review_asked_at: string | null
   buyer_review_asked_at: string | null
+  /** Le dernier mail de demande d'avis est revenu « non remis » : adresse à corriger. */
+  vendor_review_bounced_at: string | null
+  buyer_review_bounced_at: string | null
   vendor_feedback_stars: number | null
   buyer_feedback_stars: number | null
   created_at: string

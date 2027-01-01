@@ -70,6 +70,9 @@ function ReviewRequestPanel({
   const known = Boolean(partyName(sale, party))
   const last = requests[0] ?? null
   const answered = requests.filter((request) => request.stars)
+  // Une seule demande par adresse : le bouton ne sert qu'à écrire à une autre adresse (adresse corrigée).
+  const typed = email.trim().toLowerCase()
+  const alreadySent = requests.some((request) => request.email.toLowerCase() === typed)
 
   async function send() {
     const to = email.trim()
@@ -106,15 +109,24 @@ function ReviewRequestPanel({
         <>
           {party === 'vendor' && <p className="mb-2 text-xs text-muted">Le mail part avec le certificat de cession et la carte grise barrée en pièces jointes.</p>}
           <input id={`mail-${party}`} type="email" autoComplete="off" placeholder="adresse@exemple.fr" className={fieldCls} value={email} onChange={(event) => setEmail(event.target.value)} />
-          <button type="button" onClick={() => void send()} disabled={sending || !email.trim()} className={`${primaryBtn} mt-2 w-full`}>
-            {sending ? 'Envoi…' : last ? 'Renvoyer la demande d’avis' : 'Envoyer la demande d’avis'}
+          <button type="button" onClick={() => void send()} disabled={sending || !email.trim() || alreadySent} className={`${primaryBtn} mt-2 w-full`}>
+            {sending ? 'Envoi…' : last ? 'Envoyer à cette autre adresse' : 'Envoyer la demande d’avis'}
           </button>
+          {alreadySent && <p className="mt-2 text-xs text-muted">{last?.bounced_at ? 'Corrigez l’adresse ci-dessus pour renvoyer la demande.' : 'Demande déjà envoyée à cette adresse : pas de second envoi.'}</p>}
         </>
       ) : (
         <p className="text-xs text-muted">{party === 'vendor' ? 'Renseignez d’abord le vendeur sur la vente.' : 'Renseignez d’abord l’acheteur sur la vente.'}</p>
       )}
       {error && <p className="mt-2 text-xs text-red-700">{error}</p>}
-      {last && (
+      {last?.bounced_at && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-red-700">
+          <IconMail className="mt-px h-3.5 w-3.5 shrink-0" />
+          <span>
+            Mail du {day(last.created_at)} à {last.email} non remis : {last.bounce_reason ?? 'mail non remis'}.
+          </span>
+        </p>
+      )}
+      {last && !last.bounced_at && (
         <p className="mt-2 flex items-start gap-1.5 text-xs text-muted">
           <IconMail className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-700" />
           <span>
@@ -268,17 +280,18 @@ export function ReviewCell({ sale, onClick }: { sale: AgencySale; onClick?: () =
     party,
     review: reviewOf(sale, party),
     asked: party === 'vendor' ? sale.vendor_review_asked_at : sale.buyer_review_asked_at,
+    bounced: party === 'vendor' ? sale.vendor_review_bounced_at : sale.buyer_review_bounced_at,
     feedback: party === 'vendor' ? sale.vendor_feedback_stars : sale.buyer_feedback_stars,
   }))
   const content = (
     <span className="inline-flex flex-col gap-0.5">
-      {items.map(({ party, review, asked, feedback }) => (
+      {items.map(({ party, review, asked, bounced, feedback }) => (
         <span key={party} className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs" title={review?.text ?? undefined}>
           <span className="w-3 text-muted">{party === 'vendor' ? 'V' : 'A'}</span>
           {asked && (
-            <span className="text-emerald-700" title={`Mail de demande d’avis envoyé le ${new Date(asked).toLocaleDateString('fr-FR')}`}>
+            <span className={bounced ? 'text-red-700' : 'text-emerald-700'} title={bounced ? `Mail du ${new Date(asked).toLocaleDateString('fr-FR')} non remis : adresse à corriger` : `Mail de demande d’avis envoyé le ${new Date(asked).toLocaleDateString('fr-FR')}`}>
               <IconMail className="h-3.5 w-3.5" />
-              <span className="sr-only">Mail envoyé</span>
+              <span className="sr-only">{bounced ? 'Mail non remis' : 'Mail envoyé'}</span>
             </span>
           )}
           {review ? (
@@ -286,6 +299,10 @@ export function ReviewCell({ sale, onClick }: { sale: AgencySale; onClick?: () =
           ) : feedback ? (
             <span className={feedback === 5 ? 'text-emerald-700' : 'text-amber-700'} title={feedback === 5 ? 'A choisi 5 étoiles sur notre page : conduit(e) sur Google' : 'Note donnée sur notre page, restée chez nous'}>
               {feedback === 5 ? '5/5 → Google' : `${feedback}/5 chez nous`}
+            </span>
+          ) : asked && bounced ? (
+            <span className="text-red-700" title="Le mail de demande d’avis est revenu : corrigez l’adresse dans la fenêtre « Avis Google »">
+              adresse à corriger
             </span>
           ) : asked ? (
             <span className="text-muted" title="Demande d’avis envoyée par e-mail, pas encore de réponse">

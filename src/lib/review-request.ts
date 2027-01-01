@@ -37,6 +37,9 @@ export interface ReviewRequest {
   page_opens: number
   /** Alerte envoyée à l'agence pour une note de 1 à 4. */
   alerted_at: string | null
+  /** Mail revenu « non remis » (avis de non-remise lu dans la boîte d'envoi), et motif en clair. */
+  bounced_at: string | null
+  bounce_reason: string | null
   /** Pièces jointes au mail du vendeur (certificat de cession, carte grise barrée) ; null si aucune. */
   documents: Array<{ id: string; kind: string; version: number }> | null
 }
