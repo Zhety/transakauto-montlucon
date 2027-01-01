@@ -407,6 +407,7 @@ export function DashboardView({
             <Kpi label="Sans réponse" value={String(agencyActivity.noAnswer)} hint="ne répond pas" />
             <Kpi label="Taux de réponse" value={formatRate(answerRate(agencyActivity))} hint="réponses / leads traités" />
             <Kpi label="Plaquettes éditées" value={String(agencyActivity.plaquettes)} hint={agencyActivity.plaquettesPending ? `${agencyActivity.plaquettesPending} en cours ou en erreur` : 'PDF prêts'} tone="accent" />
+            <Kpi label="Plaquettes envoyées" value={String(agencyActivity.plaquettesSent)} hint={agencyActivity.plaquettesSentTrial ? `par e-mail · dont ${agencyActivity.plaquettesSentTrial} à l’essai` : 'par e-mail aux contacts Leboncoin'} tone={agencyActivity.plaquettesSent ? 'good' : 'default'} />
           </div>
         </section>
       )}

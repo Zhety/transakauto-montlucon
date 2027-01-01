@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import { formatDay, formatEuros } from '@/lib/agency'
 import { brandLabel, formatKm, humanTitle, shortTitle } from '@/lib/listings'
 import { HISTORY_STATUS_LABELS, type HistoryStatus, type VehicleRow, priceDropPercent } from '@/lib/vehicles'
-import { Kpi, cardCls, fieldCls, tdCls, tdRight, thCls, thRight } from './ui'
+import { IconMail, IconPdf, Kpi, cardCls, fieldCls, tdCls, tdRight, thCls, thRight } from './ui'
 
 type Filter = 'tous' | 'baisse' | 'historique' | 'sans_piece' | 'retires'
 
@@ -167,7 +167,7 @@ export function VehiclesView({ rows, detailBase }: { rows: VehicleRow[]; detailB
       </div>
 
       <section className={`${cardCls} overflow-x-auto p-0`}>
-        <table className="w-full min-w-[960px] text-sm">
+        <table className="w-full min-w-[1060px] text-sm">
           <thead>
             <tr className="border-b border-line">
               <th className={thCls}>Véhicule</th>
@@ -176,12 +176,13 @@ export function VehiclesView({ rows, detailBase }: { rows: VehicleRow[]; detailB
               <th className={thCls}>Caractéristiques</th>
               <th className={thCls}>{filter === 'retires' ? 'Retiré le' : 'En ligne depuis'}</th>
               <th className={thCls}>Historique</th>
+              <th className={thCls}>Plaquette</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {visible.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-sm text-muted">
+                <td colSpan={7} className="px-4 py-10 text-center text-sm text-muted">
                   Aucun véhicule ne correspond.
                 </td>
               </tr>
@@ -223,6 +224,22 @@ export function VehiclesView({ rows, detailBase }: { rows: VehicleRow[]; detailB
                   <td className={tdCls}>
                     <HistoryChip status={row.history_status} />
                     {row.history_status === 'prete' && row.history_items > 0 && <span className="ml-2 text-xs text-muted">{row.history_items} élément{row.history_items > 1 ? 's' : ''}</span>}
+                  </td>
+                  <td className={`${tdCls} whitespace-nowrap`}>
+                    {row.plaquette_ready ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700" title="Plaquette PDF faite">
+                        <IconPdf className="h-4 w-4" />
+                        faite
+                      </span>
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
+                    {row.plaquette_sends > 0 && (
+                      <span className="ml-2 inline-flex items-center gap-1 text-xs text-graphite" title={`Plaquette envoyée ${row.plaquette_sends} fois par e-mail`}>
+                        <IconMail className="h-3.5 w-3.5" />
+                        {row.plaquette_sends}
+                      </span>
+                    )}
                   </td>
                 </tr>
               )

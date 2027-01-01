@@ -7,8 +7,8 @@ import { formatDay, formatEuros } from '@/lib/agency'
 import { type Listing, listingSpecs, listingUrl, shortTitle } from '@/lib/listings'
 import { PLAQUETTE_STATUS_LABELS } from '@/lib/plaquette/queue'
 import { SOCIAL_KIND_LABELS, type SocialPost } from '@/lib/social'
-import { HISTORY_STATUS_LABELS, type ListingHistory, type ListingPriceChange, type VehiclePlaquette, type VehicleSale, historySummaryText, priceDropPercent } from '@/lib/vehicles'
-import { ErrorBanner, cardCls, fieldCls, ghostBtn, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
+import { HISTORY_STATUS_LABELS, type ListingHistory, type ListingPriceChange, type VehiclePlaquette, type VehiclePlaquetteSend, type VehicleSale, historySummaryText, priceDropPercent } from '@/lib/vehicles'
+import { ErrorBanner, IconMail, IconPdf, cardCls, fieldCls, ghostBtn, primaryBtn, tdCls, tdRight, thCls, thRight } from './ui'
 import { HistoryChip } from './vehicles-view'
 
 const formatPrice = (value: number | null | undefined) => (value == null ? 'Prix sur demande' : formatEuros(value))
@@ -37,6 +37,7 @@ export function VehicleView({
   posts,
   sales,
   plaquettes,
+  plaquetteSends,
   listBase,
   publicationsHref,
   ventesHref,
@@ -47,6 +48,8 @@ export function VehicleView({
   posts: SocialPost[]
   sales: VehicleSale[]
   plaquettes: VehiclePlaquette[]
+  /** Envois de la plaquette par e-mail (réponses automatiques aux contacts des sites d'annonces). */
+  plaquetteSends: VehiclePlaquetteSend[]
   listBase: string
   publicationsHref: string
   ventesHref: string
@@ -390,7 +393,15 @@ export function VehicleView({
           {/* Plaquette PDF (produite par le service du Mac) */}
           <section className={cardCls}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-graphite">Plaquette PDF</h2>
+              <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-graphite">
+                Plaquette PDF
+                {plaquettes.some((item) => item.status === 'prete') && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium normal-case tracking-normal text-emerald-700" title="Plaquette PDF faite">
+                    <IconPdf className="h-3.5 w-3.5" />
+                    faite
+                  </span>
+                )}
+              </h2>
               <button type="button" onClick={() => void requestPlaquette()} disabled={busy === 'plaquette' || Boolean(plaquetteOpen)} className={ghostBtn}>
                 {plaquetteOpen ? 'Plaquette en préparation…' : busy === 'plaquette' ? 'Envoi…' : plaquettes.length ? 'Refaire la plaquette' : 'Demander la plaquette'}
               </button>
@@ -416,6 +427,23 @@ export function VehicleView({
                   </li>
                 ))}
               </ul>
+            )}
+            {plaquetteSends.length > 0 && (
+              <div className="mt-3 border-t border-line pt-3 text-sm">
+                <p className="flex items-center gap-1.5 font-medium">
+                  <IconMail className="h-4 w-4 text-emerald-700" />
+                  Envoyée {plaquetteSends.length} fois par e-mail
+                </p>
+                <ul className="mt-1.5 space-y-1 text-xs text-muted">
+                  {plaquetteSends.slice(0, 8).map((send, index) => (
+                    <li key={`${send.sent_at}-${index}`}>
+                      {formatWhen(send.sent_at)} · contact {send.source === 'leboncoin' ? 'Leboncoin' : send.source}
+                      {send.trial ? ' · envoi d’essai' : ''}
+                    </li>
+                  ))}
+                  {plaquetteSends.length > 8 && <li>… et {plaquetteSends.length - 8} autres</li>}
+                </ul>
+              </div>
             )}
           </section>
 

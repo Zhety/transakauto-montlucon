@@ -64,6 +64,9 @@ export type VehicleSale = { id: string; sold_at: string; draft: boolean; seller_
 /** Plaquette PDF demandée pour un numéro VO (file `plaquettes`). */
 export type VehiclePlaquette = { id: string; created_at: string; status: 'en_attente' | 'en_cours' | 'prete' | 'erreur'; error: string | null; download_url: string | null }
 
+/** Plaquette envoyée par e-mail à un contact d'un site d'annonces (réponse automatique). */
+export type VehiclePlaquetteSend = { sent_at: string; trial: boolean; source: string }
+
 export type VehicleRow = Pick<
   Listing,
   'id' | 'source_ref' | 'slug' | 'title' | 'brand' | 'model' | 'price' | 'mileage' | 'year' | 'energy' | 'transmission' | 'color' | 'photos' | 'status' | 'first_seen_at' | 'removed_at'
@@ -75,6 +78,10 @@ export type VehicleRow = Pick<
   history_items: number
   /** Date de la vente saisie dans l'espace agence avec ce numéro VO, s'il y en a une. */
   sold_at: string | null
+  /** Une plaquette PDF prête existe pour ce véhicule. */
+  plaquette_ready: boolean
+  /** Nombre de plaquettes envoyées par e-mail (réponses aux contacts des sites d'annonces). */
+  plaquette_sends: number
 }
 
 const favorable = (result: string) => /favorable/i.test(result) && !/d[ée]favorable/i.test(result)

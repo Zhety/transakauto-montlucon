@@ -7,9 +7,11 @@ import type { LeadStatus } from './leads-board'
  */
 export type ActivityLead = { status: LeadStatus; user_id: string | null; created_at: string }
 export type ActivityPlaquette = { user_id: string | null; created_at: string; ready: boolean }
-export type AgencyActivity = { leads: ActivityLead[]; plaquettes: ActivityPlaquette[] }
+/** Plaquette envoyée par e-mail à un contact d'un site d'annonces (réponse automatique). */
+export type ActivityPlaquetteSend = { sent_at: string; trial: boolean }
+export type AgencyActivity = { leads: ActivityLead[]; plaquettes: ActivityPlaquette[]; plaquetteSends?: ActivityPlaquetteSend[] }
 
-export const EMPTY_ACTIVITY: AgencyActivity = { leads: [], plaquettes: [] }
+export const EMPTY_ACTIVITY: AgencyActivity = { leads: [], plaquettes: [], plaquetteSends: [] }
 
 export type LeadStats = {
   /** Leads reçus (affectés au commercial, ou tous pour l'agence). */
@@ -29,6 +31,9 @@ export type LeadStats = {
   plaquettes: number
   /** Plaquettes demandées mais pas encore prêtes (ou en erreur). */
   plaquettesPending: number
+  /** Plaquettes envoyées par e-mail aux contacts des sites d'annonces (toute l'agence ; 0 pour un commercial), dont envois d'essai. */
+  plaquettesSent: number
+  plaquettesSentTrial: number
 }
 
 const dayOf = (iso: string) => iso.slice(0, 10)
@@ -38,6 +43,7 @@ export const inBounds = (iso: string, bounds: Bounds) => dayOf(iso) >= bounds.fr
 export function leadStats(activity: AgencyActivity, bounds: Bounds, userId: string | null): LeadStats {
   const leads = activity.leads.filter((lead) => inBounds(lead.created_at, bounds) && (userId === null || lead.user_id === userId))
   const plaquettes = activity.plaquettes.filter((item) => inBounds(item.created_at, bounds) && (userId === null || item.user_id === userId))
+  const sends = userId === null ? (activity.plaquetteSends ?? []).filter((item) => inBounds(item.sent_at, bounds)) : []
   const count = (status: LeadStatus) => leads.filter((lead) => lead.status === status).length
   const rdv = count('oui_rdv')
   const noRdv = count('non_rdv')
@@ -54,6 +60,8 @@ export function leadStats(activity: AgencyActivity, bounds: Bounds, userId: stri
     pending,
     plaquettes: plaquettes.filter((item) => item.ready).length,
     plaquettesPending: plaquettes.filter((item) => !item.ready).length,
+    plaquettesSent: sends.length,
+    plaquettesSentTrial: sends.filter((item) => item.trial).length,
   }
 }
 

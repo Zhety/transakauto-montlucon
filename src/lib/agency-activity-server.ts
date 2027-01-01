@@ -19,14 +19,15 @@ const fold = (value: string | null | undefined) =>
  * (prénom + nom lus sur la fiche). Lecture avec la clé de service.
  */
 export async function loadAgencyActivity(users: AgencyUser[]): Promise<AgencyActivity> {
-  if (!canWriteLeads) return { leads: [], plaquettes: [] }
+  if (!canWriteLeads) return { leads: [], plaquettes: [], plaquetteSends: [] }
   const admin = createAdminSupabase()
-  const [{ data: members }, auth, { data: leads }, { data: notes }, { data: plaquettes }] = await Promise.all([
+  const [{ data: members }, auth, { data: leads }, { data: notes }, { data: plaquettes }, { data: sends }] = await Promise.all([
     admin.from('members').select('id, first_name, last_name'),
     admin.auth.admin.listUsers({ perPage: 500 }),
     admin.from('leads').select('id, status, assigned_to, created_at'),
     admin.from('lead_notes').select('lead_id, author_id, created_at').order('created_at', { ascending: false }),
-    admin.from('plaquettes').select('requested_by, requested_by_agency, commercial, created_at, status'),
+    admin.from('plaquettes').select('requested_by, requested_by_agency, commercial, created_at, status, origin'),
+    admin.from('prospect_mails').select('sent_at, trial').eq('status', 'envoye').limit(5000),
   ])
 
   const emails = new Map((auth.data?.users ?? []).map((user) => [user.id, (user.email ?? '').toLowerCase()]))
@@ -53,13 +54,17 @@ export async function loadAgencyActivity(users: AgencyUser[]): Promise<AgencyAct
     }),
     plaquettes: (plaquettes ?? []).map((item) => ({
       // Demandée depuis un compte qui n'est celui de personne (compte partagé) : elle compte pour le commercial du mandat.
+      // Demandée par l'agent des mails (réponse automatique à un contact) : pour aucun commercial.
       user_id:
-        (item.requested_by_agency as string | null) ??
+        item.origin === 'mailtsk'
+          ? null
+          : (item.requested_by_agency as string | null) ??
         (item.requested_by ? memberToUser.get(item.requested_by as string) : undefined) ??
         (item.commercial ? byName.get(fold(item.commercial as string)) : undefined) ??
         null,
       created_at: item.created_at as string,
       ready: item.status === 'prete',
     })),
+    plaquetteSends: (sends ?? []).filter((item) => item.sent_at).map((item) => ({ sent_at: item.sent_at as string, trial: Boolean(item.trial) })),
   }
 }

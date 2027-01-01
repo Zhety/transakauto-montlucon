@@ -74,6 +74,17 @@ export function IconMail({ className = 'h-4 w-4' }: { className?: string }) {
   )
 }
 
+/** Feuille « PDF » : la plaquette du véhicule est faite. */
+export function IconPdf({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M5.5 2.5h6l3.5 3.5v10a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 4 16V4a1.5 1.5 0 0 1 1.5-1.5Z" />
+      <path d="M11.5 2.5V6H15" />
+      <path d="M7 10.5h6M7 13.5h4" />
+    </svg>
+  )
+}
+
 export function CloseButton({ onClick, label = 'Fermer', className = '' }: { onClick: () => void; label?: string; className?: string }) {
   return (
     <button

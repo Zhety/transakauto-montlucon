@@ -29,12 +29,13 @@ export default async function AgencyVehiclePage({ params }: { params: Promise<{ 
   if (!listing) notFound()
   const typed = listing as Listing & { price_previous: number | null; price_changed_at: string | null }
 
-  const [{ data: history }, { data: changes }, { data: posts }, { data: saleRows }, { data: plaquetteRows }, alerts] = await Promise.all([
+  const [{ data: history }, { data: changes }, { data: posts }, { data: saleRows }, { data: plaquetteRows }, { data: sendRows }, alerts] = await Promise.all([
     admin.from('listing_histories').select('*').eq('listing_id', typed.id).maybeSingle(),
     admin.from('listing_price_changes').select('*').eq('listing_id', typed.id).order('changed_at', { ascending: false }).limit(20),
     admin.from('social_posts').select('*').eq('listing_id', typed.id).order('created_at', { ascending: false }),
     admin.from('agency_sales').select('id, sold_at, draft, seller:agency_users!agency_sales_seller_id_fkey(first_name, last_name)').eq('source_ref', sourceRef).order('sold_at', { ascending: false }),
     admin.from('plaquettes').select('id, created_at, status, pdf_path, pdf_filename, error, finished_at').eq('ref', sourceRef).order('created_at', { ascending: false }).limit(10),
+    admin.from('prospect_mails').select('sent_at, trial, source').eq('vo_ref', sourceRef).eq('status', 'envoye').order('sent_at', { ascending: false }).limit(200),
     seesTeam(session.user) ? countAlerts() : Promise.resolve(0),
   ])
 
@@ -70,6 +71,7 @@ export default async function AgencyVehiclePage({ params }: { params: Promise<{ 
         posts={(posts ?? []) as SocialPost[]}
         sales={sales}
         plaquettes={plaquettes}
+        plaquetteSends={(sendRows ?? []).map((row) => ({ sent_at: row.sent_at as string, trial: Boolean(row.trial), source: row.source as string }))}
         listBase={agencyHref(base, 'vehicules')}
         publicationsHref={agencyHref(base, 'publications')}
         ventesHref={agencyHref(base, 'ventes')}

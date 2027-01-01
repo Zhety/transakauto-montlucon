@@ -5,6 +5,7 @@ import { seesTeam } from '@/lib/agency'
 import { countAlerts, currentAgencyBase, getAgencySession } from '@/lib/agency-auth'
 import { agencyHref } from '@/lib/agency-path'
 import type { Listing } from '@/lib/listings'
+import { plaquetteSendsByRef } from '@/lib/prospect-mails'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
 import type { ListingHistory, VehicleRow } from '@/lib/vehicles'
 
@@ -17,11 +18,14 @@ async function loadRows(): Promise<VehicleRow[]> {
   if (!canWriteLeads) return []
   const admin = createAdminSupabase()
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString()
-  const [{ data: listings, error }, { data: histories }, { data: sales }] = await Promise.all([
+  const [{ data: listings, error }, { data: histories }, { data: sales }, { data: ready }, sends] = await Promise.all([
     admin.from('listings').select(LISTING_FIELDS).or(`status.eq.active,removed_at.gte.${since}`).order('first_seen_at', { ascending: false }).order('source_ref', { ascending: false }),
     admin.from('listing_histories').select('listing_id, status, read_at, history'),
     admin.from('agency_sales').select('source_ref, sold_at').not('source_ref', 'is', null).eq('draft', false),
+    admin.from('plaquettes').select('ref').eq('status', 'prete').not('ref', 'is', null).limit(5000),
+    plaquetteSendsByRef(admin),
   ])
+  const readyRefs = new Set((ready ?? []).map((row) => row.ref as string))
   const soldByRef = new Map((sales ?? []).map((row) => [row.source_ref as string, row.sold_at as string]))
   if (error) throw new Error(`Véhicules indisponibles : ${error.message}`)
   const byListing = new Map((histories ?? []).map((row) => [row.listing_id as string, row as Pick<ListingHistory, 'listing_id' | 'status' | 'read_at' | 'history'>]))
@@ -33,6 +37,8 @@ async function loadRows(): Promise<VehicleRow[]> {
       history_read_at: history?.read_at ?? null,
       history_items: (history?.history?.maintenance?.items.length ?? 0) + (history?.history?.inspection ? 1 : 0),
       sold_at: soldByRef.get(listing.source_ref) ?? null,
+      plaquette_ready: readyRefs.has(listing.source_ref),
+      plaquette_sends: sends.get(listing.source_ref)?.sent ?? 0,
     }
   })
 }

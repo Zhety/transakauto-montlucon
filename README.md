@@ -522,6 +522,36 @@ Dans le tableau des ventes vu par un administrateur (tableau de bord et historiq
 et un lien l'annule. Les autres rôles ne voient pas la colonne et la base leur refuse le changement
 (`agency_sales.invoiced_at`, `invoiced_by`, migration 047). L'état ne modifie aucun chiffre.
 
+### Contacts Leboncoin : la plaquette envoyée par e-mail (depuis le 1er janvier 2027)
+
+Quand un prospect écrit depuis Leboncoin, l'agence lui répond par e-mail avec la plaquette PDF du
+véhicule, depuis l'adresse de la boîte de l'agence. Trois pièces (voir `src/lib/prospect-mails.ts`) :
+
+- **Le script de la boîte Gmail** (`scripts/gmail-leads.gs`, version 2, toutes les minutes) transmet
+  les mails Leboncoin à `/api/reseau/mails` (filtre `mails_reseau_filtre`), puis envoie les réponses
+  prêtes que la route lui rend (`aEnvoyer`), la plaquette étant téléchargée sur
+  `/api/reseau/mails/piece`. Chaque réponse n'est envoyée qu'une fois ; au plus 60 par jour.
+- **L'agent « mailtsk » du Mac** (dossier `agent_mailtsk`, hors dépôt, service
+  `com.transakauto.mailtsk-agent`) lit chaque mail (adresse du prospect, prénom, numéro VO), demande
+  la plaquette si elle n'existe pas — sinon il reprend la dernière prête —, rédige la réponse et la
+  dépose par `/api/agence/mailtsk` (jeton des agents locaux).
+- **Le service des plaquettes** produit le PDF comme pour une demande faite à la main ; les frais
+  sont ceux de l'annonce. Une plaquette demandée par l'agent (`plaquettes.origin = 'mailtsk'`) ne
+  compte pour aucun commercial.
+
+Table `prospect_mails` (migration 053) : une ligne par mail reçu, de « nouveau » à « envoye ». Une
+seule réponse par personne et par véhicule ; un mail sans adresse ou sans numéro VO passe en
+« erreur » avec ce qui manque.
+
+Réglages (`agency_settings`) : `mailtsk_actif` = « oui » ; `mailtsk_essai` = adresse qui reçoit
+**toutes** les réponses tant qu'il est posé (aucun mail ne part à un prospect) ; `mailtsk_envoi_clients`
+= « oui » pour ouvrir l'envoi aux prospects une fois l'essai validé ; `mailtsk_depuis`, posé seul à la
+première connexion du script version 2 : les mails plus anciens ne reçoivent pas de réponse.
+
+Affichage : colonne « Plaquette » de l'onglet Véhicules (logo quand la plaquette est faite, nombre
+d'envois), carte « Plaquette PDF » de la fiche du véhicule (liste des envois), chiffre « Plaquettes
+envoyées » du tableau de bord.
+
 ### Demande d'avis par e-mail (depuis le 31 décembre 2026)
 
 Dans la fenêtre « Avis Google » d'une vente, le commercial de la vente (ou un administrateur) saisit
