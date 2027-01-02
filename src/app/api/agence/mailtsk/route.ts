@@ -29,13 +29,20 @@ export const dynamic = 'force-dynamic'
  * Garde-fous côté site, quoi que demande l'agent : rien ne part si la fonction
  * est éteinte ; tant qu'une adresse d'essai est réglée, la réponse part à cette
  * adresse ; sans adresse d'essai, il faut que l'envoi aux clients soit ouvert ;
- * une seule réponse par personne et par véhicule ; jamais de réponse à un mail
+ * une seule réponse par personne et par véhicule, même si la personne répond
+ * plusieurs fois (adresse + numéro VO, conversation, verrou dans la base) ; jamais de réponse à un mail
  * reçu avant la mise en service.
  */
 type Admin = ReturnType<typeof createAdminSupabase>
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const VO = /^[A-Z]{2}\d{4,12}$/
+
+/** Adresse relais de la messagerie du site d'annonces. */
+const RELAY = /[a-z0-9._%+-]+@messagerie\.leboncoin\.fr/i
+/** États d'un contact qui a reçu, ou va recevoir, la plaquette. */
+const SERVED = ['nouveau', 'plaquette', 'a_envoyer', 'envoye']
+const ALREADY = 'plaquette déjà envoyée ou en préparation pour cette personne et ce véhicule'
 
 /** Une plaquette en erreur n'est pas redemandée avant ce délai. */
 const RETRY_HOURS = 6
@@ -175,10 +182,12 @@ export async function POST(request: Request) {
   const settings = await mailtskSettings(admin)
 
   if (input.action === 'contact') {
-    const { data: mail } = await admin.from('network_mails').select('id, received_at, status').eq('id', input.mailId).maybeSingle()
+    const { data: mail } = await admin.from('network_mails').select('id, received_at, status, sender').eq('id', input.mailId).maybeSingle()
     if (!mail || mail.status !== 'agent') return fail('Mail inconnu', 404)
     const email = input.prospectEmail && EMAIL.test(input.prospectEmail) ? input.prospectEmail : null
     const ref = input.voRef && VO.test(input.voRef) ? input.voRef : null
+    // Adresse relais du site d'annonces : une par conversation (une personne, une annonce).
+    const conversation = RELAY.exec((mail.sender as string | null) ?? '')?.[0].toLowerCase() ?? null
     let status: ProspectMail['status'] = input.status
     let note = input.note ?? null
     if (!settings.since || (mail.received_at as string) < settings.since) {
@@ -187,18 +196,23 @@ export async function POST(request: Request) {
       status = 'erreur'
       note = [!email ? 'adresse du prospect introuvable dans le mail' : null, !ref ? 'numéro VO introuvable dans le mail' : null, note].filter(Boolean).join(' · ')
     } else if (status === 'nouveau') {
-      // Une seule réponse par personne et par véhicule : les messages suivants de la même conversation n'en déclenchent pas d'autre.
-      const { data: served } = await admin.from('prospect_mails').select('id').eq('prospect_email', email!).eq('vo_ref', ref!).in('status', ['nouveau', 'plaquette', 'a_envoyer', 'envoye']).limit(1)
-      if (served?.length) {
+      // Une seule réponse par personne et par véhicule : chaque réponse de la personne sur le site d'annonces arrive
+      // comme un nouveau mail, elle ne déclenche pas d'autre envoi. Deux clés : son adresse avec le numéro VO, et la conversation.
+      const [{ data: byPerson }, { data: byConversation }] = await Promise.all([
+        admin.from('prospect_mails').select('id').eq('prospect_email', email!).eq('vo_ref', ref!).in('status', SERVED).limit(1),
+        conversation ? admin.from('prospect_mails').select('id').eq('conversation', conversation).in('status', SERVED).limit(1) : Promise.resolve({ data: [] as { id: string }[] }),
+      ])
+      if (byPerson?.length || byConversation?.length) {
         status = 'ignore'
-        note = 'plaquette déjà envoyée ou en préparation pour cette personne et ce véhicule'
+        note = ALREADY
       }
     }
-    const { data: row, error } = await admin
-      .from('prospect_mails')
-      .upsert({ mail_id: input.mailId, received_at: mail.received_at, kind: input.kind ?? null, prospect_email: email, prospect_name: input.prospectName || null, vo_ref: ref, status, note }, { onConflict: 'mail_id', ignoreDuplicates: true })
-      .select('id, status')
-      .maybeSingle()
+    const line = { mail_id: input.mailId, received_at: mail.received_at, kind: input.kind ?? null, prospect_email: email, prospect_name: input.prospectName || null, vo_ref: ref, conversation }
+    const save = (state: ProspectMail['status'], remark: string | null) =>
+      admin.from('prospect_mails').upsert({ ...line, status: state, note: remark }, { onConflict: 'mail_id', ignoreDuplicates: true }).select('id, status').maybeSingle()
+    let { data: row, error } = await save(status, note)
+    // Verrou de la base (deux mails de la même personne lus au même instant) : le second est classé sans réponse.
+    if (error?.code === '23505' && status === 'nouveau') ({ data: row, error } = await save('ignore', ALREADY))
     if (error) return fail(error.message, 500)
     return NextResponse.json({ ok: true, id: row?.id ?? null, status: row?.status ?? 'deja_lu' })
   }

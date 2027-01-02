@@ -540,7 +540,10 @@ véhicule, depuis l'adresse de la boîte de l'agence. Trois pièces (voir `src/l
   compte pour aucun commercial.
 
 Table `prospect_mails` (migration 053) : une ligne par mail reçu, de « nouveau » à « envoye ». Une
-seule réponse par personne et par véhicule ; un mail sans adresse ou sans numéro VO passe en
+seule réponse par personne et par véhicule, même si la personne répond plusieurs fois (chaque réponse
+sur le site d'annonces arrive comme un nouveau mail) : le site reconnaît son adresse avec le numéro VO,
+et la conversation par l'adresse relais du site d'annonces ; un verrou de la base refuse le doublon
+(`supabase/migrations/055_mails_prospects_conversation.sql`) ; un mail sans adresse ou sans numéro VO passe en
 « erreur » avec ce qui manque.
 
 Réglages (`agency_settings`) : `mailtsk_actif` = « oui » ; `mailtsk_essai` = adresse qui reçoit

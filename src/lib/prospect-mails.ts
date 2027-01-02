@@ -35,6 +35,8 @@ export interface ProspectMail {
   prospect_email: string | null
   prospect_name: string | null
   vo_ref: string | null
+  /** Adresse relais du site d'annonces : une par conversation (une personne, une annonce). */
+  conversation: string | null
   status: ProspectMailStatus
   note: string | null
   plaquette_id: string | null
