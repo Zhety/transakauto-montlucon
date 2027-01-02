@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { listingUrl } from '@/lib/listings'
 import { type ProspectMail, mailtskSettings } from '@/lib/prospect-mails'
 import { SITE } from '@/lib/site'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
@@ -52,10 +53,24 @@ async function plaquetteState(admin: Admin, ref: string): Promise<{ etat: 'prete
   return { etat: 'aucune' }
 }
 
-/** Nom du véhicule pour le mail : marque et modèle de l'annonce. */
-async function vehicleName(admin: Admin, ref: string): Promise<string | null> {
-  const { data } = await admin.from('listings').select('title').eq('source_ref', ref).maybeSingle()
-  return data?.title ? brandModel(data.title as string) : null
+/**
+ * Ce que le mail montre du véhicule : marque et modèle, première photo, lien de
+ * l'annonce sur le site de l'agence tant qu'elle est en ligne, quatre repères.
+ * Jamais de prix.
+ */
+async function vehicleCard(admin: Admin, ref: string) {
+  const { data } = await admin.from('listings').select('title, slug, photos, year, mileage, energy, transmission, status').eq('source_ref', ref).maybeSingle()
+  if (!data?.title) return null
+  const photo = ((data.photos as string[] | null) ?? []).find((url) => /^https:\/\//.test(url)) ?? null
+  return {
+    nom: brandModel(data.title as string),
+    photo,
+    url: data.status === 'active' && data.slug ? listingUrl({ slug: data.slug as string }) : null,
+    annee: (data.year as number | null) ?? null,
+    km: (data.mileage as number | null) ?? null,
+    energie: (data.energy as string | null) ?? null,
+    boite: (data.transmission as string | null) ?? null,
+  }
 }
 
 export async function GET(request: Request) {
@@ -93,6 +108,7 @@ export async function GET(request: Request) {
 
   const suivis = []
   for (const row of (open ?? []) as ProspectMail[]) {
+    const card = row.vo_ref ? await vehicleCard(admin, row.vo_ref) : null
     suivis.push({
       id: row.id,
       status: row.status,
@@ -100,14 +116,15 @@ export async function GET(request: Request) {
       prospectEmail: row.prospect_email,
       prospectName: row.prospect_name,
       receivedAt: row.received_at,
-      vehicule: row.vo_ref ? await vehicleName(admin, row.vo_ref) : null,
+      vehicule: card?.nom ?? null,
+      fiche: card,
       plaquette: row.vo_ref ? await plaquetteState(admin, row.vo_ref) : { etat: 'aucune' as const },
     })
   }
 
   return NextResponse.json({
     ok: true,
-    agence: { nom: SITE.name, telephone: SITE.phoneDisplay, email: SITE.email, adresse: `${SITE.address.street}, ${SITE.address.postalCode} ${SITE.address.city}`, site: SITE.url },
+    agence: { nom: SITE.name, ville: SITE.address.city, telephone: SITE.phoneDisplay, email: SITE.email, adresse: `${SITE.address.street}, ${SITE.address.postalCode} ${SITE.address.city}`, site: SITE.url },
     reglages: { actif: settings.active, essai: settings.trial, envoiClients: settings.live, depuis: settings.since },
     mails,
     suivis,
