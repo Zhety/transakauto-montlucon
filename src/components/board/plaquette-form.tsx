@@ -35,12 +35,6 @@ function refFromUrl(url: string): string {
   return match ? `mandat ${match[1]}` : url
 }
 
-/** « 300 », « 300 € », « 1 200 » → 300 / 300 / 1200 ; vide ou 0 → null (montant de la fiche mytransak). */
-function parseFees(value: string): number | null {
-  const amount = Number(value.replace(/[^\d]/g, ''))
-  return value.trim() && Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null
-}
-
 /**
  * Deux façons d'obtenir une plaquette : la demande « rédigée », déposée dans la
  * file d'attente et traitée par Claude Code sur le Mac de l'agence (photos
@@ -59,12 +53,13 @@ export function PlaquetteForm({
   mytransakConfigured: boolean
 }) {
   const [url, setUrl] = useState('')
-  const [fees, setFees] = useState('')
   const [queue, setQueue] = useState<PlaquetteQueueState>(initialQueue)
   const [submitting, setSubmitting] = useState(false)
   const [quickRunning, setQuickRunning] = useState(false)
   const [quickElapsed, setQuickElapsed] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  /** Plaquette déjà faite et à jour : lien vers le PDF existant, à côté du refus. */
+  const [existing, setExisting] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [now, setNow] = useState<number | null>(null)
   const quickUrl = useRef<string | null>(null)
@@ -104,10 +99,11 @@ export function PlaquetteForm({
     const response = await fetch('/api/board/plaquette', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: url.trim(), mode, feesEur: parseFees(fees) }),
+      body: JSON.stringify({ url: url.trim(), mode }),
     })
     if (!response.ok) {
-      const data = (await response.json().catch(() => ({}))) as { errors?: string[] }
+      const data = (await response.json().catch(() => ({}))) as { errors?: string[]; downloadUrl?: string | null }
+      setExisting(data.downloadUrl ?? null)
       throw new Error(data.errors?.join(' · ') ?? `Erreur ${response.status}`)
     }
     return response
@@ -117,12 +113,12 @@ export function PlaquetteForm({
     event.preventDefault()
     setSubmitting(true)
     setError(null)
+    setExisting(null)
     setNotice(null)
     try {
       await request('agent')
       setNotice('Demande déposée. Le Mac de l’agence la traite dans les minutes qui viennent ; la plaquette apparaîtra ci-dessous.')
       setUrl('')
-      setFees('')
       await refresh()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Une erreur est survenue')
@@ -135,6 +131,7 @@ export function PlaquetteForm({
     setQuickRunning(true)
     setQuickElapsed(0)
     setError(null)
+    setExisting(null)
     setNotice(null)
     try {
       const response = await request('rapide')
@@ -221,25 +218,9 @@ export function PlaquetteForm({
                 disabled={submitting || quickRunning}
               />
             </div>
-            <div className="w-56">
-              <label className="block text-sm font-medium text-graphite" htmlFor="fees">
-                Frais d’intermédiation (€)
-              </label>
-              <input
-                id="fees"
-                type="text"
-                inputMode="numeric"
-                placeholder="montant de la fiche"
-                className={`mt-1.5 ${field}`}
-                value={fees}
-                onChange={(event) => setFees(event.target.value)}
-                disabled={submitting || quickRunning}
-                title="Remplace le montant des frais d'intermédiation de la fiche mytransak sur la plaquette"
-              />
-            </div>
           </div>
           <p className="mt-1.5 text-xs text-muted">
-            Le montant saisi remplace les frais d’intermédiation de la fiche mytransak sur la plaquette ; vide, la plaquette reprend ceux de la fiche.
+            Les frais d’intermédiation sont repris de l’annonce du véhicule. Une plaquette déjà faite n’est rééditée que si le prix a baissé depuis.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -264,6 +245,14 @@ export function PlaquetteForm({
           {error && (
             <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
               {error}
+              {existing && (
+                <>
+                  {' '}
+                  <a href={existing} className="font-semibold underline">
+                    Télécharger la plaquette existante
+                  </a>
+                </>
+              )}
             </p>
           )}
           {notice && <p className="mt-5 rounded-xl border border-line bg-paper px-4 py-3 text-sm text-graphite">{notice}</p>}

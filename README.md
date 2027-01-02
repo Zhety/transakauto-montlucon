@@ -644,9 +644,18 @@ Le bouton « Version rapide » de l'onglet reste produit par le site lui-même, 
 dans l'ordre, sans légendes. Le dossier `plaquettes/` est ignoré par Git. Si le Mac est éteint,
 les demandes attendent ; rien n'est perdu.
 
-Un montant de **frais d'intermédiation** peut être saisi à côté du lien (facultatif) : il remplace,
-sur la couverture et dans les mentions, celui de la fiche mytransak. Colonne `road_fees_eur` de la
-table `plaquettes` (`supabase/migrations/009_plaquettes_mise_a_la_route.sql`). En ligne de commande : `--frais 300`.
+Deux règles valent pour toutes les demandes de plaquette — onglet du tableau des leads, fiche du
+véhicule de l'espace agence, réponse automatique aux contacts des sites d'annonces
+(`src/lib/plaquette/edition.ts`) :
+
+- **Frais d'intermédiation** : ceux de l'annonce du véhicule (`listings.fees`), notés sur la demande
+  (colonne `road_fees_eur`). Personne ne les saisit. Si l'annonce n'est pas connue du site, la
+  plaquette reprend ceux de la fiche mytransak. En ligne de commande seulement : `--frais 300`.
+- **Une édition par prix** : quand une plaquette existe déjà pour le véhicule, une nouvelle n'est
+  faite que si le prix a baissé depuis la dernière édition (prix noté sur la demande, colonne
+  `price_eur`, `supabase/migrations/054_plaquettes_prix.sql` ; pour les plaquettes plus anciennes, la
+  dernière baisse relevée sur l'annonce). Sinon la demande est refusée et la plaquette existante est
+  proposée ; la réponse automatique, elle, joint la plaquette existante.
 
 Ce que fait la route `POST /api/board/plaquette` (`src/lib/plaquette/`) :
 

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { getCurrentMember } from '@/lib/board-auth'
 import { requireAgency } from '@/lib/plaquette/agencies'
 import { buildPlaquette } from '@/lib/plaquette/build'
+import { editionVehicle, lastEdition, priceDroppedSince, upToDateMessage } from '@/lib/plaquette/edition'
 import { parseMandateUrl } from '@/lib/plaquette/mytransak-scrape'
 import { listPlaquetteRequests } from '@/lib/plaquette/queue-server'
 import { PlaquetteError } from '@/lib/plaquette/types'
@@ -21,8 +22,6 @@ const schema = z.object({
   url: z.string().trim().min(1, 'Lien manquant'),
   /** 'agent' : demande traitée par le Mac de l'agence (Claude Code) ; 'rapide' : PDF générique immédiat. */
   mode: z.enum(['agent', 'rapide']).default('agent'),
-  /** Frais d'intermédiation saisis à côté du lien : remplacent le montant de la fiche sur la plaquette. */
-  feesEur: z.number().int().min(0).max(100_000).nullable().optional(),
 })
 
 const STATUS: Record<PlaquetteError['kind'], number> = {
@@ -60,16 +59,40 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, errors: parsed.error.issues.map((issue) => issue.message) }, { status: 422 })
   }
   const { url, mode } = parsed.data
-  const fees = parsed.data.feesEur ?? null
 
   try {
-    requireAgency(parseMandateUrl(url).shop)
+    const mandate = parseMandateUrl(url)
+    requireAgency(mandate.shop)
+
+    // Frais d'intermédiation : ceux de l'annonce du véhicule (plus de saisie) ;
+    // annonce inconnue du site → la plaquette reprend ceux de la fiche du mandat.
+    const admin = canWriteLeads ? createAdminSupabase() : null
+    const vehicle = admin ? await editionVehicle(admin, { mandateId: mandate.id }) : null
+    const fees = vehicle?.fees ?? null
 
     if (mode === 'agent') {
-      if (!canWriteLeads) throw new PlaquetteError('Supabase non configuré', 'config')
-      const { data, error } = await createAdminSupabase()
+      if (!admin) throw new PlaquetteError('Supabase non configuré', 'config')
+
+      // Garde-fou : une plaquette déjà faite n'est rééditée que si le prix a baissé depuis.
+      const last = await lastEdition(admin, { ref: vehicle?.ref ?? null, mandateId: mandate.id })
+      if (last && !priceDroppedSince(last, vehicle)) {
+        const { data: signed } = await admin.storage.from('plaquettes').createSignedUrl(last.pdf_path, 3600)
+        const downloadUrl = signed?.signedUrl ? (last.pdf_filename ? `${signed.signedUrl}&download=${encodeURIComponent(last.pdf_filename)}` : signed.signedUrl) : null
+        return NextResponse.json({ ok: false, errors: [upToDateMessage(last)], downloadUrl }, { status: 409 })
+      }
+      const { data: open } = await admin.from('plaquettes').select('id, url, ref').in('status', ['en_attente', 'en_cours']).limit(50)
+      const busy = (open ?? []).some((row) => (vehicle?.ref && row.ref === vehicle.ref) || new RegExp(`/mandat/${mandate.id}(?!\\d)`).test(row.url as string))
+      if (busy) return NextResponse.json({ ok: false, errors: ['Une plaquette est déjà en préparation pour ce véhicule.'] }, { status: 409 })
+
+      const { data, error } = await admin
         .from('plaquettes')
-        .insert({ url, requested_by: current.member.id, status: 'en_attente', ...(fees !== null ? { road_fees_eur: fees } : {}) })
+        .insert({
+          url,
+          requested_by: current.member.id,
+          status: 'en_attente',
+          ...(vehicle ? { ref: vehicle.ref, title: vehicle.title, ...(vehicle.price != null ? { price_eur: vehicle.price } : {}) } : {}),
+          ...(fees !== null ? { road_fees_eur: fees } : {}),
+        })
         .select('id')
         .single()
       if (error) {

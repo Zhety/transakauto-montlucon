@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { listingUrl } from '@/lib/listings'
+import { priceDroppedSince } from '@/lib/plaquette/edition'
 import { type ProspectMail, mailtskSettings } from '@/lib/prospect-mails'
 import { SITE } from '@/lib/site'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
@@ -18,7 +19,8 @@ export const dynamic = 'force-dynamic'
  *   POST { action: 'contact', mailId, kind, prospectEmail, prospectName, voRef, status, note }
  *        ce que l'agent a lu dans un mail (une ligne par mail, une seule fois)
  *   POST { action: 'plaquette', id }
- *        plaquette du véhicule : la dernière prête si elle existe, sinon une demande au service du Mac
+ *        plaquette du véhicule : la dernière prête si elle existe et que le prix n'a pas baissé depuis,
+ *        sinon une demande au service du Mac
  *   POST { action: 'envoyer', id, subject, text, html }
  *        dépose la réponse ; elle part au prochain passage du script de la boîte Gmail, plaquette jointe
  *   POST { action: 'clore', id, status, note }
@@ -40,17 +42,33 @@ const RETRY_HOURS = 6
 
 const fail = (error: string, status = 400) => NextResponse.json({ ok: false, error }, { status })
 
-/** État de la plaquette d'un numéro VO : la dernière prête, sinon la demande en cours, sinon la dernière erreur récente. */
+/**
+ * État de la plaquette d'un numéro VO : une édition en préparation, sinon la
+ * dernière prête tant que le prix n'a pas baissé depuis, sinon la dernière erreur
+ * récente. « aucune » : il faut une édition (première, ou nouvelle après une
+ * baisse de prix).
+ */
 async function plaquetteState(admin: Admin, ref: string): Promise<{ etat: 'prete' | 'en_cours' | 'erreur' | 'aucune'; id?: string; erreur?: string }> {
-  const { data } = await admin.from('plaquettes').select('id, status, pdf_path, error, created_at').eq('ref', ref).order('created_at', { ascending: false }).limit(10)
+  const { data } = await admin.from('plaquettes').select('id, status, pdf_path, error, created_at, finished_at, price_eur').eq('ref', ref).order('created_at', { ascending: false }).limit(10)
   const rows = data ?? []
-  const ready = rows.find((row) => row.status === 'prete' && row.pdf_path)
-  if (ready) return { etat: 'prete', id: ready.id as string }
   const open = rows.find((row) => row.status === 'en_attente' || row.status === 'en_cours')
   if (open) return { etat: 'en_cours', id: open.id as string }
-  const failed = rows.find((row) => row.status === 'erreur')
-  if (failed && Date.now() - Date.parse(failed.created_at as string) < RETRY_HOURS * 3_600_000) return { etat: 'erreur', id: failed.id as string, erreur: (failed.error as string | null) ?? 'erreur inconnue' }
-  return { etat: 'aucune' }
+  const readyAt = rows.findIndex((row) => row.status === 'prete' && row.pdf_path)
+  const ready = readyAt >= 0 ? rows[readyAt] : null
+  // Une erreur ne compte que si elle est plus récente que la dernière plaquette prête.
+  const failed = rows.slice(0, readyAt >= 0 ? readyAt : rows.length).find((row) => row.status === 'erreur')
+  const failure = failed && Date.now() - Date.parse(failed.created_at as string) < RETRY_HOURS * 3_600_000 ? { etat: 'erreur' as const, id: failed.id as string, erreur: (failed.error as string | null) ?? 'erreur inconnue' } : null
+  if (ready) {
+    const { data: listing } = await admin.from('listings').select('price, price_previous, price_changed_at').eq('source_ref', ref).maybeSingle()
+    const dropped = priceDroppedSince(
+      { created_at: ready.created_at as string, finished_at: (ready.finished_at as string | null) ?? null, price_eur: (ready.price_eur as number | null) ?? null },
+      listing ? { price: (listing.price as number | null) ?? null, pricePrevious: (listing.price_previous as number | null) ?? null, priceChangedAt: (listing.price_changed_at as string | null) ?? null } : null,
+    )
+    if (!dropped) return { etat: 'prete', id: ready.id as string }
+    // Prix baissé depuis cette édition : il en faut une nouvelle (sauf tentative ratée il y a peu).
+    return failure ?? { etat: 'aucune' }
+  }
+  return failure ?? { etat: 'aucune' }
 }
 
 /**
@@ -205,11 +223,11 @@ export async function POST(request: Request) {
     if (state.etat === 'aucune') {
       // Comme la demande faite depuis la fiche du véhicule : lien du mandat s'il est connu, sinon le numéro VO que le service du Mac résout.
       // Frais : ceux de l'annonce (identiques à ceux de la fiche du mandat, que la plaquette reprend quand rien n'est saisi).
-      const { data: listing } = await admin.from('listings').select('id, title, fees').eq('source_ref', row.vo_ref).maybeSingle()
+      const { data: listing } = await admin.from('listings').select('id, title, fees, price').eq('source_ref', row.vo_ref).maybeSingle()
       const { data: history } = listing ? await admin.from('listing_histories').select('mandate_url').eq('listing_id', listing.id).maybeSingle() : { data: null }
       const { data: created, error } = await admin
         .from('plaquettes')
-        .insert({ url: (history?.mandate_url as string | null | undefined) ?? row.vo_ref, ref: row.vo_ref, title: (listing?.title as string | undefined) ?? null, status: 'en_attente', origin: 'mailtsk', ...(listing?.fees != null ? { road_fees_eur: listing.fees } : {}) })
+        .insert({ url: (history?.mandate_url as string | null | undefined) ?? row.vo_ref, ref: row.vo_ref, title: (listing?.title as string | undefined) ?? null, status: 'en_attente', origin: 'mailtsk', ...(listing?.fees != null ? { road_fees_eur: listing.fees } : {}), ...(listing?.price != null ? { price_eur: listing.price } : {}) })
         .select('id')
         .single()
       if (error || !created) return fail(error?.message ?? 'Demande de plaquette impossible', 500)

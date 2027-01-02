@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { getAgencySession } from '@/lib/agency-auth'
 import type { Listing } from '@/lib/listings'
+import { lastEdition, priceDroppedSince, upToDateMessage } from '@/lib/plaquette/edition'
 import { proposePriceDropPost } from '@/lib/social'
 import { canWriteLeads, createAdminSupabase } from '@/lib/supabase'
 
@@ -14,7 +15,8 @@ export const dynamic = 'force-dynamic'
  *   GET                                                     numéros VO du stock (et retirés < 180 j) pour le formulaire de vente
  *   POST { action: 'relire', listingId }                    relance la lecture des pièces du mandat sur le Mac
  *   POST { action: 'baisse_prix', listingId, previousPrice } prépare une publication « baisse de prix » à valider
- *   POST { action: 'plaquette', listingId }                 dépose une demande de plaquette PDF (produite par le service du Mac)
+ *   POST { action: 'plaquette', listingId }                 dépose une demande de plaquette PDF (produite par le service du Mac) ;
+ *                                                           refusée si une plaquette existe et que le prix n'a pas baissé depuis
  */
 const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status })
 
@@ -64,11 +66,15 @@ export async function POST(request: NextRequest) {
   if (body.action === 'plaquette') {
     const { data: open } = await admin.from('plaquettes').select('id').eq('ref', typed.source_ref).in('status', ['en_attente', 'en_cours']).limit(1)
     if (open?.length) return NextResponse.json({ ok: true, status: 'en_cours' })
+    // Garde-fou : une plaquette déjà faite n'est rééditée que si le prix a baissé depuis.
+    const last = await lastEdition(admin, { ref: typed.source_ref })
+    const tracked = listing as { price_previous?: number | null; price_changed_at?: string | null }
+    if (last && !priceDroppedSince(last, { price: typed.price ?? null, pricePrevious: tracked.price_previous ?? null, priceChangedAt: tracked.price_changed_at ?? null })) return fail(upToDateMessage(last), 409)
     // Lien du mandat s'il est connu (lecture de l'historique) ; sinon le numéro VO, que le service du Mac résout lui-même.
     const { data: history } = await admin.from('listing_histories').select('mandate_url').eq('listing_id', typed.id).maybeSingle()
     const { data: row, error } = await admin
       .from('plaquettes')
-      .insert({ url: history?.mandate_url ?? typed.source_ref, ref: typed.source_ref, title: typed.title, status: 'en_attente', requested_by_agency: session.user.id, ...(typed.fees != null ? { road_fees_eur: typed.fees } : {}) })
+      .insert({ url: history?.mandate_url ?? typed.source_ref, ref: typed.source_ref, title: typed.title, status: 'en_attente', requested_by_agency: session.user.id, ...(typed.fees != null ? { road_fees_eur: typed.fees } : {}), ...(typed.price != null ? { price_eur: typed.price } : {}) })
       .select('id')
       .single()
     if (error) return fail(error.message, 500)
